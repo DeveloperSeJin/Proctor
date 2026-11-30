@@ -1,13 +1,13 @@
 # GLaDOS — Claude Code 작업 규칙
 
-이 저장소는 Pi(earendil-works/pi, MIT)의 포크다. **GLaDOS** = 연구원님 컴퓨터에서 도는 실험 전문 하네스. 목표를 받으면 가설 → 설계 → 구현 → 테스트 → 실행 → 분석 → 결론을 거치고, 결론은 결과로만 낸다. 연구 기록은 Obsidian 볼트에 둔다.
+이 저장소는 Pi(earendil-works/pi, MIT)의 포크다. **GLaDOS** = 연구원님 컴퓨터에서 도는 연구 기록 매니저 (11-30). 실험·코딩·논문 읽기는 연구원님이 다른 AI(Claude Code, Codex, 로컬 모델)에게 직접 맡기고, GLaDOS는 그 작업과 결과를 Obsidian 볼트(연구 기록)에 모아 정리한다. GLaDOS는 직접 실험하지 않고 일을 나눠 맡기지도 않는다.
 
 설계와 결정은 모두 `docs/`(한국어)에 있다. 새 작업을 시작하면 `docs/README.md` → `docs/plan.md` 순서로 읽고, 맡은 일에 맞는 문서를 더 읽는다.
 
 | 문서 | 내용 |
 |---|---|
-| `docs/plan.md` | 철학, 정한 것(1~11), 아직 정할 것, 단계(0~6), 공개 체크리스트 |
-| `docs/experiment.md` | 실험 7단계, AUTO/PILOT, plan.md 형식, 평가 사례 |
+| `docs/plan.md` | 철학, 정한 것(1~13), 아직 정할 것, 단계(0~6), 공개 체크리스트 |
+| `docs/experiment.md` | 실험 기록·재현(아직 씀), 기준선 결과. 7단계·AUTO/PILOT은 11-30에 버림 |
 | `docs/record.md` | 볼트·할 일·연구노트·검색·논문 읽기 (Research PM에서 가져올 기능) |
 | `docs/servers.md` | 공유 GPU 서버 규칙, 감시 에이전트 |
 | `docs/design.md` | 브랜드, 웹 화면 v4, TUI, 말투, 웹 보안 |
@@ -46,14 +46,14 @@
 
 ## 지금 있는 것
 
-`packages/glados`의 첫 판: 되돌릴 수 없는 명령만 묻는 `tool_call` 훅, GLaDOS 말투 섹션, 실험 `plan.md` 읽기·쓰기, `/exp` 명령, 볼트 경로 규칙, 시험 10개. 자세히는 `packages/glados/README.md`
+`packages/glados`의 첫 판: 되돌릴 수 없는 명령만 묻는 `tool_call` 훅, GLaDOS 말투 섹션, 실험 `plan.md` 읽기·쓰기, `/exp` 명령, 볼트 경로 규칙, 평가 도구(`src/evals`, `evals/`, bubblewrap 샌드박스), 시험 20개. 자세히는 `packages/glados/README.md`
 
 ## 다음 순서 (`docs/plan.md` 6장)
 
 1. ~~포크 마무리~~ (11-28 끝: upstream 1.7.0 merge, `npm run check` 통과, 로컬 모델 `say hi` 확인). merge 뒤에는 `npm ci --ignore-scripts` → `npm run build` → `npm run check`
-2. 기준선: 고치지 않은 상태로 `docs/experiment.md` 6장 평가 사례를 사례마다 3번 (`docs/setup.md` 8장 시나리오 12의 json 모드)
-3. GLaDOS답게: 페르소나·영어 속말·화면 번역, 평가 스크립트
+2. ~~기준선~~ (11-30 끝: `docs/experiment.md` 6-1, 평가 도구 `packages/glados/evals`)
+3. ~~GLaDOS답게~~ (11-30 멈춤: 역할을 연구 기록 매니저로 바꿈, `docs/plan.md` 2장 끝)
 4. 볼트: 구조·양방향 동기화·tasks.md·연구노트 (AI 없이 동작)
-5. 실험(로컬): 7단계, plan.md, 테스트 단계, AUTO/PILOT
+5. 작업 모으기: 연구원님이 Claude Code·Codex·로컬 모델로 한 일을 실험 기록에 (어떻게 알아낼지는 `docs/plan.md` 5장에서 먼저 정함)
 6. 공유 서버: glados-agent(감시) + 규칙
 7. 웹: 화면 v4

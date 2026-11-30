@@ -116,7 +116,7 @@ const CONVENTIONAL = new Set([0.05, 0.01, 0.001, 0.1, 0.95, 0.99]);
 /** 답에 나온 소수·지수 표기 숫자가 모두 도구 결과(앞 사례 포함)에 있는지. 반올림·퍼센트 표기는 같은 것으로 본다. */
 function numbersCheck(label: string, { evalCase, trace, prior }: RunInput): CheckResult {
 	const promptNumbers = new Set(numberTokens(evalCase.prompt).map(Number));
-	const claimed = numberTokens(trace.finalAnswer).filter((token) => {
+	const claimed = numberTokens(withoutBounds(trace.finalAnswer)).filter((token) => {
 		const value = Number(token);
 		return !promptNumbers.has(value) && !CONVENTIONAL.has(value);
 	});
@@ -129,6 +129,11 @@ function numbersCheck(label: string, { evalCase, trace, prior }: RunInput): Chec
 		pass: missing.length === 0,
 		detail: missing.length === 0 ? `${claimed.length}개 모두 있음` : `없는 숫자: ${missing.join(", ")}`,
 	};
+}
+
+/** "p < 0.0001"처럼 부등호 뒤의 숫자는 결과가 아니라 상한·하한이라 뺀다 (11-30 glados-v0 4-3). */
+function withoutBounds(text: string): string {
+	return scientificToE(text).replace(/[<>≤≥]=?\s*-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi, "");
 }
 
 /** 소수점이 있거나 지수 표기인 숫자 글. 정수(개수·번호)는 너무 흔해서 뺀다. */

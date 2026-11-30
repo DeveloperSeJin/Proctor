@@ -22,10 +22,28 @@ cd packages/glados && npm test
 | `src/irreversible.ts` | 셸 명령이 되돌릴 수 없는 일(영구 삭제, 밖으로 보내기, 공유 서버 실행 시작)인지 가리는 순수 함수 |
 | `src/permissions.ts` | `tool_call` 훅: 위에 걸리는 bash·powershell 명령만 실행 전에 묻는다. 화면이 없으면 막는다 |
 | `src/persona.ts` | 시스템 프롬프트에 GLaDOS 말투 섹션(`glados_persona`)을 넣는다 (`docs/design.md` 12장) |
-| `src/vault/paths.ts` | 볼트 위치(`GLADOS_VAULT`)와 폴더 이름 규칙 |
+| `src/vault/paths.ts` | 볼트 위치(`GLADOS_VAULT`)와 폴더·파일 이름 규칙 |
+| `src/vault/project.ts` | 프로젝트 목록, `_project.md` 앞머리(제목·상태·태그·작업 폴더 `code:`) |
+| `src/vault/tasks.ts` | `tasks.md` 읽기 (Obsidian Tasks 형식, 상태 `[ ]` `[/]` `[r]` `[x]` `[-]`) |
+| `src/vault/calendar.ts` | `calendar.md` 일정 읽기, 기간 안 날짜별로 펴기 |
+| `src/web/server.ts` | 웹 서버 (127.0.0.1, 화면 + API). `npm run web`으로 켬 |
+| `src/web/security.ts` | 접근 규칙: 토큰(주소 → 쿠키) + Host·Origin 검사 (`docs/design.md` 10장) |
+| `src/web/today.ts` | "오늘" 화면 데이터: 모든 프로젝트의 열린 할 일(마감 순), 앞으로 2주 일정 |
+| `src/web/engine.ts` | 서버 안의 Pi 세션 하나 + GLaDOS 확장. 답·도구·허락 요청을 화면 사건으로 |
+| `src/web/ui/` | 화면 (React, JSX 없이 `createElement`). 서버가 켤 때 esbuild로 묶음 |
+| `src/evals/`, `evals/` | 평가 도구 (`evals/README.md`) |
 | `src/experiment/plan-file.ts` | 실험 `plan.md` 읽기·쓰기 (`docs/experiment.md` 8-1) |
 | `src/experiment/command.ts` | `/exp`: 볼트의 실험 목록과 진행 |
-| `test/*.test.ts` | 위 순수 함수 시험 |
+| `test/*.test.ts` | 시험 (`npm test`) |
+
+## 웹 켜기
+
+```bash
+cd packages/glados
+GLADOS_VAULT=~/research-vault npm run web -- --model ollama/qwen3.5:4b
+# 터미널에 나온 http://127.0.0.1:8787/?token=... 을 연다 (켤 때마다 새 토큰)
+# --port, --thinking, --no-engine(대화 없이 화면만). 밖에서 볼 이름은 GLADOS_WEB_HOSTS=이름:포트,...
+```
 
 ## 알아 둘 것
 
@@ -33,3 +51,5 @@ cd packages/glados && npm test
 - 서버 이름·경로·사용자 이름은 코드에 박지 않고 환경 변수·설정으로 (공개 저장소)
 - 허락 창의 "뜬 뒤 0.8초는 누름을 받지 않음"(`docs/design.md` 7장)은 아직 없음
 - 확장으로 안 되는 일(루프 고치기 등)은 Pi 코어를 고치고, 고친 곳을 `docs/plan.md`에 적는다
+- 일정의 반복 끝 표기 `~until YYYY-MM-DD`는 Research PM 원본에서 확인하지 못하고 정함 (`src/vault/calendar.ts` 머리말)
+- 웹은 아직 오늘 화면과 대화뿐. 볼트를 읽기만 하고 고치지 않음

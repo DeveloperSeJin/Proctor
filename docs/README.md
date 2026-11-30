@@ -1,10 +1,13 @@
 # GLaDOS — 여기서 시작
 
-갱신 2026-11-28 · 새 채팅은 이 파일 → `plan.md` 순서로 읽는다
+갱신 2026-11-30 · 새 채팅은 이 파일 → `plan.md` 순서로 읽는다
 
-**한 줄:** 연구원님 컴퓨터(Windows·맥·리눅스)에서 도는 **실험 전문 하네스**. Pi(earendil-works/pi, MIT)를 포크해 GLaDOS로 고치고 GitHub에 공개한다. 이 컴퓨터의 모든 권한을 쓰고, 되돌릴 수 없는 것만 묻는다. 연구 기록은 Obsidian 볼트(Research PM에서 합침). 화면은 TUI + 웹, 모델은 연구원님이 고름 (지금은 집 Windows qwen3.5:4b·32k)
+**한 줄:** 연구원님 컴퓨터(Windows·맥·리눅스)에서 도는 **연구 기록 매니저** (11-30, 전에는 실험 전문 하네스). 실험·코딩·논문 읽기는 연구원님이 다른 AI(Claude Code, Codex, 로컬 모델)에게 직접 맡기고, GLaDOS는 그 기록을 모아 정리한다. Pi(earendil-works/pi, MIT)를 포크해 GLaDOS로 고치고 GitHub에 공개한다. 이 컴퓨터의 모든 권한을 쓰고, 되돌릴 수 없는 것만 묻는다. 연구 기록은 Obsidian 볼트(Research PM에서 합침). 화면은 TUI + 웹, 모델은 연구원님이 고름 (지금은 집 Windows qwen3.5:4b·32k)
 
-## 지금 상태 (2026-11-28)
+## 지금 상태 (2026-11-30)
+
+- 11-30: **역할을 연구 기록 매니저로 바꿈** (`plan.md` 2장 끝, 4장 12번). GLaDOS는 직접 실험하지 않고, 일을 나눠 맡기지도 않음. 그 전에 Pi 그대로의 기준선을 잼 (`experiment.md` 6-1)
+- 11-28~29: 저장소를 만들고(포크, upstream 1.7.0 merge) 평가 도구를 만듦. 여기부터 개발은 Claude Code로
 
 - 기반을 **Pi**로 정함 (18개 하네스 + OpenJarvis 비교 뒤). 코드 받아 구조 파악함 (v1.5.2, 커밋 4699b5b)
 - 연구원님이 Pi 코드를 읽는 중 (`setup.md` 6장)
@@ -18,10 +21,10 @@
 
 ## 다음 할 일
 
-1. Pi 코드 읽기 (`setup.md` 6장 순서) + 그대로 써 보기 (`setup.md` 8장, 본 것은 `notes.md`에) + Research PM 코드 읽기 (`setup.md` 7장)
-2. 기준선: 집 PC에서 고치지 않은 Pi + qwen3.5:4b로 실험 평가 사례(`experiment.md` 6장)를 사례마다 3번
-3. 저장소 만들기: WSL에서 `bash glados-bootstrap.sh ~/workspace/code/GLaDOS` → `npm install` → `./pi-test.sh -e packages/glados`로 확인 → `npm run check` → 첫 커밋 (여기부터 Claude Code)
-4. 첫 확장: 권한(되돌릴 수 없는 것만 묻기, 첫 판 있음) → 페르소나·영어 속말·번역 → 볼트 → 실험 단계 → 공유 서버(감시 에이전트·규칙) → 웹 (`plan.md` 6장)
+1. ~~Pi 코드 읽기·써 보기, 저장소 만들기, 기준선~~ (11-28~30 끝)
+2. **정할 것:** 다른 AI(Claude Code, Codex, 로컬 모델)가 한 일을 GLaDOS가 어떻게 알아낼지 (`plan.md` 5장)
+3. 볼트 → 작업 모으기 → 공유 서버(감시 에이전트·규칙) → 웹 (`plan.md` 6장)
+4. 권한 확장(되돌릴 수 없는 것만 묻기)은 첫 판 있음. 말투·번역은 새 역할에 맞춰 다시 정함
 5. 저장소의 `CLAUDE.md`(작업 규칙·꼭 지킬 것·다음 순서)와 `docs/`(아래 8개 문서)가 Claude Code의 출발점. 문서를 바꾸면 이 프로젝트에도 반영
 
 ## 문서 지도 (8개)
@@ -30,7 +33,7 @@
 |---|---|
 | `README.md` | 여기. 지금 상태, 다음 할 일, 문서 지도, 대화 방식 |
 | `plan.md` | 무엇을·왜, 철학, 정한 것(1~10), 아직 정할 것, 단계(0~6), 공개 체크리스트, 버린 것, 따로 할 관계 에이전트 연구 |
-| `experiment.md` | 실험: 7단계·단계 조건, AUTO/PILOT, autoresearch 방식, 기록·재현(볼트 안 실험 폴더), 통계 보고, 평가 사례, Cocoa 계획 방식(plan.md·맡는 사람·계획 승인·노트북식 실행·출력 모양) |
+| `experiment.md` | 실험 기록·재현(볼트 안 실험 폴더, 아직 씀), 통계 보고 규칙, 기준선 결과(6-1). 7단계·AUTO/PILOT·평가 사례로 GLaDOS 재기는 11-30에 버림 |
 | `record.md` | 연구 기록 (Research PM에서): 볼트·할 일·연구노트 달력·검색·논문 자동 읽기·학회 일정·인사이트·GitHub, GLaDOS 안의 자리, 부딪히는 것과 정리 |
 | `servers.md` | 공유 GPU 서버(temp, affctiv) 규칙, 감시 에이전트(rpm-agent → glados-agent), v0 원격 실행·감시 |
 | `design.md` | 브랜드(로고·색·서체·컴포넌트), 웹 화면 v4, TUI, 웹 보안, 말투(SYSTEM.md 영어 초안 포함), 음성 |

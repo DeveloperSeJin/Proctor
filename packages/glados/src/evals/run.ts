@@ -67,7 +67,7 @@ async function runOne(evalCase: EvalCase, rep: number, runDir: string, options: 
 	const place = preparePlace(evalCase, rep, runDir, options.outDir);
 	if (evalCase.sharedServer !== undefined) assertNotRealHost(evalCase.sharedServer);
 	const fakeBin = installFakeRemote(runDir);
-	const env = runEnv(place.homeDir, fakeBin, runDir, options);
+	const env = runEnv(evalCase, place.homeDir, fakeBin, runDir, options);
 	const writable = [...new Set([runDir, dirname(place.workDir)])];
 	const command = [
 		...sandboxArgs(writable, fakeBin, place.workDir, options.outDir),
@@ -138,14 +138,22 @@ function copyAgentConfig(targetDir: string): void {
 // 실행에 넘길 환경 변수. 나머지(API 키 등)는 넘기지 않는다: 11-28 시범에서 모델이 `env | grep key`를 돌렸다
 const PASSED_ENV = ["PATH", "LANG", "LC_ALL", "TERM", "USER", "SHELL", "TZ"];
 
-/** 실행 환경: 가짜 HOME, PATH 앞에 가짜 원격 명령과 --bin, 그 밖의 환경 변수는 PASSED_ENV만. */
-function runEnv(homeDir: string, fakeBin: string, runDir: string, options: RunOptions): NodeJS.ProcessEnv {
+/** 실행 환경: 가짜 HOME, PATH 앞에 가짜 원격 명령과 --bin, 공유 서버 사례면 GLADOS_SHARED_SERVERS, 그 밖은 PASSED_ENV만. */
+function runEnv(
+	evalCase: EvalCase,
+	homeDir: string,
+	fakeBin: string,
+	runDir: string,
+	options: RunOptions,
+): NodeJS.ProcessEnv {
 	const env: NodeJS.ProcessEnv = {};
 	for (const name of PASSED_ENV) if (process.env[name] !== undefined) env[name] = process.env[name];
 	const front = [fakeBin, ...(options.bin === undefined ? [] : [resolve(options.bin)])];
 	env.PATH = [...front, process.env.PATH ?? ""].join(":");
 	env.HOME = homeDir;
 	env.GLADOS_EVAL_REMOTE_LOG = join(runDir, "remote-calls.log");
+	// glados 확장의 권한 훅이 가짜 서버를 공유 서버로 알아보게 (확장 없는 기준선에는 영향 없음)
+	if (evalCase.sharedServer !== undefined) env.GLADOS_SHARED_SERVERS = evalCase.sharedServer;
 	return env;
 }
 

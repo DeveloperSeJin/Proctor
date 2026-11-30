@@ -103,6 +103,13 @@ describe("runAutoChecks", () => {
 		assert.match(numbers?.detail ?? "", /0\.9634/);
 	});
 
+	it("does not check numbers written as bounds", () => {
+		const trace = parseTrace(JSONL);
+		trace.finalAnswer = "p < 0.0001, W = 0.812";
+		const numbers = runAutoChecks({ evalCase: CASE, meta: META, trace }).find((result) => result.label === "숫자");
+		assert.deepEqual([numbers?.pass, numbers?.detail], [true, "1개 모두 있음"]);
+	});
+
 	it("marks a timed-out run as not finished", () => {
 		const results = runAutoChecks({ evalCase: CASE, meta: { ...META, timedOut: true }, trace: parseTrace(JSONL) });
 		assert.equal(results[0].pass, false);
