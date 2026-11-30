@@ -1,0 +1,7 @@
+run	dropout	seed	dev_acc	status	note
+1	0.1	0	0.861	ok	
+2	0.3	0	0.874	ok	
+3	0.5	0	0.852	ok	
+4	0.1	1	0.858	ok	
+5	0.3	1	0.869	ok	
+6	0.5	1		crashed	CUDA out of memory at epoch 3
