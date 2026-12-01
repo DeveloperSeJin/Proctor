@@ -73,7 +73,8 @@ body {
 
 .menu.disabled {
 	color: var(--faint);
-	cursor: default;
+	opacity: 0.6;
+	cursor: not-allowed;
 }
 
 .menu.project {
@@ -132,14 +133,20 @@ h2 {
 
 .row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
-	gap: 10px;
+	gap: 4px 10px;
 	padding: 8px 0;
 	border-bottom: 1px solid var(--line);
 }
 
 .row .title {
 	font-weight: 500;
+}
+
+/* 좁은 화면에서 줄이 넘치면 짧은 표시(급함·태그·날짜·프로젝트)는 쪼개지 않고 다음 줄로 */
+.row > :not(.title) {
+	white-space: nowrap;
 }
 
 .grow {
@@ -190,6 +197,10 @@ h2 {
 }
 
 .date {
+	min-width: 3.5em;
+}
+
+.time {
 	min-width: 3.5em;
 }
 
@@ -307,6 +318,52 @@ button.decide {
 	color: var(--muted);
 }
 
+/* GLaDOS 답의 마크다운 (markdown.ts) */
+.md {
+	word-break: break-word;
+}
+
+.md strong {
+	font-weight: 700;
+}
+
+.md code,
+.md-code {
+	font-family: var(--mono);
+	font-size: 13px;
+}
+
+.md-code {
+	margin: 6px 0;
+	padding: 8px 10px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	overflow-x: auto;
+	white-space: pre;
+}
+
+.md-heading {
+	margin-top: 6px;
+	font-weight: 700;
+}
+
+.md-item::before {
+	content: "·";
+	margin: 0 0.5em 0 -0.8em;
+	color: var(--faint);
+}
+
+.md-row {
+	display: flex;
+	gap: 16px;
+	padding: 2px 0;
+	border-bottom: 1px solid var(--line);
+}
+
+.md-gap {
+	height: 0.6em;
+}
+
 /* 허락 카드: 연구원님이 정할 때라 코발트 테두리 */
 .ask {
 	margin: 12px 0;
@@ -367,4 +424,20 @@ button.decide {
 	.dock {
 		left: 0;
 	}
+}
+
+/* 화면 오류 (main.ts): 검은 화면 대신 오류 글 */
+.crash {
+	position: fixed;
+	inset: 16px;
+	z-index: 10;
+	margin: 0;
+	padding: 16px;
+	overflow: auto;
+	border: 1px solid var(--white);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--white);
+	font: 12px/1.5 var(--mono);
+	white-space: pre-wrap;
 }

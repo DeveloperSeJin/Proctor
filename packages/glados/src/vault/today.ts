@@ -1,9 +1,9 @@
-// 웹 "오늘" 화면의 데이터: 모든 프로젝트의 끝나지 않은 할 일(마감 순)과 앞으로 며칠의 일정 (docs/design.md 8-2).
+// "오늘" 요약: 모든 프로젝트의 끝나지 않은 할 일(마감 순)과 앞으로 며칠의 일정. 웹 오늘 화면(docs/design.md 8-2)과 vault 도구가 같이 쓴다.
 import { join } from "node:path";
-import { addDays, type Occurrence, occurrencesBetween, parseCalendar } from "../vault/calendar.ts";
-import { CALENDAR_FILE, projectDir, TASKS_FILE } from "../vault/paths.ts";
-import { listProjects, type Project, readOptional } from "../vault/project.ts";
-import { isOpen, parseTasks, type Task, type TaskPriority, type TaskStatus } from "../vault/tasks.ts";
+import { addDays, type Occurrence, occurrencesBetween, parseCalendar } from "./calendar.ts";
+import { CALENDAR_FILE, projectDir, TASKS_FILE } from "./paths.ts";
+import { listProjects, type Project, readOptional } from "./project.ts";
+import { isOpen, parseTasks, type Task, type TaskPriority, type TaskStatus } from "./tasks.ts";
 
 /** 오늘 화면의 할 일 한 줄. */
 export interface TodayTask {

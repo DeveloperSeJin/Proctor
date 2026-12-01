@@ -2,9 +2,10 @@
 // 화면 v4의 첫 판 (docs/design.md 8장): 왼쪽 메뉴 + 가운데 한 열의 "오늘" + 아래 입력창 하나 + 위로 열리는 대화 패널.
 // JSX 없이 React.createElement(h)로 쓴다 (저장소의 루트 검사가 JSX를 받지 않음).
 import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import type { TodayEvent, TodayTask } from "../today.ts";
+import type { TodayEvent, TodayTask } from "../../vault/today.ts";
 import { fetchToday, followEvents, sendAnswer, sendChat, type TodayResponse } from "./api.ts";
 import { applyEvent, type ChatEntry, type ChatState, EMPTY_CHAT, type PendingAsk, removeAsk } from "./chat.ts";
+import { renderMarkdown } from "./markdown.ts";
 
 /** 화면 전체. */
 export function App(): ReactNode {
@@ -12,6 +13,7 @@ export function App(): ReactNode {
 	const [loadError, setLoadError] = useState<string | undefined>(undefined);
 	const [chat, setChat] = useState<ChatState>(EMPTY_CHAT);
 	const [chatOpen, setChatOpen] = useState(false);
+	const [connected, setConnected] = useState(true);
 
 	const reload = useCallback(() => {
 		fetchToday()
@@ -22,7 +24,9 @@ export function App(): ReactNode {
 			.catch((error: unknown) => setLoadError(String(error)));
 	}, []);
 
-	useEffect(reload, [reload]);
+	useEffect(() => {
+		reload();
+	}, [reload]);
 	useEffect(
 		() =>
 			followEvents((event) => {
@@ -30,7 +34,7 @@ export function App(): ReactNode {
 				// GLaDOS가 볼트를 바꿨을 수 있으니 답이 끝나면 오늘 화면을 다시 읽는다
 				if (event.type === "idle") reload();
 				if (event.type === "ask") setChatOpen(true);
-			}),
+			}, setConnected),
 		[reload],
 	);
 
@@ -61,7 +65,7 @@ export function App(): ReactNode {
 			"div",
 			{ className: "dock" },
 			chatOpen ? h(ChatPanel, { chat, onClose: () => setChatOpen(false), onAnswer: answer }) : null,
-			h(InputBar, { chat, onSend: send }),
+			h(InputBar, { chat, connected, onSend: send }),
 		),
 	);
 }
@@ -108,7 +112,7 @@ function TodayView(props: { data: TodayResponse }): ReactNode {
 			`할 일 ${today.tasks.length}개 · 마감 지남 ${overdue}개 · 앞으로 2주 일정 ${today.events.length}개`,
 		),
 		h(TaskSection, { tasks: today.tasks }),
-		h(EventSection, { events: today.events, today: today.date }),
+		h(EventSection, { events: today.events, today: today.date, projects: today.projects }),
 		today.warnings.length === 0
 			? null
 			: h(
@@ -167,7 +171,13 @@ function TaskRow(props: { task: TodayTask }): ReactNode {
 	);
 }
 
-function EventSection(props: { events: TodayEvent[]; today: string }): ReactNode {
+function EventSection(props: {
+	events: TodayEvent[];
+	today: string;
+	projects: { name: string; title: string }[];
+}): ReactNode {
+	const titleOf = (name: string | undefined) =>
+		name === undefined ? "볼트" : (props.projects.find((project) => project.name === name)?.title ?? name);
 	return h(
 		"section",
 		{ className: "section" },
@@ -178,11 +188,11 @@ function EventSection(props: { events: TodayEvent[]; today: string }): ReactNode
 				"div",
 				{ key: `${event.date}-${index}`, className: "row" },
 				h("span", { className: "date mono" }, event.date === props.today ? "오늘" : event.date.slice(5)),
-				h("span", { className: "mono faint" }, event.time ?? ""),
+				h("span", { className: "time mono faint" }, event.time ?? ""),
 				h("span", { className: "title" }, event.title),
 				event.end === undefined ? null : h("span", { className: "faint small" }, `~ ${event.end.slice(5)}`),
 				h("span", { className: "grow" }),
-				h("span", { className: "faint small" }, event.project ?? "볼트"),
+				h("span", { className: "faint small" }, titleOf(event.project)),
 			),
 		),
 	);
@@ -194,7 +204,11 @@ function ChatPanel(props: {
 	onAnswer: (ask: PendingAsk, choice: string) => void;
 }): ReactNode {
 	const bottom = useRef<HTMLDivElement>(null);
-	useEffect(() => bottom.current?.scrollIntoView({ block: "end" }), [props.chat]);
+	// 중괄호로 감싸 아무것도 돌려주지 않는다. useEffect는 돌려준 값을 정리 함수로 부르는데,
+	// 최근 Chrome·Edge의 scrollIntoView는 Promise를 돌려줘서 패널이 다시 그려질 때 멈췄다 (12-01 "destroy_ is not a function")
+	useEffect(() => {
+		bottom.current?.scrollIntoView({ block: "end" });
+	}, [props.chat]);
 	return h(
 		"section",
 		{ className: "chat" },
@@ -230,7 +244,7 @@ function EntryView(props: { entry: ChatEntry }): ReactNode {
 				"div",
 				{ className: "msg" },
 				h("div", { className: "who" }, h("span", { className: "dot" }), "GLaDOS"),
-				h("div", { className: "text" }, entry.text),
+				h("div", { className: "md" }, ...renderMarkdown(entry.text)),
 			);
 		case "tool":
 			return h(
@@ -276,9 +290,11 @@ function AskCard(props: { ask: PendingAsk; onAnswer: (ask: PendingAsk, choice: s
 	);
 }
 
-function InputBar(props: { chat: ChatState; onSend: (text: string) => void }): ReactNode {
+function InputBar(props: { chat: ChatState; connected: boolean; onSend: (text: string) => void }): ReactNode {
 	const [text, setText] = useState("");
 	const ready = props.chat.engine.state === "ready";
+	// 답이 흘러오는 줄이 끊기면 보낸 말의 답이 화면에 오지 않는다. 말은 보낼 수 있게 두고 끊김을 알린다
+	const status = !props.connected ? "응답 연결 끊김 · 다시 붙는 중" : ready ? "" : engineLabel(props.chat);
 	const submit = () => {
 		const trimmed = text.trim();
 		if (trimmed === "" || !ready) return;
@@ -297,7 +313,7 @@ function InputBar(props: { chat: ChatState; onSend: (text: string) => void }): R
 		h(
 			"label",
 			{ className: "faint small", htmlFor: "say" },
-			`GLaDOS에게 말하기 · 오늘${ready ? "" : ` (${engineLabel(props.chat)})`}`,
+			`GLaDOS에게 말하기 · 오늘${status === "" ? "" : ` (${status})`}`,
 		),
 		h("textarea", {
 			id: "say",

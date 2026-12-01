@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
 import { vaultRootFromEnv } from "../vault/paths.ts";
+import { buildToday, localDate } from "../vault/today.ts";
 import { type Engine, type EngineOptions, startEngine } from "./engine.ts";
 import { type AccessConfig, checkAccess, localHosts, newToken, tokenCookie } from "./security.ts";
-import { buildToday, localDate } from "./today.ts";
 
 /** 서버 설정. */
 export interface ServerOptions {

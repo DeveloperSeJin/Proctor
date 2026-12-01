@@ -1,7 +1,8 @@
 /// <reference lib="dom" />
 // 화면이 서버와 주고받는 것: 오늘 데이터, 대화 보내기, 허락 답, 엔진 사건 줄(SSE). 서버는 ../server.ts.
+
+import type { TodayData } from "../../vault/today.ts";
 import type { EngineEvent } from "../engine.ts";
-import type { TodayData } from "../today.ts";
 
 /** 엔진 상태. */
 export interface EngineStatus {
@@ -42,9 +43,14 @@ export async function sendAnswer(id: string, choice: string): Promise<void> {
 	});
 }
 
-/** 사건 줄에 붙는다. 끊기면 브라우저가 다시 붙는다 (EventSource). 떼는 함수를 돌려준다. */
-export function followEvents(onEvent: (event: StreamEvent) => void): () => void {
+/** 사건 줄에 붙는다. 끊기면 브라우저가 다시 붙고, 붙음·끊김을 onConnection으로 알린다. 떼는 함수를 돌려준다. */
+export function followEvents(
+	onEvent: (event: StreamEvent) => void,
+	onConnection: (connected: boolean) => void,
+): () => void {
 	const source = new EventSource("/api/events");
+	source.onopen = () => onConnection(true);
+	source.onerror = () => onConnection(false);
 	source.onmessage = (message) => onEvent(JSON.parse(message.data as string) as StreamEvent);
 	return () => source.close();
 }

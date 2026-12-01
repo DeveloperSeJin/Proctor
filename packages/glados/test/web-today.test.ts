@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { buildToday } from "../src/web/today.ts";
+import { buildToday } from "../src/vault/today.ts";
 import type { StreamEvent } from "../src/web/ui/api.ts";
 import { applyEvent, EMPTY_CHAT } from "../src/web/ui/chat.ts";
 
