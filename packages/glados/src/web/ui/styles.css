@@ -9,7 +9,7 @@
 	--cobalt: #4d7cff;
 	--sans: "Noto Sans KR", system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
 	--mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
-	--dock-height: 104px;
+	--dock-height: 150px;
 	color-scheme: dark;
 }
 
@@ -243,6 +243,235 @@ button.decide {
 	background: var(--cobalt);
 	color: var(--white);
 	font-weight: 700;
+}
+
+/* 프로젝트 화면 (project.ts, project-tasks.ts, project-notes.ts) */
+.tabs {
+	display: flex;
+	gap: 4px;
+	margin: 0 0 24px;
+	border-bottom: 1px solid var(--line);
+}
+
+.tab {
+	padding: 8px 12px;
+	color: var(--muted);
+	text-decoration: none;
+	border-bottom: 2px solid transparent;
+}
+
+.tab.active {
+	color: var(--white);
+	font-weight: 700;
+	border-bottom-color: var(--white);
+}
+
+a.link,
+a.link-row {
+	color: inherit;
+	text-decoration: none;
+}
+
+a.link {
+	color: var(--muted);
+	text-decoration: underline;
+}
+
+.link-row:hover .title,
+.row-button:hover .title {
+	text-decoration: underline;
+}
+
+.clip {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 40ch;
+}
+
+.bar {
+	height: 6px;
+	margin: 6px 0 12px;
+	border-radius: 3px;
+	background: var(--line);
+}
+
+.bar-fill {
+	height: 100%;
+	border-radius: 3px;
+	background: var(--white);
+}
+
+.row-button {
+	width: 100%;
+	min-height: 0;
+	padding: 8px 0;
+	border: none;
+	border-bottom: 1px solid var(--line);
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+
+.task-detail {
+	padding: 8px 0 12px 2em;
+	border-bottom: 1px solid var(--line);
+	color: var(--muted);
+}
+
+.task-detail p {
+	margin: 2px 0;
+}
+
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.group-toggle {
+	color: var(--faint);
+	font: 12px var(--mono);
+	text-decoration: none;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+}
+
+.add-task {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 24px;
+}
+
+input,
+textarea {
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--white);
+	font: inherit;
+}
+
+input:focus,
+textarea:focus {
+	outline: 1px solid var(--faint);
+}
+
+.check {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.check input {
+	padding: 0;
+}
+
+button.primary {
+	border: none;
+	background: var(--white);
+	color: var(--void);
+	font-weight: 700;
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.month-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.month-title {
+	min-width: 8em;
+	text-align: center;
+	font-weight: 700;
+}
+
+.calendar {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 4px;
+	margin-bottom: 24px;
+}
+
+.weekday {
+	color: var(--faint);
+	font-size: 12px;
+	text-align: center;
+}
+
+.day {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-height: 56px;
+	padding: 6px 0;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: var(--surface);
+	color: var(--white);
+}
+
+.day.empty {
+	background: none;
+}
+
+.day.selected {
+	border-color: var(--white);
+}
+
+/* 일정 있는 날: 숫자에 테두리. 오늘: 채운 숫자 (docs/design.md 7장) */
+.day-number {
+	display: inline-block;
+	min-width: 1.8em;
+	padding: 0 4px;
+	border: 1px solid transparent;
+	border-radius: 999px;
+	text-align: center;
+}
+
+.day.event .day-number {
+	border-color: var(--faint);
+}
+
+.day.today .day-number {
+	background: var(--white);
+	color: var(--void);
+	font-weight: 700;
+}
+
+.dots {
+	color: var(--muted);
+	letter-spacing: 2px;
+	line-height: 1;
+}
+
+.day-box {
+	padding: 16px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+}
+
+.note-form {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.note-form textarea {
+	font-family: var(--mono);
+	font-size: 13px;
+	resize: vertical;
 }
 
 /* 아래 입력창 + 위로 열리는 대화 패널 */

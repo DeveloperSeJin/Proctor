@@ -1,0 +1,113 @@
+// 볼트에 쓰는 유일한 길 (CLAUDE.md 3번 "추적 쓰기"): 연구원님 글을 덮어쓰지 않고, 쓴 파일의 해시를 기록한다.
+// - 새 파일은 없을 때만 만든다
+// - 고칠 때는 읽은 뒤 그사이 바뀌지 않았을 때만 쓴다 (Obsidian에서 동시에 고친 것을 지키려고)
+// - 임시 파일에 쓴 뒤 바꿔치기해 반쪽 파일이 남지 않게 한다
+import { createHash, randomBytes } from "node:crypto";
+import { link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
+
+/** 쓰기 결과. conflict = 읽은 뒤 누가 고침, exists = 만들려는 파일이 이미 있음, missing = 고칠 파일이 없음. */
+export type WriteResult =
+	| { kind: "ok"; hash: string }
+	| { kind: "conflict" }
+	| { kind: "exists" }
+	| { kind: "missing" };
+
+/** GLaDOS가 볼트에 쓴 기록이 남는 파일. */
+export function defaultLedgerPath(): string {
+	return join(homedir(), ".glados", "vault-writes.json");
+}
+
+/** 글의 해시 (화면이 읽은 판을 알려 줄 때 쓴다). */
+export function contentHash(text: string): string {
+	return createHash("sha256").update(text).digest("hex");
+}
+
+/** 없을 때만 새 파일을 만든다. 폴더가 없으면 만든다. */
+export async function createFile(path: string, content: string, ledgerPath: string): Promise<WriteResult> {
+	await mkdir(dirname(path), { recursive: true });
+	const temp = await writeTemp(path, content);
+	try {
+		// link는 대상이 있으면 실패한다: "확인하고 쓰기" 사이에 누가 만들어도 덮어쓰지 않는다
+		await link(temp, path);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "EEXIST") return { kind: "exists" };
+		throw error;
+	} finally {
+		await unlink(temp).catch(() => {});
+	}
+	return record(path, content, "create", ledgerPath);
+}
+
+/** 파일의 지금 글이 expectedHash와 같을 때만 content로 바꾼다. */
+export async function replaceIfUnchanged(
+	path: string,
+	expectedHash: string,
+	content: string,
+	ledgerPath: string,
+): Promise<WriteResult> {
+	const current = await readCurrent(path);
+	if (current === undefined) return { kind: "missing" };
+	if (contentHash(current) !== expectedHash) return { kind: "conflict" };
+	await rename(await writeTemp(path, content), path);
+	return record(path, content, "replace", ledgerPath);
+}
+
+/** 지금 글에 edit을 적용해 쓴다. edit이 undefined를 돌려주면(고칠 줄이 바뀜 등) conflict. */
+export async function editFile(
+	path: string,
+	edit: (current: string) => string | undefined,
+	ledgerPath: string,
+): Promise<WriteResult> {
+	const current = await readCurrent(path);
+	if (current === undefined) return { kind: "missing" };
+	const next = edit(current);
+	if (next === undefined) return { kind: "conflict" };
+	return replaceIfUnchanged(path, contentHash(current), next, ledgerPath);
+}
+
+/** 파일이 없으면 undefined. */
+export async function readCurrent(path: string): Promise<string | undefined> {
+	try {
+		return await readFile(path, "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+		throw error;
+	}
+}
+
+// 같은 폴더에 숨은 임시 파일 (같은 디스크라야 rename이 한 번에 바뀐다)
+async function writeTemp(path: string, content: string): Promise<string> {
+	const temp = join(dirname(path), `.${basename(path)}.glados-${randomBytes(4).toString("hex")}`);
+	await writeFile(temp, content, { flag: "wx" });
+	return temp;
+}
+
+interface LedgerEntry {
+	hash: string;
+	at: string;
+	action: "create" | "replace";
+}
+
+/** 쓴 파일과 해시를 기록에 남긴다. 기록이 깨졌으면 새로 시작한다 (기록은 캐시, 볼트가 원본). */
+async function record(
+	path: string,
+	content: string,
+	action: LedgerEntry["action"],
+	ledgerPath: string,
+): Promise<WriteResult> {
+	const hash = contentHash(content);
+	let files: Record<string, LedgerEntry> = {};
+	try {
+		const parsed: unknown = JSON.parse((await readCurrent(ledgerPath)) ?? "{}");
+		if (typeof parsed === "object" && parsed !== null && "files" in parsed && typeof parsed.files === "object")
+			files = parsed.files as Record<string, LedgerEntry>;
+	} catch {
+		files = {};
+	}
+	files[path] = { hash, at: new Date().toISOString(), action };
+	await mkdir(dirname(ledgerPath), { recursive: true });
+	await writeFile(ledgerPath, `${JSON.stringify({ version: 1, files }, null, "\t")}\n`);
+	return { kind: "ok", hash };
+}

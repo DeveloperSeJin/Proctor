@@ -1,6 +1,10 @@
 /// <reference lib="dom" />
-// 화면이 서버와 주고받는 것: 오늘 데이터, 대화 보내기, 허락 답, 엔진 사건 줄(SSE). 서버는 ../server.ts.
+// 화면이 서버와 주고받는 것: 오늘·프로젝트 데이터, 할 일·연구노트 쓰기, 대화 보내기, 허락 답, 엔진 사건 줄(SSE).
+// 서버는 ../server.ts, ../project-routes.ts.
 
+import type { Note } from "../../vault/notes.ts";
+import type { ProjectView } from "../../vault/project-view.ts";
+import type { TaskPriority, TaskStatus } from "../../vault/tasks.ts";
 import type { TodayData } from "../../vault/today.ts";
 import type { EngineEvent } from "../engine.ts";
 
@@ -23,12 +27,12 @@ export async function fetchToday(): Promise<TodayResponse> {
 	return (await response.json()) as TodayResponse;
 }
 
-/** 입력창의 말을 보낸다. */
-export async function sendChat(text: string): Promise<void> {
+/** 입력창의 말을 보낸다. screen은 연구원님이 보고 있는 화면 (모델에게 맥락으로 간다). */
+export async function sendChat(text: string, screen: string): Promise<void> {
 	const response = await fetch("/api/chat", {
 		method: "POST",
 		headers: { "content-type": "application/json" },
-		body: JSON.stringify({ text }),
+		body: JSON.stringify({ text, screen }),
 	});
 	if (!response.ok)
 		throw new Error(((await response.json()) as { error?: string }).error ?? `chat: ${response.status}`);
@@ -53,4 +57,66 @@ export function followEvents(
 	source.onerror = () => onConnection(false);
 	source.onmessage = (message) => onEvent(JSON.parse(message.data as string) as StreamEvent);
 	return () => source.close();
+}
+
+/** 볼트 쓰기 결과. changed = 화면이 읽은 뒤 Obsidian 등에서 바뀌어 쓰지 않음 (서버 409). */
+export type SaveResult = { kind: "ok"; hash: string | undefined } | { kind: "changed" };
+
+/** 프로젝트 화면 데이터. 없는 프로젝트면 undefined. */
+export async function fetchProject(name: string): Promise<ProjectView | undefined> {
+	const response = await fetch(projectUrl(name));
+	if (response.status === 404) return undefined;
+	if (!response.ok) throw new Error(`project: ${response.status}`);
+	return (await response.json()) as ProjectView;
+}
+
+/** 할 일을 붙인다. */
+export function addTask(
+	name: string,
+	task: { title: string; due: string | undefined; priority: TaskPriority | undefined },
+): Promise<SaveResult> {
+	return write("POST", `${projectUrl(name)}/tasks`, task);
+}
+
+/** 할 일 한 줄의 상태를 바꾼다. line·raw는 화면이 읽은 그 줄 (그사이 바뀌었으면 changed). */
+export function setTaskStatus(
+	name: string,
+	change: { line: number; raw: string; status: Exclude<TaskStatus, "other"> },
+): Promise<SaveResult> {
+	return write("POST", `${projectUrl(name)}/tasks/status`, change);
+}
+
+/** 연구노트 하나. */
+export async function fetchNote(name: string, file: string): Promise<Note | undefined> {
+	const response = await fetch(`${projectUrl(name)}/notes/${encodeURIComponent(file)}`);
+	if (response.status === 404) return undefined;
+	if (!response.ok) throw new Error(`note: ${response.status}`);
+	return (await response.json()) as Note;
+}
+
+/** 새 연구노트. 만든 파일 이름을 돌려준다. */
+export async function createNote(name: string, note: { date: string; title: string; body: string }): Promise<string> {
+	const response = await fetch(`${projectUrl(name)}/notes`, jsonRequest("POST", note));
+	if (!response.ok) throw new Error(`note: ${response.status}`);
+	return ((await response.json()) as { file: string }).file;
+}
+
+/** 연구노트를 고친다. baseHash는 화면이 읽은 판. */
+export function saveNote(name: string, file: string, content: string, baseHash: string): Promise<SaveResult> {
+	return write("PUT", `${projectUrl(name)}/notes/${encodeURIComponent(file)}`, { content, baseHash });
+}
+
+function projectUrl(name: string): string {
+	return `/api/projects/${encodeURIComponent(name)}`;
+}
+
+function jsonRequest(method: string, body: unknown): RequestInit {
+	return { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+}
+
+async function write(method: string, url: string, body: unknown): Promise<SaveResult> {
+	const response = await fetch(url, jsonRequest(method, body));
+	if (response.status === 409) return { kind: "changed" };
+	if (!response.ok) throw new Error(((await response.json()) as { error?: string }).error ?? `${response.status}`);
+	return { kind: "ok", hash: ((await response.json()) as { hash?: string }).hash };
 }

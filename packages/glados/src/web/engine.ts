@@ -36,8 +36,8 @@ export interface EngineOptions {
 
 /** 화면이 쓰는 엔진. */
 export interface Engine {
-	/** 입력창의 말을 보낸다. 답하는 중이면 끝난 뒤 이어서 */
-	send(text: string): void;
+	/** 입력창의 말을 보낸다. screen은 연구원님이 보고 있는 화면 (design.md 8-1: 보는 화면이 대화 맥락). 답하는 중이면 끝난 뒤 이어서 */
+	send(text: string, screen: string | undefined): void;
 	/** 허락 카드의 답. 기다리던 요청이 없으면 false */
 	answer(id: string, choice: string | undefined): boolean;
 	subscribe(listener: (event: EngineEvent) => void): () => void;
@@ -94,9 +94,11 @@ class WebEngine implements Engine {
 		void session.bindExtensions({ uiContext: this.uiContext(), mode: "rpc" });
 	}
 
-	send(text: string): void {
+	send(text: string, screen: string | undefined): void {
 		this.emit({ type: "user", text });
-		this.session.prompt(text, { streamingBehavior: "followUp" }).catch((error: unknown) => {
+		// 화면에는 연구원님 말 그대로, 모델에게는 보고 있는 화면을 한 줄 앞에 붙인다
+		const prompt = screen === undefined ? text : `[The Researcher is looking at: ${screen}]\n${text}`;
+		this.session.prompt(prompt, { streamingBehavior: "followUp" }).catch((error: unknown) => {
 			this.emit({ type: "error", message: error instanceof Error ? error.message : String(error) });
 		});
 	}

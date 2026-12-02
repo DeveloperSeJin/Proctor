@@ -1,0 +1,184 @@
+/// <reference lib="dom" />
+// 프로젝트 화면 (docs/design.md 8-2): 이름·태그 + 탭(개요 · 할 일 · 연구노트). 개요는 이 파일, 나머지 탭은 project-tasks.ts·project-notes.ts.
+import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
+import { addDays, occurrencesBetween } from "../../vault/calendar.ts";
+import type { ProjectTask, ProjectView } from "../../vault/project-view.ts";
+import { fetchProject } from "./api.ts";
+import { todayLocal } from "./dates.ts";
+import { renderMarkdown } from "./markdown.ts";
+import { NotesTab } from "./project-notes.ts";
+import { TasksTab } from "./project-tasks.ts";
+import { type ProjectTab, routeHash, tabLabel } from "./route.ts";
+import { byDue, STATUS_ICON } from "./task-display.ts";
+
+/** 프로젝트 화면. refreshKey가 바뀌면(GLaDOS 답이 끝남 등) 볼트를 다시 읽는다. */
+export function ProjectScreen(props: { name: string; tab: ProjectTab; refreshKey: number }): ReactNode {
+	const [view, setView] = useState<ProjectView | undefined | "missing">(undefined);
+	const [error, setError] = useState<string | undefined>(undefined);
+	const reload = useCallback(() => {
+		fetchProject(props.name)
+			.then((data) => {
+				setView(data ?? "missing");
+				setError(undefined);
+			})
+			.catch((reason: unknown) => setError(String(reason)));
+	}, [props.name]);
+	useEffect(() => {
+		reload();
+	}, [reload, props.refreshKey]);
+
+	if (error !== undefined) return h("p", { className: "notice error" }, `프로젝트를 읽지 못했습니다: ${error}`);
+	if (view === undefined) return h("p", { className: "faint" }, "읽는 중");
+	if (view === "missing") return h("p", { className: "notice" }, `볼트에 "${props.name}" 프로젝트가 없습니다.`);
+	return h(
+		"div",
+		null,
+		h("h1", null, view.project.title),
+		h(
+			"p",
+			{ className: "summary" },
+			...view.project.tags.map((tag) => h("span", { key: tag, className: "tag" }, `#${tag} `)),
+			view.project.status === undefined ? null : h("span", { className: "faint small" }, view.project.status),
+		),
+		h(
+			"nav",
+			{ className: "tabs" },
+			...(["overview", "tasks", "notes"] as const).map((tab) =>
+				h(
+					"a",
+					{
+						key: tab,
+						className: tab === props.tab ? "tab active" : "tab",
+						href: routeHash({ kind: "project", name: props.name, tab }),
+					},
+					tabLabel(tab),
+				),
+			),
+		),
+		props.tab === "overview" ? h(Overview, { name: props.name, view }) : null,
+		props.tab === "tasks" ? h(TasksTab, { name: props.name, view, onChanged: reload }) : null,
+		props.tab === "notes" ? h(NotesTab, { name: props.name, view, onChanged: reload }) : null,
+		view.warnings.length === 0
+			? null
+			: h(
+					"section",
+					{ className: "section" },
+					h("h2", null, "볼트에서 고칠 것"),
+					...view.warnings.map((warning) => h("p", { key: warning, className: "faint small" }, warning)),
+				),
+	);
+}
+
+// 개요에 보일 지금 할 일·최근 노트 수 (docs/design.md 8-2)
+const NOW_TASKS = 7;
+const RECENT_NOTES = 5;
+const UPCOMING_DAYS = 30;
+
+function Overview(props: { name: string; view: ProjectView }): ReactNode {
+	const { view } = props;
+	const counted = view.tasks.filter((task) => task.status !== "cancelled");
+	const done = counted.filter((task) => task.status === "done").length;
+	const open = view.tasks.filter((task) => task.status !== "done" && task.status !== "cancelled").sort(byDue);
+	const today = todayLocal();
+	const upcoming = occurrencesBetween(view.events, today, addDays(today, UPCOMING_DAYS - 1));
+	const notesHash = routeHash({ kind: "project", name: props.name, tab: "notes" });
+	return h(
+		"div",
+		null,
+		h(
+			"section",
+			{ className: "section" },
+			h("h2", null, "목표"),
+			view.goals === ""
+				? h(
+						"p",
+						{ className: "faint" },
+						"목표가 아직 없습니다. _project.md 본문에 연구 질문·가설·기여를 적어 주세요.",
+					)
+				: h("div", { className: "md" }, ...renderMarkdown(view.goals)),
+			view.project.code.length === 0
+				? null
+				: h(
+						"p",
+						{ className: "faint small" },
+						"작업 폴더: ",
+						...view.project.code.map((folder) => h("code", { key: folder }, `${folder} `)),
+					),
+		),
+		h(
+			"section",
+			{ className: "section" },
+			h("h2", null, "진행"),
+			h("p", null, `할 일 ${counted.length}개 중 ${done}개 끝남`),
+			h(
+				"div",
+				{ className: "bar" },
+				h("div", { className: "bar-fill", style: { width: `${percent(done, counted.length)}%` } }),
+			),
+			...open.slice(0, NOW_TASKS).map((task) => h(TaskLine, { key: task.line, task })),
+			open.length > NOW_TASKS
+				? h(
+						"a",
+						{ className: "link", href: routeHash({ kind: "project", name: props.name, tab: "tasks" }) },
+						`할 일 모두 보기 (${open.length})`,
+					)
+				: null,
+		),
+		h(
+			"section",
+			{ className: "section" },
+			h("h2", null, "다가오는 일정"),
+			upcoming.length === 0
+				? h("p", { className: "faint" }, `앞으로 ${UPCOMING_DAYS}일 동안 일정이 없습니다.`)
+				: null,
+			...upcoming.map((event, index) =>
+				h(
+					"div",
+					{ key: `${event.date}-${index}`, className: "row" },
+					h("span", { className: "date mono" }, event.date === today ? "오늘" : event.date.slice(5)),
+					h("span", { className: "time mono faint" }, event.time ?? ""),
+					h("span", { className: "title" }, event.title),
+				),
+			),
+		),
+		h(
+			"section",
+			{ className: "section" },
+			h("h2", null, "최근 연구노트"),
+			view.notes.length === 0 ? h("p", { className: "faint" }, "연구노트가 없습니다.") : null,
+			...view.notes
+				.slice(0, RECENT_NOTES)
+				.map((note) =>
+					h(
+						"a",
+						{ key: note.file, className: "row link-row", href: notesHash },
+						h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
+						h("span", { className: "title" }, note.title),
+						h("span", { className: "faint small clip" }, note.firstLine),
+					),
+				),
+		),
+	);
+}
+
+function TaskLine(props: { task: ProjectTask }): ReactNode {
+	const { task } = props;
+	return h(
+		"div",
+		{ className: "row" },
+		h("span", { className: `status ${task.status}` }, STATUS_ICON[task.status]),
+		h("span", { className: "title" }, task.title),
+		h("span", { className: "grow" }),
+		task.due === undefined
+			? null
+			: h(
+					"span",
+					{ className: task.overdue ? "due overdue" : "due" },
+					task.overdue ? `${task.due.slice(5)} 지남` : task.due.slice(5),
+				),
+	);
+}
+
+function percent(part: number, whole: number): number {
+	return whole === 0 ? 0 : Math.round((part / whole) * 100);
+}

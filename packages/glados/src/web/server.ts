@@ -1,4 +1,4 @@
-// GLaDOS 웹 서버: 127.0.0.1에서 화면(React)과 API(오늘·대화·허락)를 낸다 (docs/design.md 8·10장).
+// GLaDOS 웹 서버: 127.0.0.1에서 화면(React)과 API(오늘·프로젝트·대화·허락)를 낸다 (docs/design.md 8·10장).
 // 켜기: GLADOS_VAULT=<볼트> node packages/glados/src/web/server.ts [--port 8787] [--model ollama/qwen3.5:4b]
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -8,22 +8,24 @@ import { parseArgs } from "node:util";
 import { build } from "esbuild";
 import { vaultRootFromEnv } from "../vault/paths.ts";
 import { buildToday, localDate } from "../vault/today.ts";
+import { defaultLedgerPath } from "../vault/tracked-write.ts";
 import { type Engine, type EngineOptions, startEngine } from "./engine.ts";
+import { readJson, securityHeaders, sendJson, sendText, stringField } from "./http.ts";
+import { handleProjectApi } from "./project-routes.ts";
 import { type AccessConfig, checkAccess, localHosts, newToken, tokenCookie } from "./security.ts";
 
 /** 서버 설정. */
 export interface ServerOptions {
 	port: number;
 	vaultRoot: string | undefined;
+	/** GLaDOS가 볼트에 쓴 기록 (vault/tracked-write.ts) */
+	ledgerPath: string;
 	access: AccessConfig;
 	engine: Omit<EngineOptions, "cwd"> | undefined;
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UI_DIR = join(HERE, "ui");
-
-// 브라우저가 보내는 JSON 본문 상한 (입력창 글이라 작다)
-const MAX_BODY_BYTES = 64 * 1024;
 
 /** 서버를 켜고, 닫는 함수를 돌려준다. 엔진은 서버가 열린 뒤 띄운다 (화면은 엔진 없이도 열림). */
 export async function startServer(options: ServerOptions): Promise<{ close: () => Promise<void> }> {
@@ -129,6 +131,13 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 		case "POST /api/answer":
 			return postAnswer(request, response, state);
 		default:
+			if (path.startsWith("/api/projects/") && state.options.vaultRoot !== undefined) {
+				await handleProjectApi(request, response, path, {
+					vaultRoot: state.options.vaultRoot,
+					ledgerPath: state.options.ledgerPath,
+				});
+				return;
+			}
 			return sendJson(response, 404, { error: "not found" });
 	}
 }
@@ -169,11 +178,11 @@ function streamEvents(request: IncomingMessage, response: ServerResponse, state:
 
 async function postChat(request: IncomingMessage, response: ServerResponse, state: ServerState): Promise<void> {
 	const body = await readJson(request);
-	const text = typeof body.text === "string" ? body.text.trim() : "";
+	const text = stringField(body, "text")?.trim() ?? "";
 	if (text === "") return sendJson(response, 400, { error: "empty message" });
 	if (state.engine === undefined)
 		return sendJson(response, 503, { error: "engine not ready", engine: engineStatus(state) });
-	state.engine.send(text);
+	state.engine.send(text, stringField(body, "screen"));
 	sendJson(response, 202, { ok: true });
 }
 
@@ -183,43 +192,6 @@ async function postAnswer(request: IncomingMessage, response: ServerResponse, st
 	const choice = typeof body.choice === "string" ? body.choice : undefined;
 	const answered = state.engine?.answer(id, choice) ?? false;
 	sendJson(response, answered ? 200 : 404, { ok: answered });
-}
-
-/** 본문을 JSON 객체로. 크거나 깨졌으면 빈 객체 (각 경로가 필요한 값을 다시 확인한다). */
-async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
-	const chunks: Buffer[] = [];
-	let size = 0;
-	for await (const chunk of request) {
-		size += (chunk as Buffer).length;
-		if (size > MAX_BODY_BYTES) return {};
-		chunks.push(chunk as Buffer);
-	}
-	try {
-		const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-		return typeof value === "object" && value !== null && !Array.isArray(value)
-			? (value as Record<string, unknown>)
-			: {};
-	} catch {
-		return {};
-	}
-}
-
-/** 모든 응답에 붙는 머리글: 다른 곳의 스크립트·틀(iframe) 금지. */
-function securityHeaders(): Record<string, string> {
-	return {
-		"content-security-policy": "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'",
-		"x-content-type-options": "nosniff",
-		"referrer-policy": "no-referrer",
-	};
-}
-
-function sendText(response: ServerResponse, status: number, type: string, body: string): void {
-	response.writeHead(status, { "content-type": type, "cache-control": "no-store", ...securityHeaders() });
-	response.end(body);
-}
-
-function sendJson(response: ServerResponse, status: number, body: unknown): void {
-	sendText(response, status, "application/json; charset=utf-8", JSON.stringify(body));
 }
 
 const EXTENSION_PATH = resolve(HERE, "../..");
@@ -243,6 +215,7 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv): Serv
 	return {
 		port,
 		vaultRoot: vaultRootFromEnv(env),
+		ledgerPath: defaultLedgerPath(),
 		access: { token: newToken(), allowedHosts: [...localHosts(port), ...extraHosts] },
 		engine: values["no-engine"]
 			? undefined

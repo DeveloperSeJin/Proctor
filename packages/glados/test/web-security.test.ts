@@ -67,6 +67,7 @@ describe("web server", () => {
 		const server = await startServer({
 			port,
 			vaultRoot: vault,
+			ledgerPath: join(vault, "ledger.json"),
 			access: { token, allowedHosts: localHosts(port) },
 			engine: undefined,
 		});

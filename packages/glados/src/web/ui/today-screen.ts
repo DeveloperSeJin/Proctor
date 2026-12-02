@@ -1,0 +1,110 @@
+/// <reference lib="dom" />
+// 오늘 화면 (docs/design.md 8-2): 날짜 + 한 줄 요약, 모든 프로젝트의 할 일(마감 순, 누르면 그 프로젝트의 할 일 탭), 앞으로 2주 일정.
+import { createElement as h, type ReactNode, useState } from "react";
+import type { TodayEvent, TodayTask } from "../../vault/today.ts";
+import type { TodayResponse } from "./api.ts";
+import { dateTitle } from "./dates.ts";
+import { routeHash } from "./route.ts";
+import { STATUS_ICON } from "./task-display.ts";
+
+/** 오늘 화면. */
+export function TodayView(props: { data: TodayResponse }): ReactNode {
+	if (props.data.vault === "missing")
+		return h(
+			"section",
+			{ className: "card" },
+			h("h2", null, "볼트 위치를 모릅니다"),
+			h("p", null, "환경 변수 GLADOS_VAULT에 Obsidian 볼트 폴더를 넣고 GLaDOS 웹을 다시 켜 주세요."),
+		);
+	const { today } = props.data;
+	const overdue = today.tasks.filter((task) => task.overdue).length;
+	return h(
+		"div",
+		null,
+		h("h1", null, dateTitle(today.date)),
+		h(
+			"p",
+			{ className: "summary" },
+			`할 일 ${today.tasks.length}개 · 마감 지남 ${overdue}개 · 앞으로 2주 일정 ${today.events.length}개`,
+		),
+		h(TaskSection, { tasks: today.tasks }),
+		h(EventSection, { events: today.events, today: today.date, projects: today.projects }),
+		today.warnings.length === 0
+			? null
+			: h(
+					"section",
+					{ className: "section" },
+					h("h2", null, "볼트에서 고칠 것"),
+					...today.warnings.map((warning) => h("p", { key: warning, className: "faint small" }, warning)),
+				),
+	);
+}
+
+// 오늘 화면에 처음 보일 할 일 수 (나머지는 "모두 보기")
+const FIRST_TASKS = 10;
+
+function TaskSection(props: { tasks: TodayTask[] }): ReactNode {
+	const [all, setAll] = useState(false);
+	const shown = all ? props.tasks : props.tasks.slice(0, FIRST_TASKS);
+	return h(
+		"section",
+		{ className: "section" },
+		h("h2", null, "할 일"),
+		props.tasks.length === 0 ? h("p", { className: "faint" }, "끝나지 않은 할 일이 없습니다.") : null,
+		...shown.map((task, index) => h(TaskRow, { key: `${task.project}-${index}`, task })),
+		props.tasks.length > FIRST_TASKS && !all
+			? h(
+					"button",
+					{ type: "button", className: "link", onClick: () => setAll(true) },
+					`모두 보기 (${props.tasks.length})`,
+				)
+			: null,
+	);
+}
+
+function TaskRow(props: { task: TodayTask }): ReactNode {
+	const { task } = props;
+	const urgent = task.priority === "high" || task.priority === "highest";
+	return h(
+		"a",
+		{ className: "row link-row", href: routeHash({ kind: "project", name: task.project, tab: "tasks" }) },
+		h("span", { className: `status ${task.status}` }, STATUS_ICON[task.status]),
+		h("span", { className: "title" }, task.title),
+		urgent ? h("span", { className: "pill" }, "급함") : null,
+		...task.tags.map((tag) => h("span", { key: tag, className: "tag" }, `#${tag}`)),
+		h("span", { className: "grow" }),
+		h("span", { className: "faint small" }, task.projectTitle),
+		task.due === undefined ? null : h("span", { className: task.overdue ? "due overdue" : "due" }, dueLabel(task)),
+	);
+}
+
+function EventSection(props: {
+	events: TodayEvent[];
+	today: string;
+	projects: { name: string; title: string }[];
+}): ReactNode {
+	const titleOf = (name: string | undefined) =>
+		name === undefined ? "볼트" : (props.projects.find((project) => project.name === name)?.title ?? name);
+	return h(
+		"section",
+		{ className: "section" },
+		h("h2", null, "일정"),
+		props.events.length === 0 ? h("p", { className: "faint" }, "앞으로 2주 동안 일정이 없습니다.") : null,
+		...props.events.map((event, index) =>
+			h(
+				"div",
+				{ key: `${event.date}-${index}`, className: "row" },
+				h("span", { className: "date mono" }, event.date === props.today ? "오늘" : event.date.slice(5)),
+				h("span", { className: "time mono faint" }, event.time ?? ""),
+				h("span", { className: "title" }, event.title),
+				event.end === undefined ? null : h("span", { className: "faint small" }, `~ ${event.end.slice(5)}`),
+				h("span", { className: "grow" }),
+				h("span", { className: "faint small" }, titleOf(event.project)),
+			),
+		),
+	);
+}
+
+function dueLabel(task: TodayTask): string {
+	return task.overdue ? `${task.due?.slice(5)} 지남` : (task.due?.slice(5) ?? "");
+}
