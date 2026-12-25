@@ -5,10 +5,13 @@
 //   GET  /api/projects/<p>/notes/<file>       {file, content, hash}
 //   POST /api/projects/<p>/notes              {date, title, body}
 //   PUT  /api/projects/<p>/notes/<file>       {content, baseHash}
+//   POST /api/projects/<p>/code               {folder}  작업 폴더를 _project.md 앞머리 code:에 더함
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { createNote, readNote, saveNote } from "../vault/notes.ts";
-import { projectDir, TASKS_FILE } from "../vault/paths.ts";
+import { PROJECT_FILE, projectDir, TASKS_FILE } from "../vault/paths.ts";
+import { addCodeFolder } from "../vault/project.ts";
 import { buildProjectView, isSafeProjectName } from "../vault/project-view.ts";
 import { appendTask, isSettableStatus, setTaskStatus } from "../vault/task-edit.ts";
 import type { TaskPriority } from "../vault/tasks.ts";
@@ -22,7 +25,7 @@ export interface ProjectApiContext {
 	ledgerPath: string;
 }
 
-const PROJECT_PATH = /^\/api\/projects\/([^/]+)(?:\/(tasks\/status|tasks|notes)(?:\/([^/]+))?)?$/;
+const PROJECT_PATH = /^\/api\/projects\/([^/]+)(?:\/(tasks\/status|tasks|notes|code)(?:\/([^/]+))?)?$/;
 
 /** /api/projects/... 요청이면 처리하고 true, 아니면 false. */
 export async function handleProjectApi(
@@ -63,6 +66,9 @@ export async function handleProjectApi(
 			return true;
 		case "PUT notes/*":
 			await editNote(request, response, project, file ?? "", context);
+			return true;
+		case "POST code":
+			await addCode(request, response, project, context);
 			return true;
 		default:
 			sendJson(response, 404, { error: "not found" });
@@ -152,6 +158,21 @@ async function editNote(
 		await saveNote(context.vaultRoot, project, file, content, baseHash, context.ledgerPath),
 		200,
 	);
+}
+
+/** 작업 폴더 한 줄을 _project.md 앞머리에 더한다. 이미 code:가 있으면 409 (연구원님이 Obsidian에서 고침). */
+async function addCode(
+	request: IncomingMessage,
+	response: ServerResponse,
+	project: string,
+	context: ProjectApiContext,
+): Promise<void> {
+	// 홈 폴더 아래는 ~로 적는다 (볼트는 여러 컴퓨터에서 쓰고, 사용자 이름을 남기지 않으려고)
+	const given = stringField(await readJson(request), "folder")?.trim() ?? "";
+	const folder = given.startsWith(`${homedir()}/`) ? `~${given.slice(homedir().length)}` : given;
+	if (!/^(~|\/)/.test(folder) || /[\r\n]/.test(folder)) return sendJson(response, 400, { error: "bad folder" });
+	const path = join(projectDir(context.vaultRoot, project), PROJECT_FILE);
+	sendWriteResult(response, await editFile(path, (text) => addCodeFolder(text, folder), context.ledgerPath), 200);
 }
 
 /** 쓰기 결과를 응답으로. 그사이 볼트에서 바뀐 것은 409: 화면이 다시 읽고 연구원님께 알린다. */

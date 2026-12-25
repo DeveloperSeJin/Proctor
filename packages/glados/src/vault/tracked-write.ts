@@ -90,7 +90,24 @@ interface LedgerEntry {
 	action: "create" | "replace";
 }
 
-/** 쓴 파일과 해시를 기록에 남긴다. 기록이 깨졌으면 새로 시작한다 (기록은 캐시, 볼트가 원본). */
+/** GLaDOS가 이 파일에 마지막으로 쓴 글의 해시. 쓴 적이 없으면 undefined. */
+export async function recordedHash(path: string, ledgerPath: string): Promise<string | undefined> {
+	return (await readLedger(ledgerPath))[path]?.hash;
+}
+
+/** 쓰기 기록을 읽는다. 깨졌으면 빈 기록 (기록은 캐시, 볼트가 원본). */
+async function readLedger(ledgerPath: string): Promise<Record<string, LedgerEntry>> {
+	try {
+		const parsed: unknown = JSON.parse((await readCurrent(ledgerPath)) ?? "{}");
+		if (typeof parsed === "object" && parsed !== null && "files" in parsed && typeof parsed.files === "object")
+			return parsed.files as Record<string, LedgerEntry>;
+	} catch {
+		// 깨진 기록은 새로 시작한다
+	}
+	return {};
+}
+
+/** 쓴 파일과 해시를 기록에 남긴다. */
 async function record(
 	path: string,
 	content: string,
@@ -98,14 +115,7 @@ async function record(
 	ledgerPath: string,
 ): Promise<WriteResult> {
 	const hash = contentHash(content);
-	let files: Record<string, LedgerEntry> = {};
-	try {
-		const parsed: unknown = JSON.parse((await readCurrent(ledgerPath)) ?? "{}");
-		if (typeof parsed === "object" && parsed !== null && "files" in parsed && typeof parsed.files === "object")
-			files = parsed.files as Record<string, LedgerEntry>;
-	} catch {
-		files = {};
-	}
+	const files = await readLedger(ledgerPath);
 	files[path] = { hash, at: new Date().toISOString(), action };
 	await mkdir(dirname(ledgerPath), { recursive: true });
 	await writeFile(ledgerPath, `${JSON.stringify({ version: 1, files }, null, "\t")}\n`);

@@ -28,6 +28,7 @@ describe("project API", () => {
 			ledgerPath: join(vault, "ledger.json"),
 			access: { token, allowedHosts: localHosts(port) },
 			engine: undefined,
+			work: undefined,
 		});
 		close = server.close;
 	});
@@ -80,7 +81,7 @@ describe("project API", () => {
 		assert.deepEqual(created, { status: 201, body: { file: "2026-12-01 전처리.md" } });
 		const path = "/api/projects/EEG/notes/2026-12-01%20%EC%A0%84%EC%B2%98%EB%A6%AC.md";
 		const note = await call("GET", path);
-		assert.equal(note.body.content, "---\ndate: 2026-12-01\n---\n\n첫 글\n");
+		assert.equal(note.body.content, "---\ndate: 2026-12-01\nproject: EEG\n---\n\n첫 글\n");
 		assert.equal((await call("PUT", path, { content: "고침", baseHash: note.body.hash })).status, 200);
 		assert.equal((await call("PUT", path, { content: "또 고침", baseHash: note.body.hash })).status, 409);
 	});

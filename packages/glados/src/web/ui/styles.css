@@ -474,6 +474,19 @@ button:disabled {
 	resize: vertical;
 }
 
+.work-result {
+	margin-top: 12px;
+}
+
+.link-folder select {
+	padding: 8px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--surface);
+	color: var(--white);
+	font: inherit;
+}
+
 /* 아래 입력창 + 위로 열리는 대화 패널 */
 .dock {
 	position: fixed;

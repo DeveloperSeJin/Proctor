@@ -6,6 +6,7 @@ import type { Note } from "../../vault/notes.ts";
 import type { ProjectView } from "../../vault/project-view.ts";
 import type { TaskPriority, TaskStatus } from "../../vault/tasks.ts";
 import type { TodayData } from "../../vault/today.ts";
+import type { CollectResult } from "../../work/collect.ts";
 import type { EngineEvent } from "../engine.ts";
 
 /** 엔진 상태. */
@@ -119,4 +120,16 @@ async function write(method: string, url: string, body: unknown): Promise<SaveRe
 	if (response.status === 409) return { kind: "changed" };
 	if (!response.ok) throw new Error(((await response.json()) as { error?: string }).error ?? `${response.status}`);
 	return { kind: "ok", hash: ((await response.json()) as { hash?: string }).hash };
+}
+
+/** 그날(기본 오늘) 작업을 모아 볼트에 기록하고 결과를 받는다. */
+export async function collectWork(date?: string): Promise<CollectResult> {
+	const response = await fetch("/api/work/collect", jsonRequest("POST", { date }));
+	if (!response.ok) throw new Error(((await response.json()) as { error?: string }).error ?? `${response.status}`);
+	return (await response.json()) as CollectResult;
+}
+
+/** 작업 폴더를 프로젝트에 묶는다 (_project.md 앞머리 code:에 한 줄). */
+export function addCodeFolder(name: string, folder: string): Promise<SaveResult> {
+	return write("POST", `${projectUrl(name)}/code`, { folder });
 }

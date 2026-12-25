@@ -2,9 +2,11 @@
 // 켜기: GLADOS_VAULT=<볼트> node packages/glados/src/web/server.ts [--port 8787] [--model ollama/qwen3.5:4b]
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { build } from "esbuild";
 import { vaultRootFromEnv } from "../vault/paths.ts";
 import { buildToday, localDate } from "../vault/today.ts";
@@ -13,6 +15,7 @@ import { type Engine, type EngineOptions, startEngine } from "./engine.ts";
 import { readJson, securityHeaders, sendJson, sendText, stringField } from "./http.ts";
 import { handleProjectApi } from "./project-routes.ts";
 import { type AccessConfig, checkAccess, localHosts, newToken, tokenCookie } from "./security.ts";
+import { postCollect, scheduleDailyCollect, type WorkContext } from "./work-routes.ts";
 
 /** 서버 설정. */
 export interface ServerOptions {
@@ -22,6 +25,8 @@ export interface ServerOptions {
 	ledgerPath: string;
 	access: AccessConfig;
 	engine: Omit<EngineOptions, "cwd"> | undefined;
+	/** 작업 모으기: 세션 기록 위치와 하루 한 번 모을지. 볼트가 있을 때만 쓴다 */
+	work: (Omit<WorkContext, "vaultRoot" | "ledgerPath"> & { daily: boolean }) | undefined;
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -44,8 +49,14 @@ export async function startServer(options: ServerOptions): Promise<{ close: () =
 				state.engineError = error instanceof Error ? error.message : String(error);
 			});
 	}
+	const context = workContext(state);
+	const stopDaily =
+		context !== undefined && options.work?.daily === true
+			? scheduleDailyCollect(context, (error) => console.error(`GLaDOS: collecting work failed: ${String(error)}`))
+			: undefined;
 	return {
 		close: async () => {
+			stopDaily?.();
 			state.engine?.dispose();
 			server.closeAllConnections();
 			await new Promise<void>((done) => server.close(() => done()));
@@ -130,6 +141,11 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 			return postChat(request, response, state);
 		case "POST /api/answer":
 			return postAnswer(request, response, state);
+		case "POST /api/work/collect": {
+			const context = workContext(state);
+			if (context === undefined) return sendJson(response, 400, { error: "no vault" });
+			return postCollect(request, response, context);
+		}
 		default:
 			if (path.startsWith("/api/projects/") && state.options.vaultRoot !== undefined) {
 				await handleProjectApi(request, response, path, {
@@ -140,6 +156,13 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 			}
 			return sendJson(response, 404, { error: "not found" });
 	}
+}
+
+/** 볼트와 작업 모으기 설정이 다 있을 때의 모으기 맥락. */
+function workContext(state: ServerState): WorkContext | undefined {
+	const { vaultRoot, work, ledgerPath } = state.options;
+	if (vaultRoot === undefined || work === undefined) return undefined;
+	return { vaultRoot, ledgerPath, sources: work.sources, homeDir: work.homeDir };
 }
 
 async function sendToday(response: ServerResponse, state: ServerState): Promise<void> {
@@ -205,6 +228,7 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv): Serv
 			model: { type: "string" },
 			thinking: { type: "string", default: "off" },
 			"no-engine": { type: "boolean", default: false },
+			"no-daily": { type: "boolean", default: false },
 		},
 	});
 	const port = Number(values.port);
@@ -224,6 +248,14 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv): Serv
 					model: values.model,
 					thinking: values.thinking as EngineOptions["thinking"],
 				},
+		work: {
+			sources: {
+				claudeProjectsDir: join(homedir(), ".claude", "projects"),
+				gladosSessionsDir: join(getAgentDir(), "sessions"),
+			},
+			homeDir: homedir(),
+			daily: !values["no-daily"],
+		},
 	};
 }
 

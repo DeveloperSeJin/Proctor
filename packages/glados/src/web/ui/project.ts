@@ -95,7 +95,7 @@ function Overview(props: { name: string; view: ProjectView }): ReactNode {
 						{ className: "faint" },
 						"목표가 아직 없습니다. _project.md 본문에 연구 질문·가설·기여를 적어 주세요.",
 					)
-				: h("div", { className: "md" }, ...renderMarkdown(view.goals)),
+				: h(Goals, { text: view.goals }),
 			view.project.code.length === 0
 				? null
 				: h(
@@ -158,6 +158,27 @@ function Overview(props: { name: string; view: ProjectView }): ReactNode {
 					),
 				),
 		),
+	);
+}
+
+// 목표가 길면 처음 몇 줄만 보이고 접는다 (docs/design.md 8-1: 정보는 지우지 않고 접음. 12-02 진짜 볼트의 목표가 3,800자)
+const GOAL_LINES = 12;
+
+function Goals(props: { text: string }): ReactNode {
+	const [all, setAll] = useState(false);
+	const lines = props.text.split("\n");
+	const shown = all ? props.text : lines.slice(0, GOAL_LINES).join("\n");
+	return h(
+		"div",
+		null,
+		h("div", { className: "md" }, ...renderMarkdown(shown)),
+		lines.length > GOAL_LINES
+			? h(
+					"button",
+					{ type: "button", className: "link", onClick: () => setAll(!all) },
+					all ? "접기" : `모두 보기 (${lines.length}줄)`,
+				)
+			: null,
 	);
 }
 

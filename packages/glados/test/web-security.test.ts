@@ -70,6 +70,7 @@ describe("web server", () => {
 			ledgerPath: join(vault, "ledger.json"),
 			access: { token, allowedHosts: localHosts(port) },
 			engine: undefined,
+			work: undefined,
 		});
 		close = server.close;
 	});

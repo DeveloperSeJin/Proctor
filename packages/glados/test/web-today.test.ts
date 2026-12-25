@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { projectFromFrontmatter } from "../src/vault/project.ts";
 import { buildToday } from "../src/vault/today.ts";
 import type { StreamEvent } from "../src/web/ui/api.ts";
 import { applyEvent, EMPTY_CHAT } from "../src/web/ui/chat.ts";
@@ -70,5 +71,13 @@ describe("chat state", () => {
 		assert.deepEqual(state.asks, [
 			{ id: "a1", title: "실행할까요?", options: ["실행하지 않음", "실행"], shownAt: 5 },
 		]);
+	});
+});
+
+describe("projectFromFrontmatter", () => {
+	it("takes the title from title or Research PM's name", () => {
+		assert.equal(projectFromFrontmatter("BET", { name: "BET-JEPA" }).title, "BET-JEPA");
+		assert.equal(projectFromFrontmatter("BET", { title: "제목", name: "이름" }).title, "제목");
+		assert.equal(projectFromFrontmatter("BET", { name: "  " }).title, "BET");
 	});
 });

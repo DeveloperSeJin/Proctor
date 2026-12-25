@@ -6,6 +6,7 @@ import type { TodayResponse } from "./api.ts";
 import { dateTitle } from "./dates.ts";
 import { routeHash } from "./route.ts";
 import { STATUS_ICON } from "./task-display.ts";
+import { WorkSection } from "./work-section.ts";
 
 /** 오늘 화면. */
 export function TodayView(props: { data: TodayResponse }): ReactNode {
@@ -29,6 +30,7 @@ export function TodayView(props: { data: TodayResponse }): ReactNode {
 		),
 		h(TaskSection, { tasks: today.tasks }),
 		h(EventSection, { events: today.events, today: today.date, projects: today.projects }),
+		h(WorkSection, { projects: today.projects }),
 		today.warnings.length === 0
 			? null
 			: h(
