@@ -44,6 +44,7 @@ cd packages/glados && npm test
 | `src/work/tool.ts` | 모델 도구 `collect_work`: "오늘 한 것 정리해"라고 하면 그날 작업을 모음 |
 | `src/work/collect.ts` | 작업 모으기: 그날의 AI 세션, 실험 실행, git 커밋을 프로젝트별 `experiments/<날짜> 작업 기록.md`로. 연구원님이 고친 기록과, 원본 세션이 지워진 날의 기록은 다시 쓰지 않음 |
 | `src/work/sessions.ts`, `git.ts` | Claude Code·GLaDOS 세션 파일과 git 커밋에서 그날 한 일 뽑기 (모델 없음) |
+| `src/servers/rpm-agent.ts` | Research PM의 rpm-agent가 이미 도는 서버면 새로 설치하지 않고 그 기록(`~/.rpm/events`)을 읽음. 짐작한 종료 코드와 이름이 잘린 지표는 버리고, 로그 끝을 글자 그대로 옮김 |
 | `src/github/client.ts`, `activity.ts` | GitHub 읽기만 (GET). `_project.md`의 `github: owner/이름`(목록도 됨) 저장소의 모든 브랜치 커밋과 PR을 10분마다 `~/.glados/github/`에 두고, 이 컴퓨터에 없는 커밋과 PR이 열리고 닫힌 일을 하루 작업 기록에 넣음. 환경 변수 `GLADOS_GITHUB_TOKEN`이 있을 때만 켜짐. 웹 프로젝트 화면의 "GitHub" 칸, 설정 화면에 보낸 횟수 |
 | `src/work/findings.ts`, `turns.ts`, `blocks.ts` | 에이전트들의 답에서 결과가 든 부분만 `10_Projects/<프로젝트>/에이전트 결과.md` 한 장에 모음. 모델은 조각 번호만 고르고 글은 코드가 원문 그대로 옮겨 숫자를 지어낼 수 없음. 연구원님이 표시 줄 안을 고치면 그대로 둠. 웹 프로젝트 화면의 [결과 정리], 모델이 이 컴퓨터에서 돌고 도는 실험이 없으면 10분마다 |
 | `src/work/agents.ts` | 켜 둔 AI 에이전트(Claude Code 세션)의 상태(연구원님 차례·도는 중·답함·꺼짐), 최근 시킨 일, 마지막 답. 읽기만 함. 모델 도구 `list_agents`, 웹 오늘·프로젝트 화면의 "에이전트" 칸 |

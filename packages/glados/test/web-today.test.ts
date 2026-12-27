@@ -75,6 +75,13 @@ describe("chat state", () => {
 });
 
 describe("projectFromFrontmatter", () => {
+	it("splits folders and repositories joined by commas, but not a comma inside a name", () => {
+		const read = (code: string) => projectFromFrontmatter("P", { code, github: "a/b, c/d" });
+		assert.deepEqual(read("~/a, gpu1:~/b, D:/c").code, ["~/a", "gpu1:~/b", "D:/c"]);
+		assert.deepEqual(read("~/a, b/c").code, ["~/a, b/c"]);
+		assert.deepEqual(read("~/a").github, ["a/b", "c/d"]);
+	});
+
 	it("takes the title from title or Research PM's name", () => {
 		assert.equal(projectFromFrontmatter("BET", { name: "BET-JEPA" }).title, "BET-JEPA");
 		assert.equal(projectFromFrontmatter("BET", { title: "제목", name: "이름" }).title, "제목");

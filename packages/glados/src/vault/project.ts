@@ -36,8 +36,10 @@ export function projectFromFrontmatter(name: string, frontmatter: Record<string,
 		title: firstText(frontmatter.title, frontmatter.name) ?? name,
 		status: typeof frontmatter.status === "string" ? frontmatter.status : undefined,
 		tags: stringList(frontmatter.tags),
-		code: stringList(frontmatter.code),
-		github: stringList(frontmatter.github),
+		code: folderList(frontmatter.code),
+		github: stringList(frontmatter.github)
+			.flatMap((text) => text.split(/[\s,]+/))
+			.filter((text) => text !== ""),
 	};
 }
 
@@ -63,6 +65,14 @@ function stringList(value: unknown): string[] {
 	return value
 		.filter((item): item is string => typeof item === "string" && item.trim() !== "")
 		.map((item) => item.trim());
+}
+
+/**
+ * 폴더 목록. "~/a, ~/b"처럼 [ ] 없이 쉼표로 이어도 나눈다 (12-27 진짜 볼트에서 확인: 폴더 하나로 읽혀 아무 세션도 묶이지 않았다).
+ * 쉼표가 든 폴더 이름은 그대로 두려고, 뒤가 새 경로나 "<서버>:"의 시작일 때만 나눈다.
+ */
+function folderList(value: unknown): string[] {
+	return stringList(value).flatMap((text) => text.split(/\s*,\s*(?=[~/]|[\w.-]+:)/));
 }
 
 /** 파일이 없으면 undefined. 볼트는 연구원님 파일이라 없는 것이 정상일 수 있다. */
@@ -123,7 +133,7 @@ export function addCodeFolder(text: string, folder: string): string | undefined 
 /** 앞머리의 code: 목록. 앞머리를 읽을 수 없으면 undefined. */
 function codeFolders(text: string): string[] | undefined {
 	try {
-		return stringList(parseFrontmatter(text).frontmatter.code);
+		return folderList(parseFrontmatter(text).frontmatter.code);
 	} catch {
 		return undefined;
 	}

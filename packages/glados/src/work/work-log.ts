@@ -91,11 +91,12 @@ export function renderWorkLog(
 				`  - 폴더: \`${run.server === undefined ? "" : `${run.server}:`}${clean(run.cwd)}\`${code}`,
 			);
 			if (run.log !== undefined) lines.push(`  - 로그: \`${clean(run.log)}\``);
-			const whole = run.end?.wholeLog ?? [];
+			const whole = run.end?.wholeLog ?? run.end?.partialLog ?? [];
+			const extent = run.end?.wholeLog === undefined ? "끝" : "전체";
 			// 한 줄짜리는 아래 "로그 끝"으로 충분하다
 			if (whole.length > 1) {
 				// 글자 그대로 접어 넣는다. 뽑은 숫자는 같이 적지 않는다: 표에서는 이름이 틀릴 수 있다 ("BLEU-1 +0.60"이 차이값)
-				lines.push("", `> [!note]- ${clock(run.start)} 로그 전체 (${whole.length}줄)`, "> ```text");
+				lines.push("", `> [!note]- ${clock(run.start)} 로그 ${extent} (${whole.length}줄)`, "> ```text");
 				const text = clean(maskSecrets(whole.join("\n"))).replaceAll("```", "'''");
 				lines.push(...text.split("\n").map((line) => `> ${line}`));
 				lines.push("> ```", "");

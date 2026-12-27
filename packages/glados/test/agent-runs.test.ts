@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, mock } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
-import { type AgentServer, agentServersFromEnv, fetchAgentEvents } from "../src/servers/agent-runs.ts";
+import { type AgentServer, agentServersFromEnv, fetchAgentEvents, readServerRuns } from "../src/servers/agent-runs.ts";
 import { exceededLimits } from "../src/servers/limits.ts";
 import { scheduleAgentFetch } from "../src/web/work-routes.ts";
 import { collectWork } from "../src/work/collect.ts";
 import { digestRuns } from "../src/work/runs.ts";
+import { renderWorkLog } from "../src/work/work-log.ts";
 
 const DAY = "2026-12-01";
 const agent = (watching: boolean) => JSON.stringify({ event: "agent", version: "0.1.0", watching });
@@ -99,8 +100,48 @@ describe("fetchAgentEvents", () => {
 		assert.deepEqual(await readdir(server.eventsDir), [`${DAY}.jsonl`]);
 		assert.equal((await readFile(join(server.eventsDir, `${DAY}.jsonl`), "utf8")).split("\n").length, 2);
 		assert.ok(asked[0].includes("BatchMode=yes") && asked[0].includes("StrictHostKeyChecking=yes"));
-		assert.match(asked[0].at(-1) ?? "", /events$/);
-		assert.match(asked[1].at(-1) ?? "", /events --from-day 2026-12-01$/);
+		assert.match(asked[0].at(-1) ?? "", /glados_agent\.py events; fi/);
+		assert.match(asked[1].at(-1) ?? "", /glados_agent\.py events --from-day 2026-12-01; fi/);
+	});
+
+	it("reads the older rpm-agent's records, without its guessed exit codes", async () => {
+		const rpm = { alias: "gpu3", eventsDir: join(root, "rpm") };
+		const ts = `${DAY}T12:00:00+09:00`;
+		const reply = [
+			{ event: "rpm-agent", home: "/home/me_x/", watching: true },
+			{
+				t: "start",
+				id: "a-1",
+				ts,
+				cwd: "/home/me_x/eeg",
+				cmd: "python t.py --api_key abcdef123",
+				logs: ["/home/me_x/l"],
+			},
+			{ t: "git", id: "a-1", ts, commit: "0123456789", dirty: 2 },
+			{ t: "gpu", id: "a-1", ts, gpus: "0,2" },
+			{
+				t: "end",
+				id: "a-1",
+				ts,
+				sec: 60,
+				exit: 0,
+				exit_guess: true,
+				tail: ["loss 1.2", " 59%|█▌ | 59/100 [00:59<00:41, 1.0it/s]", " 60%|██ | 60/100 [01:00<00:40, 1.0it/s]"],
+				metrics: { acc: "1" },
+			},
+		];
+		const text = [...reply.map((event) => JSON.stringify(event)), "", "\0\0"].join("\n");
+		assert.equal(await fetchAgentEvents(rpm, async () => text), undefined);
+		const [run] = await readServerRuns(rpm);
+		assert.equal(run.command, "python t.py --api_key [가림]");
+		assert.deepEqual(
+			[run.home, run.server, run.commit, run.dirty, run.gpus],
+			["/home/me_x", "gpu3", "0123456789", true, ["0", "2"]],
+		);
+		assert.deepEqual([run.end?.exitCode, run.end?.metrics], [undefined, []]);
+		const log = renderWorkLog("P", DAY, [], [run], [], ["/home/me_x"]);
+		assert.match(log, /로그 끝 \(2줄\)\n> ```text\n> loss 1\.2\n> {2}60%/);
+		assert.match(log, /종료 코드 모름/);
 	});
 
 	it("says what to fix", async () => {

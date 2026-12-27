@@ -77,7 +77,13 @@
   - 로그 자리: `> out.log`와 `| tee out.log`
   - 오늘 화면 "돌고 있는 것"에 끝나지 않은 실행을 보임. 진행 막대는 없음
   - **12-27: WSL에서 켬** (연구원님 결정). `~/.glados-agent/glados_agent.py`에 복사해 `watch`로 돌림, 스냅샷 없음. WSL의 crontab `@reboot`로 자동으로 켬. cron의 PATH에는 WSL의 `nvidia-smi`(`/usr/lib/wsl/lib`)가 없어 GPU가 조용히 빠지므로 그 줄에 PATH를 적음. 저장소의 에이전트를 고치면 다시 복사하고 껐다 켜야 함
-  - 아직: 공유 서버 설치, 꺼진 감시 켜기, 스냅샷 push, 진짜 GPU 확인
+  - 아직: 공유 서버 설치, 꺼진 감시 켜기, 스냅샷 push
+- **12-27: affctiv의 옛 기록을 읽음** (연구원님 결정: 서버는 그대로, 설치 없음). 옛 감시 rpm-agent 2.0.0이 `crontab @reboot`로 지금도 돌고 있어서, GLaDOS가 SSH로 `~/.rpm/events/*.jsonl`을 읽어 같은 모양으로 바꿈 (`packages/glados/src/servers/rpm-agent.ts`)
+  - 12-27에 켬 (Windows 사용자 환경 변수와 볼트). 켜는 법: `GLADOS_AGENT_SERVERS=affctiv`(기록 읽기), `GLADOS_SHARED_SERVERS=affctiv`(규칙), `_project.md`의 `code:`에 `affctiv:~/폴더`
+  - 진짜 기록으로 확인: 11-03~12-23의 실행 388개를 0.5초에 읽음. GPU는 193개, git 커밋은 341개에 있음
+  - 옮기지 않는 것: 종료 코드(387개 모두 로그로 짐작한 값, 60%에서 끊긴 학습도 0으로 적힘)와 지표(이름이 잘림). 대신 로그 끝 25줄을 글자 그대로, 이어진 진행 막대는 마지막 것만
+  - 두 감시를 같은 서버에서 함께 켜면 같은 실험이 두 번 적힘. 새 감시로 바꿀 때는 옛 것을 끄고 바꿈
+  - 저절로 모으는 것은 지난 30일. 더 앞의 날은 "11월 18일 작업 정리해"처럼 날짜로 부름
 
 **실행 (`remote.run`)**
 - 승인을 묻기 전에 GPU·실행 폴더·tmux·git·디스크를 읽어 **실행 카드**를 만듦: EXP-NN · 서버 · GPU(바로/확인되면 자동 시작) · 명령 · 폴더 · 커밋·커밋 안 된 파일 수 · tmux 세션과 `tmux attach -r -t` · 규칙(동시 한도·오늘 GPU시간·최대 시간·nice) · 메모리 추정 · 경고

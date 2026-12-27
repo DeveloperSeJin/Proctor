@@ -1,4 +1,5 @@
 // 공유 서버의 감시 에이전트 기록을 SSH로 가져와 이 컴퓨터에 둔다 (docs/servers.md 4장). 읽기만 하고, 설치나 켜기는 하지 않는다.
+// Research PM의 rpm-agent가 이미 도는 서버면 그 기록을 읽는다 (rpm-agent.ts).
 // 가져올 서버는 GLADOS_AGENT_SERVERS에 따로 적는다: 규칙만 켜려고 GLADOS_SHARED_SERVERS를 적었을 때는 접속하지 않게.
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -7,6 +8,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { digestRuns, type RunDigest } from "../work/runs.ts";
+import { convertRpmEvent } from "./rpm-agent.ts";
 
 /** 감시 에이전트가 있는 서버. */
 export interface AgentServer {
@@ -38,22 +40,28 @@ export async function fetchAgentEvents(server: AgentServer, runSsh: RunSsh = ope
 		.filter((day) => DAY.test(day))
 		.sort()
 		.at(-1);
-	const command = `python3 ~/.glados-agent/glados_agent.py events${last === undefined ? "" : ` --from-day ${last}`}`;
 	let output: string;
 	try {
-		output = await runSsh([...SSH_OPTIONS, "--", server.alias, command]);
+		output = await runSsh([...SSH_OPTIONS, "--", server.alias, readCommand(last)]);
 	} catch (error) {
 		return `${server.alias}: ${explain(error, server.alias)}`;
 	}
 	const days = new Map<string, string[]>();
 	let watching = false;
+	// rpm-agent의 기록이 시작되면 그 서버의 홈 폴더
+	let rpmHome: string | undefined;
 	for (const line of output.split("\n")) {
-		const event = parseLine(line);
-		if (event?.event === "agent") watching = event.watching === true;
-		else if (typeof event?.recorded === "string" && DAY.test(event.recorded.slice(0, 10))) {
-			const day = event.recorded.slice(0, 10);
-			days.set(day, [...(days.get(day) ?? []), line]);
+		const parsed = parseLine(line);
+		if (parsed?.event === "agent" || parsed?.event === "rpm-agent") {
+			watching ||= parsed.watching === true;
+			if (typeof parsed.home === "string") rpmHome = parsed.home;
+			continue;
 		}
+		const event = parsed !== undefined && rpmHome !== undefined ? convertRpmEvent(parsed, rpmHome) : parsed;
+		if (event === undefined || typeof event.recorded !== "string") continue;
+		const day = event.recorded.slice(0, 10);
+		if (!DAY.test(day)) continue;
+		days.set(day, [...(days.get(day) ?? []), JSON.stringify(event)]);
 	}
 	for (const [day, lines] of days) {
 		// 쓰다가 멈춰도 깨진 파일이 남지 않게 옆에 쓰고 바꾼다
@@ -63,6 +71,19 @@ export async function fetchAgentEvents(server: AgentServer, runSsh: RunSsh = ope
 		await rename(temp, path);
 	}
 	return watching ? undefined : `${server.alias}: 감시가 꺼져 있어 새 실행은 기록되지 않습니다`;
+}
+
+/** 서버에서 돌릴 명령: 있는 감시의 기록을 모두 표준 출력으로. 서버에는 아무것도 쓰지 않는다. last는 DAY 모양. */
+function readCommand(last: string | undefined): string {
+	const glados = `python3 ~/.glados-agent/glados_agent.py events${last === undefined ? "" : ` --from-day ${last}`}`;
+	// pgrep이 이 명령 자신을 찾지 않게 [r]로 쓴다
+	const watching = `pgrep -u "$(id -u)" -f "[r]pm-agent watch" >/dev/null && echo true || echo false`;
+	const rpm = [
+		`printf '{"event":"rpm-agent","home":"%s","watching":%s}\\n' "$HOME" "$(${watching})"`,
+		`ls ~/.rpm/events | awk '$0 >= "${last ?? ""}"' | while read -r day; do cat ~/.rpm/events/"$day"; echo; done`,
+	].join("; ");
+	// 둘 다 없으면 GLaDOS 감시를 불러 "없다"는 오류를 그대로 받는다
+	return `if [ -d ~/.rpm/events ]; then if [ -f ~/.glados-agent/glados_agent.py ]; then ${glados}; fi; ${rpm}; else ${glados}; fi`;
 }
 
 /** 여러 서버에서 차례로 가져온다. 문제마다 글 하나. */
@@ -114,10 +135,10 @@ function explain(error: unknown, alias: string): string {
 	return text.trim().split("\n").at(-1) ?? "알 수 없는 오류";
 }
 
-function parseLine(line: string): { event?: unknown; watching?: unknown; recorded?: unknown } | undefined {
+function parseLine(line: string): Record<string, unknown> | undefined {
 	try {
 		const value: unknown = JSON.parse(line);
-		return typeof value === "object" && value !== null ? value : undefined;
+		return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
 	} catch {
 		return undefined;
 	}

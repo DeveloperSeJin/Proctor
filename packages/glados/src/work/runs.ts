@@ -36,6 +36,8 @@ export interface RunEnd {
 	lastLine: string | undefined;
 	/** 짧은 로그면 그 전체, 아니면 없음 */
 	wholeLog: string[] | undefined;
+	/** 로그의 끝부분만 있으면 그것 (rpm-agent의 기록) */
+	partialLog: string[] | undefined;
 	metrics: RunMetric[];
 }
 
@@ -78,11 +80,13 @@ export function digestRuns(text: string): RunDigest[] {
 	const runs = new Map<string, RunDigest>();
 	const ends = new Map<string, RunEnd>();
 	const gpus = new Map<string, string[]>();
+	const git = new Map<string, Pick<RunDigest, "commit" | "dirty">>();
 	for (const line of text.split("\n")) {
 		const event = parseEvent(line);
 		if (event === undefined) continue;
 		if (event.gpus !== undefined) gpus.set(event.run, event.gpus);
-		if (event.event === "start")
+		if (event.event === "git") git.set(event.run, { commit: event.commit, dirty: event.dirty === true });
+		else if (event.event === "start")
 			runs.set(event.run, {
 				run: event.run,
 				start: event.at,
@@ -103,17 +107,18 @@ export function digestRuns(text: string): RunDigest[] {
 				exitCode: event.exit_code ?? undefined,
 				lastLine: event.log_tail?.findLast((tail) => tail.trim() !== ""),
 				wholeLog: event.log_whole === true ? event.log_tail : undefined,
+				partialLog: event.log_partial === true ? event.log_tail : undefined,
 				metrics: event.metrics ?? [],
 			});
 	}
 	return [...runs.values()]
-		.map((run) => ({ ...run, end: ends.get(run.run), gpus: gpus.get(run.run) ?? [] }))
+		.map((run) => ({ ...run, ...git.get(run.run), end: ends.get(run.run), gpus: gpus.get(run.run) ?? [] }))
 		.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 }
 
 /** 에이전트가 쓰는 줄 (glados_agent.py의 Watcher). gpus = 쓰는 GPU가 늘어남. */
 interface AgentEvent {
-	event: "start" | "gpus" | "end" | "snapshot";
+	event: "start" | "gpus" | "git" | "end" | "snapshot";
 	run: string;
 	at: string;
 	command?: string;
@@ -126,6 +131,10 @@ interface AgentEvent {
 	exit_code?: number | null;
 	log_tail?: string[];
 	log_whole?: boolean;
+	/** 아래 셋은 rpm-agent의 기록을 바꾼 줄에만 (servers/rpm-agent.ts) */
+	log_partial?: boolean;
+	commit?: string;
+	dirty?: boolean;
 	metrics?: RunMetric[];
 }
 
