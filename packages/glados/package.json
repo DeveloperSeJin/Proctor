@@ -3,7 +3,7 @@
 	"private": true,
 	"version": "0.0.1",
 	"type": "module",
-	"description": "GLaDOS: experiment assistant extension for the Pi coding agent",
+	"description": "GLaDOS: research record manager extension for the Pi coding agent",
 	"scripts": {
 		"clean": "echo 'nothing to clean'",
 		"build": "echo 'nothing to build'",

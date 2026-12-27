@@ -3,12 +3,14 @@
 //   POST /api/projects/<p>/tasks              {title, due?, priority?}
 //   POST /api/projects/<p>/tasks/status       {line, raw, status}
 //   GET  /api/projects/<p>/notes/<file>       {file, content, hash}
-//   POST /api/projects/<p>/notes              {date, title, body}
+//   POST /api/projects/<p>/notes              {date, title, body, task?}
 //   PUT  /api/projects/<p>/notes/<file>       {content, baseHash}
+//   POST /api/projects/<p>/attachments        (이미지 본문) → {file}
+//   GET  /api/projects/<p>/attachments/<file> 이미지
 //   POST /api/projects/<p>/code               {folder}  작업 폴더를 _project.md 앞머리 code:에 더함
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { readImage, saveImage } from "../vault/attachments.ts";
 import { createNote, readNote, saveNote } from "../vault/notes.ts";
 import { PROJECT_FILE, projectDir, TASKS_FILE } from "../vault/paths.ts";
 import { addCodeFolder } from "../vault/project.ts";
@@ -17,15 +19,18 @@ import { appendTask, isSettableStatus, setTaskStatus } from "../vault/task-edit.
 import type { TaskPriority } from "../vault/tasks.ts";
 import { localDate } from "../vault/today.ts";
 import { createFile, editFile, readCurrent, type WriteResult } from "../vault/tracked-write.ts";
-import { readJson, sendJson, stringField } from "./http.ts";
+import { localFolder, vaultFolder } from "../work/folder.ts";
+import { readBytes, readJson, sendJson, sendText, stringField } from "./http.ts";
 
 /** 볼트 위치와 쓰기 기록 위치. */
 export interface ProjectApiContext {
 	vaultRoot: string;
 	ledgerPath: string;
+	/** 작업 폴더를 ~로 줄일 홈 폴더들 */
+	homeDirs: string[];
 }
 
-const PROJECT_PATH = /^\/api\/projects\/([^/]+)(?:\/(tasks\/status|tasks|notes|code)(?:\/([^/]+))?)?$/;
+const PROJECT_PATH = /^\/api\/projects\/([^/]+)(?:\/(tasks\/status|tasks|notes|code|attachments)(?:\/([^/]+))?)?$/;
 
 /** /api/projects/... 요청이면 처리하고 true, 아니면 false. */
 export async function handleProjectApi(
@@ -67,6 +72,15 @@ export async function handleProjectApi(
 		case "PUT notes/*":
 			await editNote(request, response, project, file ?? "", context);
 			return true;
+		case "POST attachments":
+			await addImage(request, response, project, context);
+			return true;
+		case "GET attachments/*": {
+			const image = await readImage(context.vaultRoot, project, file ?? "");
+			if (image === undefined) sendJson(response, 404, { error: "no such image" });
+			else sendText(response, 200, image.type, image.bytes);
+			return true;
+		}
 		case "POST code":
 			await addCode(request, response, project, context);
 			return true;
@@ -133,12 +147,32 @@ async function newNote(
 	const body = await readJson(request);
 	const date = stringField(body, "date") ?? today;
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return sendJson(response, 400, { error: "bad date" });
+	const task = stringField(body, "task");
+	// 앞머리에 그대로 들어가므로 할 일 번호 모양만
+	if (task !== undefined && !/^[\w-]+$/.test(task)) return sendJson(response, 400, { error: "bad task id" });
 	const file = await createNote(
 		context.vaultRoot,
 		project,
-		{ date, title: stringField(body, "title") ?? "", body: stringField(body, "body") ?? "" },
+		{ date, title: stringField(body, "title") ?? "", body: stringField(body, "body") ?? "", task },
 		context.ledgerPath,
 	);
+	sendJson(response, 201, { file });
+}
+
+// 붙인 이미지 한 장의 상한
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+async function addImage(
+	request: IncomingMessage,
+	response: ServerResponse,
+	project: string,
+	context: ProjectApiContext,
+): Promise<void> {
+	const bytes = await readBytes(request, MAX_IMAGE_BYTES);
+	if (bytes === undefined) return sendJson(response, 413, { error: "image over 10 MB" });
+	const image = { type: request.headers["content-type"] ?? "", bytes };
+	const file = await saveImage(context.vaultRoot, project, image, new Date(), context.ledgerPath);
+	if (file === undefined) return sendJson(response, 415, { error: "not a supported image" });
 	sendJson(response, 201, { file });
 }
 
@@ -160,17 +194,18 @@ async function editNote(
 	);
 }
 
-/** 작업 폴더 한 줄을 _project.md 앞머리에 더한다. 이미 code:가 있으면 409 (연구원님이 Obsidian에서 고침). */
+/** 작업 폴더 한 줄을 _project.md 앞머리에 더한다. 이미 있는 폴더거나 더할 수 없는 모양이면 409 (연구원님이 Obsidian에서 고침). */
 async function addCode(
 	request: IncomingMessage,
 	response: ServerResponse,
 	project: string,
 	context: ProjectApiContext,
 ): Promise<void> {
-	// 홈 폴더 아래는 ~로 적는다 (볼트는 여러 컴퓨터에서 쓰고, 사용자 이름을 남기지 않으려고)
 	const given = stringField(await readJson(request), "folder")?.trim() ?? "";
-	const folder = given.startsWith(`${homedir()}/`) ? `~${given.slice(homedir().length)}` : given;
-	if (!/^(~|\/)/.test(folder) || /[\r\n]/.test(folder)) return sendJson(response, 400, { error: "bad folder" });
+	const home = context.homeDirs.find((homeDir) => vaultFolder(given, homeDir).startsWith("~")) ?? "";
+	const folder = vaultFolder(given, home);
+	if (localFolder(folder, home) === undefined || /[\r\n]/.test(folder))
+		return sendJson(response, 400, { error: "bad folder" });
 	const path = join(projectDir(context.vaultRoot, project), PROJECT_FILE);
 	sendWriteResult(response, await editFile(path, (text) => addCodeFolder(text, folder), context.ledgerPath), 200);
 }

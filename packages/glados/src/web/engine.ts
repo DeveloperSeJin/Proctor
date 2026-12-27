@@ -41,6 +41,10 @@ export interface Engine {
 	/** 허락 카드의 답. 기다리던 요청이 없으면 false */
 	answer(id: string, choice: string | undefined): boolean;
 	subscribe(listener: (event: EngineEvent) => void): () => void;
+	/** 대화와 따로 한 번 묻는다 (도구 없음). 고른 모델을 그대로 쓴다 */
+	ask(prompt: string): Promise<string>;
+	/** 모델이 이 컴퓨터에서 도는가 (아니면 묻는 글이 밖으로 나간다) */
+	isLocal(): boolean;
 	/** 지금 기다리는 허락 요청 (새로 붙은 화면에 다시 보여 주려고) */
 	pendingAsks(): EngineEvent[];
 	dispose(): void;
@@ -72,6 +76,10 @@ function findModel(modelRuntime: ModelRuntime, name: string): CreateAgentSession
 	if (model === undefined) throw new Error(`Model not found: ${name} (use provider/model, e.g. ollama/qwen3.5:4b)`);
 	return model;
 }
+
+// 따로 묻는 답은 짧다 (번호 고르기 등). 생각하는 모델이 생각할 자리까지
+const ASK_TOKENS = 2000;
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 interface PendingAsk {
 	event: Extract<EngineEvent, { type: "ask" }>;
@@ -116,6 +124,23 @@ class WebEngine implements Engine {
 		return () => this.listeners.delete(listener);
 	}
 
+	async ask(prompt: string): Promise<string> {
+		const { model, modelRuntime } = this.session;
+		if (model === undefined) throw new Error("No model is selected.");
+		const reply = await modelRuntime.completeSimple(
+			model,
+			{ messages: [{ role: "user", content: prompt, timestamp: Date.now() }] },
+			{ maxTokens: ASK_TOKENS, temperature: 0 },
+		);
+		if (reply.errorMessage !== undefined) throw new Error(reply.errorMessage);
+		return reply.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+	}
+
+	isLocal(): boolean {
+		const baseUrl = this.session.model?.baseUrl;
+		return baseUrl !== undefined && URL.canParse(baseUrl) && LOCAL_HOSTS.has(new URL(baseUrl).hostname);
+	}
+
 	pendingAsks(): EngineEvent[] {
 		return [...this.asks.values()].map((ask) => ask.event);
 	}
@@ -132,7 +157,7 @@ class WebEngine implements Engine {
 	}
 
 	/** 화면이 하나도 붙어 있지 않으면 묻지 않고 undefined (= 확장 쪽에서 실행하지 않음). */
-	private ask(title: string, options: string[]): Promise<string | undefined> {
+	private askResearcher(title: string, options: string[]): Promise<string | undefined> {
 		if (this.listeners.size === 0) return Promise.resolve(undefined);
 		const id = randomUUID();
 		return new Promise((resolve) => {
@@ -145,8 +170,9 @@ class WebEngine implements Engine {
 	/** 확장이 쓰는 화면 기능. 묻기와 알림만 웹으로 보내고 터미널 전용 기능은 하지 않는다 (RPC 모드와 같은 방식). */
 	private uiContext(): ExtensionUIContext {
 		return {
-			select: (title, options) => this.ask(title, options),
-			confirm: async (title, message) => (await this.ask(`${title}\n\n${message}`, ["아니요", "예"])) === "예",
+			select: (title, options) => this.askResearcher(title, options),
+			confirm: async (title, message) =>
+				(await this.askResearcher(`${title}\n\n${message}`, ["아니요", "예"])) === "예",
 			input: async () => undefined,
 			notify: (message, level) => this.emit({ type: "notify", level: level ?? "info", message }),
 			onTerminalInput: () => () => {},

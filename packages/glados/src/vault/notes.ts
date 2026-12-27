@@ -65,12 +65,12 @@ export async function readNote(vaultRoot: string, project: string, file: string)
 export async function createNote(
 	vaultRoot: string,
 	project: string,
-	note: { date: string; title: string; body: string },
+	note: { date: string; title: string; body: string; task?: string },
 	ledgerPath: string,
 ): Promise<string> {
 	const base = `${note.date} ${safeTitle(note.title)}`;
 	// 앞머리는 Research PM 노트와 같은 모양 (date, project, task는 할 일에서 쓸 때만)
-	const content = `---\ndate: ${note.date}\nproject: ${project}\n---\n\n${note.body.trim()}\n`;
+	const content = `---\ndate: ${note.date}\nproject: ${project}\n${note.task === undefined ? "" : `task: ${note.task}\n`}---\n\n${note.body.trim()}\n`;
 	for (let copy = 1; copy < 100; copy++) {
 		const file = `${copy === 1 ? base : `${base} (${copy})`}.md`;
 		const result = await createFile(join(projectDir(vaultRoot, project), LOG_DIR, file), content, ledgerPath);

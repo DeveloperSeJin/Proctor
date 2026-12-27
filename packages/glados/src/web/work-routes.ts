@@ -1,17 +1,35 @@
 // 작업 모으기의 웹 쪽: POST /api/work/collect {date?}와, 서버가 켜져 있는 동안 하루 한 번 모으기 (docs/plan.md 4장 13번).
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { fetchGitHub } from "../github/activity.ts";
+import type { GitHubClient } from "../github/client.ts";
+import { type AgentServer, fetchAllAgentEvents, type RunSsh } from "../servers/agent-runs.ts";
 import { addDays } from "../vault/calendar.ts";
 import { localDate } from "../vault/today.ts";
 import { type CollectResult, collectWork } from "../work/collect.ts";
-import type { SessionSources } from "../work/sessions.ts";
+import type { WorkHome } from "../work/homes.ts";
 import { readJson, sendJson, stringField } from "./http.ts";
 
 /** 모으기에 필요한 것. */
 export interface WorkContext {
 	vaultRoot: string;
 	ledgerPath: string;
-	sources: SessionSources;
-	homeDir: string;
+	homes: WorkHome[];
+	servers: AgentServer[];
+	/** GitHub 연결. undefined = 꺼짐 */
+	github: GitHubClient | undefined;
+	/** GitHub에서 읽은 것을 두는 폴더 */
+	githubDir: string;
+}
+
+/** 서버와 GitHub에서 새 기록을 가져온다. 문제마다 글 하나. */
+async function fetchOutside(context: WorkContext): Promise<string[]> {
+	const problems = await Promise.all([fetchAllAgentEvents(context.servers), fetchFromGitHub(context)]);
+	return problems.flat();
+}
+
+function fetchFromGitHub(context: WorkContext): Promise<string[]> {
+	const { github: client, githubDir: dir, vaultRoot } = context;
+	return fetchGitHub({ client, dir, vaultRoot, now: new Date() });
 }
 
 /** POST /api/work/collect: 그날(기본 오늘) 작업을 모아 결과를 돌려준다. */
@@ -22,36 +40,86 @@ export async function postCollect(
 ): Promise<void> {
 	const date = stringField(await readJson(request), "date") ?? localDate(new Date());
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return sendJson(response, 400, { error: "bad date" });
-	sendJson(response, 200, await collect(date, context));
+	const problems = await fetchOutside(context);
+	const result = await collect(date, context);
+	sendJson(response, 200, { ...result, unreachable: [...result.unreachable, ...problems] });
 }
 
 function collect(date: string, context: WorkContext): Promise<CollectResult> {
 	return collectWork({ ...context, date });
 }
 
+// 서버와 GitHub의 기록을 가져오는 간격 (docs/servers.md 4장)
+const FETCH_MINUTES = 10;
+
+/** 10분마다 서버의 실행 기록을 가져온다. 같은 문제는 한 번만 알린다. 멈추는 함수를 돌려준다. */
+export function scheduleAgentFetch(
+	context: Pick<WorkContext, "servers">,
+	onError: (error: unknown) => void,
+	runSsh?: RunSsh,
+): () => void {
+	if (context.servers.length === 0) return () => {};
+	return repeatFetch(() => fetchAllAgentEvents(context.servers, runSsh), onError);
+}
+
+/** 10분마다 GitHub를 새로 읽는다. 꺼져 있으면 아무것도 하지 않는다. */
+export function scheduleGitHubFetch(context: WorkContext, onError: (error: unknown) => void): () => void {
+	return context.github === undefined ? () => {} : repeatFetch(() => fetchFromGitHub(context), onError);
+}
+
+function repeatFetch(fetchAll: () => Promise<string[]>, onError: (error: unknown) => void): () => void {
+	let known = new Set<string>();
+	const timer = setInterval(
+		() => {
+			fetchAll().then((problems) => {
+				for (const problem of problems) if (!known.has(problem)) onError(problem);
+				known = new Set(problems);
+			}, onError);
+		},
+		FETCH_MINUTES * 60 * 1000,
+	);
+	timer.unref();
+	return () => clearInterval(timer);
+}
+
 // 하루 기록을 쓰는 시각 (그날 마지막 작업까지 넣으려고 자정 직전)
 const DAILY_HOUR = 23;
 const DAILY_MINUTE = 50;
+// 켤 때 거슬러 모으는 날 수. Claude Code가 세션을 지우기까지의 기본 기간(30일)에 맞춤
+const CATCH_UP_DAYS = 30;
 
 /**
- * 하루 한 번 모으기: 켜자마자 어제·오늘을 모으고(꺼져 있던 동안 놓친 것 따라잡기), 그 뒤 매일 23:50에 그날을 모은다.
+ * 하루 한 번 모으기: 켜자마자 지난 30일과 오늘을 모으고(꺼져 있던 동안 놓친 것 따라잡기), 그 뒤 매일 23:50에 그날을 모은다.
  * 연구원님이 고친 기록은 다시 쓰지 않으니 여러 번 모아도 된다. 멈추는 함수를 돌려준다.
  */
 export function scheduleDailyCollect(context: WorkContext, onError: (error: unknown) => void): () => void {
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let stopped = false;
 	const run = (date: string) => collect(date, context).catch(onError);
+	const fetchRuns = async () => {
+		for (const problem of await fetchOutside(context)) onError(problem);
+	};
 	const scheduleNext = () => {
+		if (stopped) return;
 		const now = new Date();
 		const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), DAILY_HOUR, DAILY_MINUTE);
 		if (next <= now) next.setDate(next.getDate() + 1);
 		timer = setTimeout(() => {
-			void run(localDate(new Date())).finally(scheduleNext);
+			void fetchRuns()
+				.catch(onError)
+				.then(() => run(localDate(new Date())))
+				.finally(scheduleNext);
 		}, next.getTime() - now.getTime());
 		timer.unref();
 	};
 	const today = localDate(new Date());
-	void run(addDays(today, -1))
-		.then(() => run(today))
-		.finally(scheduleNext);
-	return () => clearTimeout(timer);
+	const catchUp = async () => {
+		await fetchRuns().catch(onError);
+		for (let back = CATCH_UP_DAYS; back >= 0 && !stopped; back--) await run(addDays(today, -back));
+	};
+	void catchUp().finally(scheduleNext);
+	return () => {
+		stopped = true;
+		clearTimeout(timer);
+	};
 }

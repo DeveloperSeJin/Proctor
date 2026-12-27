@@ -11,6 +11,7 @@ const OUTCOME: Record<ProjectCollect["outcome"], string> = {
 	updated: "기록을 새로 썼습니다",
 	same: "바뀐 것 없음",
 	kept: "연구원님이 고친 기록이라 그대로 두었습니다",
+	preserved: "원본 세션이 지워져 앞 기록을 그대로 두었습니다",
 	nothing: "작업 없음",
 };
 
@@ -36,7 +37,7 @@ export function WorkSection(props: { projects: { name: string; title: string }[]
 		h(
 			"p",
 			{ className: "faint small" },
-			"Claude Code·GLaDOS 세션과 git 커밋을 프로젝트의 experiments/<날짜> 작업 기록.md에 모읍니다. 매일 23:50에도 모읍니다.",
+			"Claude Code·GLaDOS 세션, 실험 실행, git 커밋을 프로젝트의 experiments/<날짜> 작업 기록.md에 모읍니다. 매일 23:50에도 모으고, 켤 때 지난 30일을 따라잡습니다.",
 		),
 		h(
 			"button",
@@ -62,13 +63,24 @@ function CollectView(props: {
 				{
 					key: project.project,
 					className: "row link-row",
-					href: routeHash({ kind: "project", name: project.project, tab: "overview" }),
+					href: routeHash(
+						project.file === undefined
+							? { kind: "project", name: project.project, tab: "overview" }
+							: { kind: "document", path: project.file },
+					),
 				},
 				h("span", { className: "title" }, project.title),
-				h("span", { className: "faint small" }, `세션 ${project.sessions} · 커밋 ${project.commits}`),
+				h(
+					"span",
+					{ className: "faint small" },
+					`세션 ${project.sessions} · 실행 ${project.runs} · 커밋 ${project.commits}${project.pulls === 0 ? "" : ` · PR ${project.pulls}`}`,
+				),
 				h("span", { className: "grow" }),
 				h("span", { className: project.outcome === "kept" ? "small" : "faint small" }, OUTCOME[project.outcome]),
 			),
+		),
+		...props.result.unreachable.map((root) =>
+			h("p", { key: root, className: "notice warning" }, `읽지 못해 빠진 작업이 있을 수 있습니다: ${root}`),
 		),
 		...props.result.unmatched.map((folder) =>
 			h(LinkFolder, {
@@ -82,7 +94,7 @@ function CollectView(props: {
 	);
 }
 
-/** 묶이지 않은 폴더 한 줄: 프로젝트를 골라 _project.md에 code: 한 줄을 더한다. */
+/** 묶이지 않은 폴더 한 줄: 프로젝트를 골라 _project.md의 code:에 더한다. */
 function LinkFolder(props: {
 	folder: string;
 	sessions: number;
@@ -95,7 +107,7 @@ function LinkFolder(props: {
 		addCodeFolder(project, props.folder)
 			.then((result) => {
 				if (result.kind === "changed")
-					return setMessage("그 프로젝트의 _project.md에 이미 code:가 있습니다. Obsidian에서 줄을 더해 주세요.");
+					return setMessage("_project.md의 code:에 더하지 못했습니다. Obsidian에서 폴더를 적어 주세요.");
 				props.onLinked();
 			})
 			.catch((reason: unknown) => setMessage(String(reason)));

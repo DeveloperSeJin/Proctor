@@ -1,0 +1,154 @@
+// 에이전트 칸 시험: 임시 홈의 세션 기록에서 상태·마지막 요청·답을 맞게 뽑는지, 꺼진 세션과 .key 파일을 다루는 법.
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { agentState, describeAgents, listAgents, readTail } from "../src/work/agents.ts";
+import { workHome } from "../src/work/homes.ts";
+import { digestClaude } from "../src/work/sessions.ts";
+
+const AT = "2026-12-27T06:00:00.000Z";
+const lines = (...entries: object[]) => entries.map((entry) => JSON.stringify(entry)).join("\n");
+const user = (content: unknown, more: object = {}) => ({
+	type: "user",
+	timestamp: AT,
+	cwd: "/home/r/eeg",
+	gitBranch: "main",
+	origin: { kind: "human" },
+	message: { content },
+	...more,
+});
+const assistant = (...content: object[]) => ({
+	type: "assistant",
+	timestamp: AT,
+	cwd: "/home/r/eeg",
+	message: { content },
+});
+const say = (text: string) => assistant({ type: "text", text });
+const queued = (prompt: string, kind: string) => ({
+	type: "attachment",
+	timestamp: AT,
+	cwd: "/home/r/eeg",
+	attachment: { type: "queued_command", prompt, origin: { kind } },
+});
+
+describe("readTail", () => {
+	it("keeps the last request and what was said after it", () => {
+		const talk = readTail(
+			`잘린 줄"}\n${lines(user("첫 일"), say("첫 답"), user("둘째 일"), say("중간"), user("알림", { origin: { kind: "task-notification" } }), say("BLEU 17.7, OPENAI_API_KEY=abcdef123456"), { ...say("하위 에이전트"), isSidechain: true })}`,
+		);
+		assert.deepEqual(
+			[talk.requests, talk.answer, talk.branch],
+			[["첫 일", "둘째 일"], "BLEU 17.7, OPENAI_API_KEY=[가림]", "main"],
+		);
+		assert.equal(readTail(lines(user("일"), say("답"), user("새 일"))).answer, undefined);
+	});
+
+	it("counts messages sent while the agent was working, but not notifications", () => {
+		const text = lines(
+			user("첫 일"),
+			say("답"),
+			queued("그리고 이것도", "human"),
+			queued("끝남", "task-notification"),
+		);
+		assert.equal(readTail(text).requests.at(-1), "그리고 이것도");
+		assert.deepEqual(digestClaude(text, "f", "2026-12-27")?.prompts, ["첫 일", "그리고 이것도"]);
+	});
+
+	it("drops context the app added around the request", () => {
+		const context = '<artifact-view-context artifact="a1">\n{"tab":"x"}\n</artifact-view-context>\n';
+		const command =
+			"<command-name>/goal</command-name>\n <command-message>goal</command-message>\n <command-args>끝까지</command-args>";
+		const summary = user("요약", { origin: undefined, isCompactSummary: true });
+		const text = lines(user(`${context}그림 <b>8</b> 고쳐`), user(context), user(command), summary);
+		assert.deepEqual(readTail(text).requests, ["그림 <b>8</b> 고쳐", "/goal 끝까지"]);
+	});
+
+	it("shows a question until it is answered", () => {
+		const ask = assistant({
+			type: "tool_use",
+			id: "t1",
+			name: "AskUserQuestion",
+			input: { questions: [{ question: "어느 seed로 할까요?" }] },
+		});
+		const waiting = readTail(lines(user("일"), ask));
+		assert.equal(waiting.question, "어느 seed로 할까요?");
+		assert.equal(agentState("busy", waiting), "asking");
+		assert.equal(agentState(undefined, waiting), "closed");
+		const answered = readTail(
+			lines(user("일"), ask, user([{ type: "tool_result", tool_use_id: "t1", content: "1" }])),
+		);
+		assert.equal(answered.question, undefined);
+		assert.equal(agentState("busy", answered), "working");
+		assert.equal(agentState("idle", answered), "idle");
+	});
+});
+
+describe("listAgents", () => {
+	it("puts open and recently closed sessions under their project", async () => {
+		const root = await mkdtemp(join(tmpdir(), "glados-agents-"));
+		const vault = join(root, "vault");
+		await mkdir(join(vault, "10_Projects", "EEG"), { recursive: true });
+		await writeFile(
+			join(vault, "10_Projects", "EEG", "_project.md"),
+			"---\ncode: [/home/r/eeg, /home/r/paper]\n---\n",
+		);
+		const projects = join(root, ".claude", "projects", "x");
+		await mkdir(projects, { recursive: true });
+		await writeFile(join(projects, "open.jsonl"), lines(user("큰 일"), say("x".repeat(600_000)), say("끝")));
+		await writeFile(
+			join(projects, "gone.jsonl"),
+			lines(user("논문", { cwd: "/home/r/paper/tex" }), { ...say("초안"), cwd: "/home/r/paper/tex" }),
+		);
+		await writeFile(
+			join(projects, "else.jsonl"),
+			lines(user("딴 일", { cwd: "/home/r/other" }), { ...say("답"), cwd: "/home/r/other" }),
+		);
+		await writeFile(join(projects, "empty.jsonl"), lines({ type: "ai-title", aiTitle: "빈 것" }));
+		const sessions = join(root, ".claude", "sessions");
+		await mkdir(sessions);
+		// 진짜 살아 있는 프로세스가 필요해 이 시험의 pid를 쓴다. 리눅스는 시작 시각도 맞아야 한다
+		const procStart = process.platform === "linux" ? await ownStart() : "1";
+		await writeFile(
+			join(sessions, `${process.pid}.json`),
+			JSON.stringify({ pid: process.pid, procStart, sessionId: "open", cwd: "/home/r/eeg", status: "busy" }),
+		);
+		await writeFile(
+			join(sessions, "4194999.json"),
+			JSON.stringify({ pid: 4194999, procStart: "1", sessionId: "gone", status: "busy" }),
+		);
+		await mkdir(join(sessions, "1.secret.key"));
+		const list = await listAgents({
+			vaultRoot: vault,
+			homes: [workHome(root), workHome(join(root, "none"))],
+			now: new Date(),
+		});
+		assert.deepEqual(
+			list.agents
+				.map((agent) => [agent.id, agent.state, agent.project, agent.requests, agent.title, agent.answer])
+				.sort(),
+			[
+				["else", "closed", undefined, ["딴 일"], "딴 일", "답"],
+				["gone", "closed", "EEG", ["논문"], "논문", "초안"],
+				["open", "working", "EEG", ["큰 일"], "큰 일", "끝"],
+			],
+		);
+		assert.equal(list.agents[0].id, "open");
+		assert.deepEqual(list.unreachable, [join(root, "none")]);
+		assert.match(describeAgents(list), /^No agent is waiting for the Researcher's answer\./);
+		assert.match(describeAgents(list), /1\. 큰 일 \| working \| project: EEG/);
+		const later = new Date(Date.now() + 25 * 60 * 60 * 1000);
+		const next = await listAgents({ vaultRoot: vault, homes: [workHome(root)], now: later });
+		assert.deepEqual(
+			next.agents.map((agent) => agent.id),
+			["open"],
+		);
+		await rm(root, { recursive: true, force: true });
+	});
+});
+
+async function ownStart(): Promise<string> {
+	const line = await readFile("/proc/self/stat", "utf8");
+	return line.slice(line.lastIndexOf(")") + 2).split(" ")[19];
+}

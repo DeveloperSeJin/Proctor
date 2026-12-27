@@ -1,10 +1,13 @@
 /// <reference lib="dom" />
-// 프로젝트 · 할 일 탭 (docs/design.md 8-2): 추가 칸, 진행 중 · 할 일 · 검토 · 끝남(접힘) 묶음, 줄을 펼치면 설명과 상태 버튼.
+// 프로젝트 · 할 일 탭 (docs/design.md 8-2): 추가 칸, 진행 중 · 할 일 · 검토 · 끝남(접힘) 묶음, 줄을 펼치면 설명, 그 할 일로 쓴 연구노트(앞머리 task:), 상태 버튼.
 // 쓰기는 서버가 tasks.md의 그 줄만 바꾼다. 그사이 Obsidian에서 바뀌었으면 쓰지 않고 다시 읽는다.
 import { createElement as h, type ReactNode, useState } from "react";
+import type { NoteSummary } from "../../vault/notes.ts";
 import type { ProjectTask, ProjectView } from "../../vault/project-view.ts";
 import type { TaskStatus } from "../../vault/tasks.ts";
-import { addTask, type SaveResult, setTaskStatus } from "./api.ts";
+import { addTask, createNote, type SaveResult, setTaskStatus } from "./api.ts";
+import { todayLocal } from "./dates.ts";
+import { routeHash } from "./route.ts";
 import { byDue, STATUS_ICON } from "./task-display.ts";
 
 type SettableStatus = Exclude<TaskStatus, "other">;
@@ -33,6 +36,14 @@ export function TasksTab(props: { name: string; view: ProjectView; onChanged: ()
 		props.onChanged();
 	};
 	const fail = (error: unknown) => setMessage(`쓰지 못했습니다: ${String(error)}`);
+	const openNote = (file: string) => {
+		window.location.hash = routeHash({ kind: "project", name: props.name, tab: "notes", note: file });
+	};
+	const writeNote = (task: ProjectTask) =>
+		createNote(props.name, { date: todayLocal(), title: task.title, body: "", task: task.id }).then((file) => {
+			props.onChanged();
+			openNote(file);
+		}, fail);
 	return h(
 		"div",
 		null,
@@ -46,6 +57,9 @@ export function TasksTab(props: { name: string; view: ProjectView; onChanged: ()
 				label: group.label,
 				collapsed: group.collapsed,
 				tasks: props.view.tasks.filter((task) => group.statuses.includes(task.status)).sort(byDue),
+				notes: props.view.notes,
+				onOpenNote: openNote,
+				onWriteNote: writeNote,
 				onStatus: (task: ProjectTask, status: SettableStatus) =>
 					setTaskStatus(props.name, { line: task.line, raw: task.raw, status }).then(after).catch(fail),
 			}),
@@ -101,13 +115,17 @@ function AddTaskForm(props: { onAdd: (task: Parameters<typeof addTask>[1]) => vo
 	);
 }
 
-function TaskGroup(props: {
-	label: string;
-	collapsed: boolean;
-	tasks: ProjectTask[];
+/** 할 일 줄에서 하는 일. */
+interface TaskActions {
+	notes: NoteSummary[];
+	onOpenNote: (file: string) => void;
+	onWriteNote: (task: ProjectTask) => void;
 	onStatus: (task: ProjectTask, status: SettableStatus) => void;
-}): ReactNode {
+}
+
+function TaskGroup(props: { label: string; collapsed: boolean; tasks: ProjectTask[] } & TaskActions): ReactNode {
 	const [open, setOpen] = useState(!props.collapsed);
+	const { notes, onOpenNote, onWriteNote, onStatus } = props;
 	if (props.tasks.length === 0) return null;
 	return h(
 		"section",
@@ -121,16 +139,16 @@ function TaskGroup(props: {
 				`${open ? "▾" : "▸"} ${props.label} ${props.tasks.length}`,
 			),
 		),
-		...(open ? props.tasks.map((task) => h(TaskRow, { key: task.line, task, onStatus: props.onStatus })) : []),
+		...(open
+			? props.tasks.map((task) => h(TaskRow, { key: task.line, task, notes, onOpenNote, onWriteNote, onStatus }))
+			: []),
 	);
 }
 
-function TaskRow(props: {
-	task: ProjectTask;
-	onStatus: (task: ProjectTask, status: SettableStatus) => void;
-}): ReactNode {
+function TaskRow(props: { task: ProjectTask } & TaskActions): ReactNode {
 	const { task } = props;
 	const [expanded, setExpanded] = useState(false);
+	const notes = task.id === undefined ? [] : props.notes.filter((note) => note.task === task.id);
 	const urgent = task.priority === "high" || task.priority === "highest";
 	return h(
 		"div",
@@ -173,9 +191,30 @@ function TaskRow(props: {
 								),
 							]
 						: task.description.map((line, index) => h("p", { key: index }, line))),
+					...notes.map((note) =>
+						h(
+							"button",
+							{
+								key: note.file,
+								type: "button",
+								className: "row row-button",
+								onClick: () => props.onOpenNote(note.file),
+							},
+							h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
+							h("span", { className: "title" }, note.title),
+						),
+					),
 					h(
 						"div",
 						{ className: "buttons" },
+						// 번호(🆔)가 있어야 노트와 이어진다
+						task.id === undefined
+							? null
+							: h(
+									"button",
+									{ type: "button", className: "secondary", onClick: () => props.onWriteNote(task) },
+									"오늘 연구노트 쓰기",
+								),
 						...STATUS_BUTTONS.filter((button) => button.status !== task.status).map((button) =>
 							h(
 								"button",

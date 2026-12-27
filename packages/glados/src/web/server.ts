@@ -2,20 +2,38 @@
 // 켜기: GLADOS_VAULT=<볼트> node packages/glados/src/web/server.ts [--port 8787] [--model ollama/qwen3.5:4b]
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { build } from "esbuild";
+import { defaultGitHubDir } from "../github/activity.ts";
+import { githubFromEnv } from "../github/client.ts";
+import { sharedServersFromEnv } from "../irreversible.ts";
+import { searchVault } from "../search/search.ts";
+import { readVaultDocument } from "../search/vault-files.ts";
+import { agentServersFromEnv } from "../servers/agent-runs.ts";
 import { vaultRootFromEnv } from "../vault/paths.ts";
+import { isSafeProjectName } from "../vault/project-view.ts";
 import { buildToday, localDate } from "../vault/today.ts";
 import { defaultLedgerPath } from "../vault/tracked-write.ts";
-import { type Engine, type EngineOptions, startEngine } from "./engine.ts";
+import { watchVault } from "../vault/watch.ts";
+import { listAgents } from "../work/agents.ts";
+import { workHomesFromEnv } from "../work/homes.ts";
+import { runningRuns } from "../work/running.ts";
+import { type Engine, type EngineEvent, type EngineOptions, startEngine } from "./engine.ts";
+import { FindingsJobs, handleFindings, scheduleFindings } from "./findings-routes.ts";
+import { handleGitHub } from "./github-routes.ts";
 import { readJson, securityHeaders, sendJson, sendText, stringField } from "./http.ts";
 import { handleProjectApi } from "./project-routes.ts";
 import { type AccessConfig, checkAccess, localHosts, newToken, tokenCookie } from "./security.ts";
-import { postCollect, scheduleDailyCollect, type WorkContext } from "./work-routes.ts";
+import { buildSettings } from "./settings.ts";
+import {
+	postCollect,
+	scheduleAgentFetch,
+	scheduleDailyCollect,
+	scheduleGitHubFetch,
+	type WorkContext,
+} from "./work-routes.ts";
 
 /** 서버 설정. */
 export interface ServerOptions {
@@ -25,7 +43,7 @@ export interface ServerOptions {
 	ledgerPath: string;
 	access: AccessConfig;
 	engine: Omit<EngineOptions, "cwd"> | undefined;
-	/** 작업 모으기: 세션 기록 위치와 하루 한 번 모을지. 볼트가 있을 때만 쓴다 */
+	/** 작업 모으기: 세션 기록이 있는 홈들과 하루 한 번 모을지. 볼트가 있을 때만 쓴다 */
 	work: (Omit<WorkContext, "vaultRoot" | "ledgerPath"> & { daily: boolean }) | undefined;
 }
 
@@ -35,7 +53,16 @@ const UI_DIR = join(HERE, "ui");
 /** 서버를 켜고, 닫는 함수를 돌려준다. 엔진은 서버가 열린 뒤 띄운다 (화면은 엔진 없이도 열림). */
 export async function startServer(options: ServerOptions): Promise<{ close: () => Promise<void> }> {
 	const assets = await buildAssets();
-	const state: ServerState = { options, assets, engine: undefined, engineError: undefined };
+	const state: ServerState = {
+		options,
+		assets,
+		engine: undefined,
+		engineError: undefined,
+		findings: undefined,
+		screens: new Set(),
+	};
+	const context = workContext(state);
+	if (context !== undefined) state.findings = new FindingsJobs(context);
 	const server = createServer((request, response) => {
 		handle(request, response, state).catch((error: unknown) => sendJson(response, 500, { error: String(error) }));
 	});
@@ -44,19 +71,26 @@ export async function startServer(options: ServerOptions): Promise<{ close: () =
 		startEngine({ ...options.engine, cwd: options.vaultRoot })
 			.then((engine) => {
 				state.engine = engine;
+				for (const screen of state.screens) followEngine(screen, state);
 			})
 			.catch((error: unknown) => {
 				state.engineError = error instanceof Error ? error.message : String(error);
+				for (const screen of state.screens) followEngine(screen, state);
 			});
 	}
-	const context = workContext(state);
-	const stopDaily =
-		context !== undefined && options.work?.daily === true
-			? scheduleDailyCollect(context, (error) => console.error(`GLaDOS: collecting work failed: ${String(error)}`))
-			: undefined;
+	const onError = (error: unknown) => console.error(`GLaDOS: collecting work failed: ${String(error)}`);
+	const stops =
+		context !== undefined && state.findings !== undefined && options.work?.daily === true
+			? [
+					scheduleDailyCollect(context, onError),
+					scheduleAgentFetch(context, onError),
+					scheduleGitHubFetch(context, onError),
+					scheduleFindings(context, state.findings, () => state.engine, onError),
+				]
+			: [];
 	return {
 		close: async () => {
-			stopDaily?.();
+			for (const stop of stops) stop();
 			state.engine?.dispose();
 			server.closeAllConnections();
 			await new Promise<void>((done) => server.close(() => done()));
@@ -75,6 +109,21 @@ interface ServerState {
 	assets: Assets;
 	engine: Engine | undefined;
 	engineError: string | undefined;
+	/** 에이전트 결과 정리. 볼트와 작업 모으기 설정이 있을 때만 */
+	findings: FindingsJobs | undefined;
+	/** 지금 붙어 있는 화면들 */
+	screens: Set<Screen>;
+}
+
+/** 사건 줄(SSE)에 붙은 화면 하나. */
+interface Screen {
+	write: (event: EngineEvent | { type: "vault" } | ({ type: "engine" } & EngineStatus)) => void;
+	unsubscribe: (() => void) | undefined;
+}
+
+interface EngineStatus {
+	state: "ready" | "starting" | "off" | "failed";
+	message?: string;
 }
 
 /** 화면 코드를 메모리에서 한 번 묶는다 (dist 폴더 없음). */
@@ -135,22 +184,46 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 			return sendText(response, 200, "text/css; charset=utf-8", state.assets.css);
 		case "GET /api/today":
 			return sendToday(response, state);
+		case "GET /api/settings":
+			return sendSettings(response, state);
+		case "GET /api/search":
+			return sendSearch(request, response, state);
+		case "GET /api/document":
+			return sendDocument(request, response, state);
 		case "GET /api/events":
 			return streamEvents(request, response, state);
 		case "POST /api/chat":
 			return postChat(request, response, state);
 		case "POST /api/answer":
 			return postAnswer(request, response, state);
+		case "GET /api/agents": {
+			const context = workContext(state);
+			if (context === undefined) return sendJson(response, 200, { agents: [], unreachable: [] });
+			return sendJson(response, 200, await listAgents({ ...context, now: new Date() }));
+		}
 		case "POST /api/work/collect": {
 			const context = workContext(state);
 			if (context === undefined) return sendJson(response, 400, { error: "no vault" });
 			return postCollect(request, response, context);
 		}
 		default:
+			if (path.startsWith("/api/github/")) {
+				const project = decodeURIComponent(path.slice("/api/github/".length));
+				const context = workContext(state);
+				if (context === undefined || !isSafeProjectName(project))
+					return sendJson(response, 400, { error: "bad project name" });
+				return handleGitHub(request.method, response, project, context);
+			}
+			if (path.startsWith("/api/findings/") && state.findings !== undefined) {
+				const project = decodeURIComponent(path.slice("/api/findings/".length));
+				if (!isSafeProjectName(project)) return sendJson(response, 400, { error: "bad project name" });
+				return handleFindings(request.method, response, project, state.findings, state.engine);
+			}
 			if (path.startsWith("/api/projects/") && state.options.vaultRoot !== undefined) {
 				await handleProjectApi(request, response, path, {
 					vaultRoot: state.options.vaultRoot,
 					ledgerPath: state.options.ledgerPath,
+					homeDirs: state.options.work?.homes.map((home) => home.homeDir) ?? [],
 				});
 				return;
 			}
@@ -162,16 +235,54 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 function workContext(state: ServerState): WorkContext | undefined {
 	const { vaultRoot, work, ledgerPath } = state.options;
 	if (vaultRoot === undefined || work === undefined) return undefined;
-	return { vaultRoot, ledgerPath, sources: work.sources, homeDir: work.homeDir };
+	const { daily: _daily, ...sources } = work;
+	return { vaultRoot, ledgerPath, ...sources };
 }
 
 async function sendToday(response: ServerResponse, state: ServerState): Promise<void> {
 	if (state.options.vaultRoot === undefined) return sendJson(response, 200, { vault: "missing" });
 	const today = await buildToday(state.options.vaultRoot, localDate(new Date()));
-	sendJson(response, 200, { vault: "ok", today, engine: engineStatus(state) });
+	const context = workContext(state);
+	const running =
+		context === undefined ? { runs: [], limits: [] } : await runningRuns({ ...context, now: new Date() });
+	sendJson(response, 200, { vault: "ok", today, running, engine: engineStatus(state) });
 }
 
-function engineStatus(state: ServerState): { state: "ready" | "starting" | "off" | "failed"; message?: string } {
+/** GET /api/settings: 지금 켜져 있는 모습 (읽기만). */
+async function sendSettings(response: ServerResponse, state: ServerState): Promise<void> {
+	const { options } = state;
+	const settings = await buildSettings({
+		model: options.engine?.model,
+		vaultRoot: options.vaultRoot,
+		homes: options.work?.homes ?? [],
+		daily: options.work?.daily ?? false,
+		githubSent: options.work?.github?.sent,
+		sharedServers: sharedServersFromEnv(process.env),
+		hosts: options.access.allowedHosts,
+	});
+	sendJson(response, 200, settings);
+}
+
+/** GET /api/search?q=&project=: 볼트에서 찾은 파일과 줄. */
+async function sendSearch(request: IncomingMessage, response: ServerResponse, state: ServerState): Promise<void> {
+	if (state.options.vaultRoot === undefined) return sendJson(response, 400, { error: "no vault" });
+	const query = queryOf(request);
+	const project = query.get("project") ?? undefined;
+	sendJson(response, 200, await searchVault(state.options.vaultRoot, query.get("q") ?? "", project));
+}
+
+/** GET /api/document?path=: 볼트의 마크다운 하나 (읽기만). */
+async function sendDocument(request: IncomingMessage, response: ServerResponse, state: ServerState): Promise<void> {
+	if (state.options.vaultRoot === undefined) return sendJson(response, 400, { error: "no vault" });
+	const document = await readVaultDocument(state.options.vaultRoot, queryOf(request).get("path") ?? "");
+	sendJson(response, document === undefined ? 404 : 200, document ?? { error: "no such document" });
+}
+
+function queryOf(request: IncomingMessage): URLSearchParams {
+	return new URL(request.url ?? "/", "http://local").searchParams;
+}
+
+function engineStatus(state: ServerState): EngineStatus {
 	if (state.engine !== undefined) return { state: "ready" };
 	if (state.engineError !== undefined) return { state: "failed", message: state.engineError };
 	return state.options.engine === undefined ? { state: "off" } : { state: "starting" };
@@ -180,7 +291,14 @@ function engineStatus(state: ServerState): { state: "ready" | "starting" | "off"
 // 연결이 끊긴 것을 알아채고 중간 장치가 끊지 않게 보내는 빈 줄 간격
 const HEARTBEAT_MS = 25_000;
 
-/** 엔진 사건을 SSE로 흘려보낸다. 붙자마자 기다리던 허락 요청을 다시 보낸다. */
+/** 화면에 엔진 상태를 알리고, 켜져 있으면 엔진 사건을 잇는다. 기다리던 허락 요청도 다시 보낸다. */
+function followEngine(screen: Screen, state: ServerState): void {
+	screen.write({ type: "engine", ...engineStatus(state) });
+	for (const ask of state.engine?.pendingAsks() ?? []) screen.write(ask);
+	screen.unsubscribe = state.engine?.subscribe(screen.write);
+}
+
+/** 엔진 사건과 볼트가 바뀐 것을 SSE로 흘려보낸다. 엔진이 아직 켜지는 중이면 켜진 뒤 이어진다. */
 function streamEvents(request: IncomingMessage, response: ServerResponse, state: ServerState): void {
 	response.writeHead(200, {
 		"content-type": "text/event-stream; charset=utf-8",
@@ -188,14 +306,22 @@ function streamEvents(request: IncomingMessage, response: ServerResponse, state:
 		connection: "keep-alive",
 		...securityHeaders(),
 	});
-	const write = (event: unknown) => response.write(`data: ${JSON.stringify(event)}\n\n`);
-	write({ type: "engine", ...engineStatus(state) });
-	for (const ask of state.engine?.pendingAsks() ?? []) write(ask);
-	const unsubscribe = state.engine?.subscribe(write);
+	const screen: Screen = {
+		write: (event) => response.write(`data: ${JSON.stringify(event)}\n\n`),
+		unsubscribe: undefined,
+	};
+	state.screens.add(screen);
+	followEngine(screen, state);
+	const stopWatching =
+		state.options.vaultRoot === undefined
+			? undefined
+			: watchVault(state.options.vaultRoot, () => screen.write({ type: "vault" }));
 	const heartbeat = setInterval(() => response.write(": keep-alive\n\n"), HEARTBEAT_MS);
 	request.on("close", () => {
 		clearInterval(heartbeat);
-		unsubscribe?.();
+		screen.unsubscribe?.();
+		stopWatching?.();
+		state.screens.delete(screen);
 	});
 }
 
@@ -219,7 +345,7 @@ async function postAnswer(request: IncomingMessage, response: ServerResponse, st
 
 const EXTENSION_PATH = resolve(HERE, "../..");
 
-/** 명령줄과 환경 변수로 서버 설정을 만든다. GLADOS_WEB_HOSTS에 Tailscale 이름 등을 쉼표로 더한다. */
+/** 명령줄과 환경 변수로 서버 설정을 만든다. GLADOS_WEB_HOSTS에 Tailscale 이름 등을 쉼표로, GLADOS_OTHER_HOMES에 WSL 홈 등을 더한다. */
 export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv): ServerOptions {
 	const { values } = parseArgs({
 		args: argv,
@@ -249,11 +375,10 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv): Serv
 					thinking: values.thinking as EngineOptions["thinking"],
 				},
 		work: {
-			sources: {
-				claudeProjectsDir: join(homedir(), ".claude", "projects"),
-				gladosSessionsDir: join(getAgentDir(), "sessions"),
-			},
-			homeDir: homedir(),
+			homes: workHomesFromEnv(env),
+			servers: agentServersFromEnv(env),
+			github: githubFromEnv(env),
+			githubDir: defaultGitHubDir(),
 			daily: !values["no-daily"],
 		},
 	};

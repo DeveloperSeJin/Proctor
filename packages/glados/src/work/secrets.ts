@@ -35,3 +35,33 @@ export function maskSecrets(text: string): string {
 	masked = masked.replace(BEARER, (_match, scheme: string) => `${scheme} ${MASK}`);
 	return masked.replace(URL_PASSWORD, (_match, prefix: string) => `${prefix}${MASK}@`);
 }
+
+/** 사람·서버를 알 수 있는 주소 자리에 넣는 글. */
+export const HIDDEN_ADDRESS = "[주소]";
+
+// 사용자@IP, 사용자@도메인, 셸 프롬프트의 사용자@컴퓨터:~ (git@github.com 같은 공용 git 주소는 둔다)
+const USER_AT_HOST =
+	/(?<![\w.+-])(?!git@)[\w.+-]+@(?:\d{1,3}(?:\.\d{1,3}){3}|[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}|[\w.-]+(?=:[~/]))/g;
+// 이 컴퓨터를 가리키는 127.x와 0.0.0.0은 둔다
+const IPV4 = /(?<![\w.])(?!127\.|0\.0\.0\.0)(?:\d{1,3}\.){3}\d{1,3}(?![\w.]*\d)/g;
+// Windows·맥의 사용자 폴더 (C:\Users\이름, /mnt/c/Users/이름)
+const USERS_FOLDER = /([\\/]Users[\\/]+)[^\\/\s"'`]+/g;
+
+/**
+ * 볼트에 남기지 않을 사용자 이름·서버 주소를 뺀다. 홈 폴더는 ~로 적는다.
+ * Claude Code는 세션 폴더 이름에 홈 경로를 "-home-이름-…"으로 넣는다. 그 부분은 *로 적어 셸에서 그대로 찾을 수 있게 한다.
+ */
+export function hideIdentity(text: string, homeDirs: string[]): string {
+	let hidden = text;
+	for (const homeDir of homeDirs) {
+		const encodedHome = homeDir.replace(/[^A-Za-z0-9]/g, "-");
+		hidden = hidden
+			.replace(new RegExp(`${escapeRegExp(homeDir)}(?![\\w.-])`, "g"), "~")
+			.replace(new RegExp(`(?<=[\\\\/])${escapeRegExp(encodedHome)}(?=-)`, "g"), "*");
+	}
+	return hidden.replace(USERS_FOLDER, "$1[이름]").replace(USER_AT_HOST, HIDDEN_ADDRESS).replace(IPV4, HIDDEN_ADDRESS);
+}
+
+function escapeRegExp(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

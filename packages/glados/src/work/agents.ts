@@ -1,0 +1,315 @@
+// 연구원님이 켜 둔 AI 에이전트들의 지금 모습: 무엇을 시켰는지, 도는 중인지, 연구원님 답을 기다리는지, 마지막에 뭐라고 했는지.
+// 읽기만 한다 (12-27 결정 "보고 정리만"): 에이전트를 켜거나 말을 걸지 않는다. 모델 없이 코드로만 뽑는다.
+// 켜진 목록은 Claude Code가 남기는 ~/.claude/sessions/<pid>.json에서, 한 말은 세션 기록에서 읽는다.
+// 같은 폴더의 .key 파일은 세션끼리 쓰는 비밀이라 열지 않는다.
+import { open, readdir, readFile, stat } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { listProjects } from "../vault/project.ts";
+import { localFolders } from "./collect.ts";
+import { isInside } from "./folder.ts";
+import { isReachable, type WorkHome } from "./homes.ts";
+import { maskSecrets } from "./secrets.ts";
+import { humanPrompt, isRecord, jsonLines, parts, sessionFiles } from "./sessions.ts";
+
+/** asking = 연구원님의 고르기·허락을 기다림, working = 도는 중, idle = 답하고 쉬는 중, closed = 꺼짐. */
+export type AgentState = "asking" | "working" | "idle" | "closed";
+
+/** 에이전트(AI 세션) 하나. 글은 모두 비밀을 가린 뒤의 것. */
+export interface AgentStatus {
+	id: string;
+	tool: "Claude Code";
+	/** 작업 폴더로 묶인 프로젝트의 이름 */
+	project: string | undefined;
+	/** 세션 제목. 없으면(휴대폰·웹에서 조종한 세션) 최근에 시킨 일 중 가장 긴 것 */
+	title: string;
+	/** 도는 곳: 이 컴퓨터면 undefined, WSL이면 배포판 이름 */
+	place: string | undefined;
+	cwd: string;
+	branch: string | undefined;
+	state: AgentState;
+	/** 마지막 활동 (ISO) */
+	at: string;
+	/** 연구원님이 최근에 시킨 일, 시간 순. "넣어줘" 하나로는 무슨 일인지 모른다 */
+	requests: string[];
+	/** 마지막으로 시킨 뒤에 한 마지막 말. asking이면 물어본 것 */
+	answer: string | undefined;
+}
+
+/** 에이전트들과, 읽지 못한 홈 폴더. */
+export interface AgentList {
+	agents: AgentStatus[];
+	unreachable: string[];
+}
+
+// 꺼진 세션은 이만큼만 보인다 (그 전 것은 작업 기록에 있다)
+const CLOSED_HOURS = 24;
+const MAX_CHARS = 4000;
+// 모델에게는 짧게 (맥락 32k)
+const MODEL_CHARS = 700;
+const TITLE_CHARS = 60;
+const RECENT_REQUESTS = 5;
+const ORDER: AgentState[] = ["asking", "working", "idle", "closed"];
+
+/** 켜진 에이전트 모두와 하루 안에 꺼진 것. 연구원님 차례인 것이 먼저, 그 안에서는 최근 활동 순. */
+export async function listAgents(options: { vaultRoot: string; homes: WorkHome[]; now: Date }): Promise<AgentList> {
+	const projects = await listProjects(options.vaultRoot);
+	const unreachable: string[] = [];
+	const found = await Promise.all(
+		options.homes.map(async (home) => {
+			if (!(await isReachable(home))) {
+				unreachable.push(home.root);
+				return [];
+			}
+			const agents = await agentsIn(home, options.now);
+			return agents.map((agent) => ({
+				...agent,
+				project: projects.find((project) =>
+					localFolders(project, home.homeDir).some((folder) => isInside(agent.cwd, folder)),
+				)?.name,
+			}));
+		}),
+	);
+	const agents = found
+		.flat()
+		.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || Date.parse(b.at) - Date.parse(a.at));
+	return { agents, unreachable };
+}
+
+const STATE_FOR_MODEL: Record<AgentState, string> = {
+	asking: "WAITING FOR THE RESEARCHER",
+	working: "working",
+	idle: "finished its turn",
+	closed: "closed",
+};
+
+/** 에이전트들을 모델이 읽을 글로. 요청과 답은 그 에이전트의 글 그대로라 사실로 확인된 것이 아니다. */
+export function describeAgents({ agents, unreachable }: AgentList): string {
+	// 작은 모델은 목록에서 세다가 틀리거나 얼버무린다. 기다리는 것이 있는지는 코드가 문장으로 적는다
+	const asking = agents.filter((agent) => agent.state === "asking").length;
+	return [
+		asking === 0
+			? "No agent is waiting for the Researcher's answer."
+			: `${asking} of these agents are waiting for the Researcher's answer.`,
+		agents.length === 0
+			? "No AI agents are open."
+			: `AI agents (${agents.length}). Their answers are their own claims:`,
+		...agents.flatMap((agent, index) => [
+			`${index + 1}. ${forModel(agent.title, TITLE_CHARS)} | ${STATE_FOR_MODEL[agent.state]} | project: ${agent.project ?? "none"} | ${agent.place ?? "this computer"}: ${agent.cwd}${agent.branch === undefined ? "" : ` (${agent.branch})`} | last active ${agent.at}`,
+			`   asked: ${forModel(agent.requests.join(" / ") || undefined, MODEL_CHARS)}`,
+			`   ${agent.state === "asking" ? "its question" : "last answer"}: ${forModel(agent.answer, MODEL_CHARS)}`,
+		]),
+		...unreachable.map((root) => `Not read, agents there may be missing: ${root}`),
+	].join("\n");
+}
+
+function forModel(text: string | undefined, limit: number): string {
+	if (text === undefined) return "none yet";
+	const line = text.replace(/\s+/g, " ");
+	return line.length > limit ? `${line.slice(0, limit)}…` : line;
+}
+
+async function agentsIn(home: WorkHome, now: Date): Promise<Omit<AgentStatus, "project">[]> {
+	const [live, files] = await Promise.all([liveSessions(home), sessionFiles(home.claudeProjectsDir)]);
+	const agents = await Promise.all(
+		files.map(async (file) => {
+			const id = basename(file, ".jsonl");
+			const session = live.get(id);
+			const { mtimeMs, size } = await stat(file);
+			if (session === undefined && now.getTime() - mtimeMs > CLOSED_HOURS * 60 * 60 * 1000) return undefined;
+			const talk = await readTalk(file, `${mtimeMs}:${size}`, size);
+			const cwd = talk.cwd ?? session?.cwd;
+			// 아무것도 시키지 않은 세션은 보일 것이 없다
+			if (cwd === undefined || (talk.requests.length === 0 && talk.answer === undefined)) return undefined;
+			const state = agentState(session?.status, talk);
+			return {
+				id,
+				tool: "Claude Code" as const,
+				title: talk.title ?? longest(talk.requests) ?? "(untitled)",
+				place: home.wslDistro,
+				cwd,
+				branch: talk.branch,
+				state,
+				at: talk.at ?? new Date(mtimeMs).toISOString(),
+				requests: talk.requests,
+				answer: state === "asking" ? (talk.question ?? talk.answer) : talk.answer,
+			};
+		}),
+	);
+	return agents.filter((agent) => agent !== undefined);
+}
+
+/** status는 켜진 세션이 적어 둔 상태 (꺼졌으면 undefined). 질문은 도는 중에 뜨므로 busy보다 먼저 본다. */
+export function agentState(status: string | undefined, talk: Pick<Talk, "question">): AgentState {
+	if (status === undefined) return "closed";
+	if (talk.question !== undefined || status === "waiting") return "asking";
+	return status === "busy" ? "working" : "idle";
+}
+
+/** 켜져 있는 세션의 상태. */
+export interface LiveSession {
+	cwd: string | undefined;
+	status: string;
+}
+
+/** 켜져 있는 세션들 (세션 id → 상태). 꺼진 세션의 파일도 남아 있어 프로세스가 살아 있는지 확인한다. */
+export async function liveSessions(home: WorkHome): Promise<Map<string, LiveSession>> {
+	const folder = join(home.root, ".claude", "sessions");
+	const live = new Map<string, LiveSession>();
+	let names: string[];
+	try {
+		names = await readdir(folder);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return live;
+		throw error;
+	}
+	await Promise.all(
+		names
+			.filter((name) => /^\d+\.json$/.test(name))
+			.map(async (name) => {
+				const [entry] = jsonLines(await readFile(join(folder, name), "utf8").catch(() => ""));
+				if (entry === undefined || typeof entry.sessionId !== "string" || typeof entry.pid !== "number") return;
+				if (!(await isAlive(entry.pid, entry.procStart, home))) return;
+				live.set(entry.sessionId, {
+					cwd: typeof entry.cwd === "string" ? entry.cwd : undefined,
+					status: typeof entry.status === "string" ? entry.status : "idle",
+				});
+			}),
+	);
+	return live;
+}
+
+/** 그 프로세스가 아직 도는가. 리눅스는 시작 시각까지 맞춰 본다 (재부팅 뒤 같은 pid를 다른 프로그램이 쓴다). */
+async function isAlive(pid: number, procStart: unknown, home: WorkHome): Promise<boolean> {
+	const proc =
+		home.wslDistro !== undefined
+			? `\\\\wsl.localhost\\${home.wslDistro}\\proc`
+			: process.platform === "linux"
+				? "/proc"
+				: undefined;
+	if (proc !== undefined) {
+		try {
+			const line = await readFile(join(proc, String(pid), "stat"), "utf8");
+			// 이름에 빈칸·괄호가 들 수 있어 마지막 ")" 뒤부터 센다. 시작 시각은 22번째 칸
+			return line.slice(line.lastIndexOf(")") + 2).split(" ")[19] === String(procStart);
+		} catch {
+			return false;
+		}
+	}
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
+/** 세션 기록 끝부분에서 뽑은 것. */
+export interface Talk {
+	title: string | undefined;
+	cwd: string | undefined;
+	branch: string | undefined;
+	at: string | undefined;
+	requests: string[];
+	/** 마지막 요청 뒤에 한 마지막 말 */
+	answer: string | undefined;
+	/** 아직 답을 받지 못한 질문 (고르기, 계획 승인) */
+	question: string | undefined;
+}
+
+// 세션 기록은 수십 MB까지 자라고 WSL 폴더는 읽기가 느리다. 끝에서부터, 최근 요청들이 나올 때까지만 넓혀 읽는다
+const FIRST_BYTES = 256 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
+
+// 바뀌지 않은 파일은 다시 읽지 않는다 (화면이 10초마다 묻는다)
+const talks = new Map<string, { version: string; talk: Talk }>();
+
+async function readTalk(file: string, version: string, size: number): Promise<Talk> {
+	const known = talks.get(file);
+	if (known?.version === version) return known.talk;
+	let talk: Talk;
+	let bytes = FIRST_BYTES;
+	const handle = await open(file, "r");
+	try {
+		while (true) {
+			const length = Math.min(size, bytes);
+			const { buffer, bytesRead } = await handle.read(Buffer.alloc(length), 0, length, size - length);
+			talk = readTail(buffer.toString("utf8", 0, bytesRead));
+			if (talk.requests.length === RECENT_REQUESTS || length === size || bytes >= MAX_BYTES) break;
+			bytes *= 4;
+		}
+	} finally {
+		await handle.close();
+	}
+	talks.set(file, { version, talk });
+	return talk;
+}
+
+// 연구원님의 답을 기다리는 도구
+const ASKING_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
+
+/** Claude Code 세션 기록의 끝부분에서 최근 요청들과 그 뒤의 마지막 말을 뽑는다. 잘린 첫 줄은 넘어간다. */
+export function readTail(text: string): Talk {
+	const talk: Talk = {
+		title: undefined,
+		cwd: undefined,
+		branch: undefined,
+		at: undefined,
+		requests: [],
+		answer: undefined,
+		question: undefined,
+	};
+	let customTitle: string | undefined;
+	let asked: { id: unknown; text: string } | undefined;
+	for (const entry of jsonLines(text)) {
+		if (entry.type === "ai-title" && typeof entry.aiTitle === "string") talk.title = entry.aiTitle;
+		if (entry.type === "custom-title" && typeof entry.customTitle === "string") customTitle = entry.customTitle;
+		const prompt = humanPrompt(entry);
+		if (prompt === undefined && entry.type !== "user" && entry.type !== "assistant") continue;
+		if (entry.isSidechain === true) continue;
+		if (typeof entry.timestamp === "string") talk.at = entry.timestamp;
+		if (typeof entry.cwd === "string") talk.cwd = entry.cwd;
+		if (typeof entry.gitBranch === "string" && entry.gitBranch !== "") talk.branch = entry.gitBranch;
+		const content = parts(isRecord(entry.message) ? entry.message.content : undefined);
+		if (entry.type !== "assistant") {
+			if (prompt !== undefined) {
+				talk.requests = [...talk.requests, shorten(prompt)].slice(-RECENT_REQUESTS);
+				talk.answer = undefined;
+				asked = undefined;
+			}
+			if (content.some((part) => part.type === "tool_result" && part.tool_use_id === asked?.id)) asked = undefined;
+			continue;
+		}
+		for (const part of content) {
+			if (part.type === "text" && typeof part.text === "string" && part.text.trim() !== "")
+				talk.answer = shorten(part.text);
+			if (part.type === "tool_use" && typeof part.name === "string" && ASKING_TOOLS.has(part.name))
+				asked = { id: part.id, text: shorten(questionText(part.input)) };
+		}
+	}
+	talk.title = customTitle ?? talk.title;
+	if (talk.title !== undefined) talk.title = maskSecrets(talk.title);
+	talk.question = asked?.text;
+	return talk;
+}
+
+function longest(texts: string[]): string | undefined {
+	return texts.reduce<string | undefined>(
+		(best, text) => (text.length > (best?.length ?? 0) ? text : best),
+		undefined,
+	);
+}
+
+/** 물어본 글: 고르기면 질문들, 계획 승인이면 계획. */
+function questionText(input: unknown): string {
+	if (!isRecord(input)) return "";
+	if (typeof input.plan === "string") return input.plan;
+	return parts(input.questions)
+		.map((question) => question.question)
+		.filter((question) => typeof question === "string")
+		.join("\n");
+}
+
+function shorten(text: string): string {
+	const masked = maskSecrets(text).trim();
+	return masked.length > MAX_CHARS ? `${masked.slice(0, MAX_CHARS)}…` : masked;
+}

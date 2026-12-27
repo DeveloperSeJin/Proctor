@@ -33,10 +33,17 @@
   ```json
   { "providers": { "ollama": {
       "baseUrl": "http://localhost:11434/v1", "api": "openai-completions", "apiKey": "ollama",
-      "models": [{ "id": "qwen3.5:4b", "contextWindow": 32768, "maxTokens": 4096 }] } } }
+      "models": [{ "id": "qwen3.5:4b", "contextWindow": 32768, "maxTokens": 4096,
+        "reasoning": true, "thinkingLevelMap": { "off": "none" } }] } } }
   ```
+- `reasoning`과 `thinkingLevelMap`이 없으면 `--thinking off`가 Ollama에 전해지지 않아 늘 생각함 (12-27 측정: 짧은 물음 하나에 6.3초, 넣으면 0.25초)
 - 출력 길이 상한(`maxTokens`)을 꼭 둔다 (v0: 상한 없는 계획 호출이 465초)
-- 확인 필요: 생각 모드 끄기, 4b의 도구 호출이 이 경로에서 잘 되는지 (11-28 WSL에서 bash 도구 호출 한 번 성공, 평가는 아직)
+- 확인 필요: 4b의 도구 호출이 이 경로에서 잘 되는지 (11-28 WSL에서 bash 도구 호출 한 번 성공, 평가는 아직)
+
+### GitHub 읽기 켜기 (12-27)
+- 비공개 저장소라 토큰이 있어야 함. GitHub의 Settings → Developer settings → Personal access tokens → **Fine-grained tokens**에서 만듦
+  - Repository access: 프로젝트 저장소만 고름. 권한: **Contents 읽기, Pull requests 읽기**만 (쓰기 없음)
+- 토큰은 환경 변수 `GLADOS_GITHUB_TOKEN`에만 넣고(Windows: "계정의 환경 변수 편집"), GLaDOS를 다시 켬. 파일이나 대화에 적지 않음
 
 ### WSL에 Ollama 설치 (11-28, 개발 PC)
 - GLaDOS를 WSL에서 돌리면 Ollama도 WSL 안에 두는 편이 쉽다. 주소가 `localhost`라 `models.json`을 위와 똑같이 쓴다
@@ -72,7 +79,9 @@
   - pytest 임시 폴더 경로가 김 (`C:\Users\Public\Documents\ESTsoft\CreatorTemp`)
   - Windows Terminal에서 한글 조합이 깨지기 쉬움 (화면을 다시 그리면 조합이 깨짐)
 - 볼트 경로는 OS마다 설정 (Research PM 기본 `~/research-vault`). 노트북과는 Syncthing으로 동기화했었음. GLaDOS는 환경 변수 `GLADOS_VAULT`로 읽음
-- 11-28: 개발 저장소는 연구원님 PC의 WSL(Ubuntu-24.04) `~/workspace/code/GLaDOS`. 개발·Claude Code는 WSL에서, GLaDOS를 쓰는 대상은 여전히 Windows·맥·리눅스 직접 실행 (Windows 직접 실행은 따로 확인)
+- 12-25: 개발 저장소는 연구원님 PC의 Windows `D:\workspace\code\GLaDOS` (연구원님 결정). 11-28~12-25에는 WSL(Ubuntu-24.04) `~/workspace/code/GLaDOS`에서 개발했음
+  - Node.js 22.24.0을 winget으로 설치 (`OpenJS.NodeJS.22`). `npm ci --ignore-scripts` → `npm run build` → `npm run check`
+  - `npm run build`는 그날의 모델 목록을 새로 받는다 (`packages/ai/src/providers/data/`, git에 없음). 12-25 목록에는 옛 모델이 빠져 Pi 시험의 타입 검사가 깨져서, 11-28 목록을 WSL 저장소에서 가져옴. 목록을 새로 받지 않으려면 `packages/ai`에서 `npm run build:offline`
 - 공유 서버 별칭은 저장소에 박지 않고 환경 변수 `GLADOS_SHARED_SERVERS`(쉼표로 구분, 예: `temp,affctiv`)로
 - 리눅스 서버 배포 때 겪은 것 (Spark): NVIDIA AI Workbench apt 저장소 서명 키 만료로 `apt-get update` 실패 → 그 소스 파일을 `.disabled`로
 

@@ -1,5 +1,6 @@
 // 셸 명령이 되돌릴 수 없는 일(영구 삭제, 밖으로 보내기, 공유 서버 실행 시작)인지 가린다. Pi에 기대지 않는 순수 함수.
 // 첫 판이라 평가 사례로 다듬을 것 (docs/lessons.md 2장: 실패 사례를 평가로 만들어 재고, 구조로 고친다).
+import { sharedServerCall } from "./servers/rules.ts";
 
 /** 연구원님 허락이 필요한 까닭의 종류. */
 export type IrreversibleKind = "delete" | "send" | "shared-server-run";
@@ -50,13 +51,9 @@ export function sharedServersFromEnv(env: NodeJS.ProcessEnv): string[] {
 
 /** 명령이 되돌릴 수 없는 일이면 종류와 설명을, 아니면 undefined를 돌려준다. */
 export function classifyCommand(command: string, sharedServers: string[]): IrreversibleCommand | undefined {
-	for (const host of sharedServers) {
-		// ssh <별칭> 뒤에 원격 명령이 붙으면 공유 서버에서 무언가를 실행하는 것. 명령 없는 ssh(접속만)는 묻지 않는다
-		const quoted = host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		const remoteRun = new RegExp(`\\bssh\\b(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+(?:[\\w.-]+@)?${quoted}\\s+\\S`);
-		if (remoteRun.test(command))
-			return { kind: "shared-server-run", reason: `공유 서버 ${host}에서 명령을 실행합니다` };
-	}
+	const shared = sharedServerCall(command, sharedServers);
+	if (shared !== undefined)
+		return { kind: "shared-server-run", reason: `공유 서버 ${shared.host}에 명령이나 파일을 보냅니다` };
 	const rule = RULES.find((candidate) => candidate.pattern.test(command));
 	return rule === undefined ? undefined : { kind: rule.kind, reason: rule.reason };
 }

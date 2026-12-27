@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import type { NoteSummary } from "../src/vault/notes.ts";
 import { localHosts } from "../src/web/security.ts";
 import { startServer } from "../src/web/server.ts";
 
@@ -84,6 +85,36 @@ describe("project API", () => {
 		assert.equal(note.body.content, "---\ndate: 2026-12-01\nproject: EEG\n---\n\n첫 글\n");
 		assert.equal((await call("PUT", path, { content: "고침", baseHash: note.body.hash })).status, 200);
 		assert.equal((await call("PUT", path, { content: "또 고침", baseHash: note.body.hash })).status, 409);
+	});
+
+	it("links a new note to its task, accepting only an id", async () => {
+		const note = { date: "2026-12-02", title: "첫째", body: "", task: "rpm-1" };
+		assert.equal((await call("POST", "/api/projects/EEG/notes", note)).status, 201);
+		const { body } = await call("GET", "/api/projects/EEG");
+		assert.equal((body.notes as NoteSummary[]).find((found) => found.title === "첫째")?.task, "rpm-1");
+		assert.equal((await call("POST", "/api/projects/EEG/notes", { ...note, task: "a\nb: c" })).status, 400);
+	});
+
+	it("stores a pasted image and gives it back, refusing other files", async () => {
+		const url = `${base}/api/projects/EEG/attachments`;
+		const headers = { cookie: `glados_token=${token}`, origin: base };
+		const bytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+		const post = (type: string, body: Uint8Array<ArrayBuffer>) =>
+			fetch(url, { method: "POST", headers: { ...headers, "content-type": type }, body });
+		const names = [];
+		for (let copy = 0; copy < 2; copy++) {
+			const saved = await post("image/png", bytes);
+			assert.equal(saved.status, 201);
+			names.push(((await saved.json()) as { file: string }).file);
+		}
+		assert.notEqual(names[0], names[1]);
+		assert.match(names[0], /^\d{4}-\d{2}-\d{2} \d{6}\.png$/);
+		const image = await fetch(`${url}/${encodeURIComponent(names[0])}`, { headers });
+		assert.equal(image.headers.get("content-type"), "image/png");
+		assert.deepEqual(new Uint8Array(await image.arrayBuffer()), bytes);
+		assert.equal((await post("image/svg+xml", bytes)).status, 415);
+		for (const file of ["..%2F_project.md", "..%2Fx.png", "no.png", "a.constructor"])
+			assert.equal((await fetch(`${url}/${file}`, { headers })).status, 404, file);
 	});
 
 	it("refuses names that leave the project or log folder", async () => {

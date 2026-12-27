@@ -7,7 +7,7 @@ import { after, before, describe, it } from "node:test";
 import { createNote, isSafeNoteFile, listNotes, readNote, saveNote } from "../src/vault/notes.ts";
 import { appendTask, nextTaskId, setTaskStatus } from "../src/vault/task-edit.ts";
 import { parseTasks } from "../src/vault/tasks.ts";
-import { contentHash, createFile, editFile, replaceIfUnchanged } from "../src/vault/tracked-write.ts";
+import { contentHash, createFile, editFile, recordedHash, replaceIfUnchanged } from "../src/vault/tracked-write.ts";
 
 const TASKS =
 	"# 할 일\n\n- [ ] 첫째 📅 2026-12-03 🆔 rpm-4\n    설명 줄\n- [x] 둘째 ✅ 2026-11-20 🆔 glados-7\n연구원님 메모\n";
@@ -114,5 +114,16 @@ describe("tracked writes and notes", () => {
 		const fresh = await readNote(vault, "P", note.file);
 		assert.ok(fresh !== undefined);
 		assert.equal((await saveNote(vault, "P", note.file, "웹에서 고침", fresh.hash, ledger)).kind, "ok");
+	});
+});
+
+describe("write ledger", () => {
+	it("keeps every record when files are written at the same time", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "glados-ledger-"));
+		const ledger = join(dir, "ledger.json");
+		const paths = Array.from({ length: 8 }, (_, index) => join(dir, `${index}.md`));
+		await Promise.all(paths.map((path) => createFile(path, path, ledger)));
+		for (const path of paths) assert.equal(await recordedHash(path, ledger), contentHash(path));
+		await rm(dir, { recursive: true, force: true });
 	});
 });

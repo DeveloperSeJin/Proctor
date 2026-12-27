@@ -6,9 +6,14 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { addCodeFolder } from "../src/vault/project.ts";
 import { collectWork } from "../src/work/collect.ts";
+import { isInside, localFolder, vaultFolder } from "../src/work/folder.ts";
 import { parseLog } from "../src/work/git.ts";
-import { maskSecrets } from "../src/work/secrets.ts";
+import { pathInHome, workHome } from "../src/work/homes.ts";
+import { runningRuns } from "../src/work/running.ts";
+import { digestRuns } from "../src/work/runs.ts";
+import { hideIdentity, maskSecrets } from "../src/work/secrets.ts";
 import { digestClaude, digestGlados } from "../src/work/sessions.ts";
+import { renderWorkLog } from "../src/work/work-log.ts";
 
 const line = (value: object) => JSON.stringify(value);
 // 시험 날짜의 낮 (어느 시간대에서 돌려도 같은 날짜가 되게 정오 근처 UTC)
@@ -45,6 +50,7 @@ const CLAUDE = [
 					name: "Bash",
 					input: { command: "OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwx python train.py" },
 				},
+				{ type: "tool_use", name: "Read", input: { file_path: "/home/r/code/eeg/README.md" } },
 				{ type: "tool_use", name: "Edit", input: { file_path: "/home/r/code/eeg/src/filter.py" } },
 				{ type: "text", text: "바꿨습니다." },
 			],
@@ -96,6 +102,38 @@ describe("maskSecrets", () => {
 	});
 });
 
+describe("hideIdentity", () => {
+	it("removes user names and server addresses but keeps ordinary text", () => {
+		const hide = (text: string) => hideIdentity(text, ["/home/r"]);
+		assert.equal(hide("cd /home/r/code; ls /home/r"), "cd ~/code; ls ~");
+		assert.equal(hide("/home/rose/x"), "/home/rose/x");
+		assert.equal(hide("/home/r/.claude/projects/-home-r-code-eeg/a.jsonl"), "~/.claude/projects/*-code-eeg/a.jsonl");
+		assert.equal(hide("ssh me_1@10.20.30.40 ls"), "ssh [주소] ls");
+		assert.equal(hide("(env) r@LAB:~/code$ ls"), "(env) [주소]:~/code$ ls");
+		assert.equal(hide("ping 10.20.30.40, mail a.b@lab.example.org"), "ping [주소], mail [주소]");
+		assert.equal(hide("ls /mnt/c/Users/me/x"), "ls /mnt/c/Users/[이름]/x");
+		assert.equal(
+			hideIdentity("C:\\Users\\me\\.claude\\projects\\C--Users-me-code\\a.jsonl", ["/home/r", "C:\\Users\\me"]),
+			"~\\.claude\\projects\\*-code\\a.jsonl",
+		);
+		const kept =
+			"git clone git@github.com:a/b.git; curl 127.0.0.1:8787; pip install torch==2.5.1; @app.get lodash@4.17.21";
+		assert.equal(hide(kept), kept);
+	});
+});
+
+describe("renderWorkLog", () => {
+	it("hides an address even where the text is cut, and falls back to the first request as title", () => {
+		const session = digestGlados(GLADOS, "/home/r/s/b.jsonl", DAY);
+		assert.ok(session);
+		const lastAnswer = `${"가".repeat(490)} someone@10.20.30.40 끝`;
+		const log = renderWorkLog("P", DAY, [{ ...session, title: undefined, lastAnswer }], [], [], ["/home/r"]);
+		assert.doesNotMatch(log, /someone|10\.2/);
+		assert.match(log, /## GLaDOS · 결과 표 만들어 \(/);
+		assert.match(log, /\n\n> \[!note\]- 돌린 명령 \(1\)\n> - `ls`/);
+	});
+});
+
 describe("session digests", () => {
 	it("reads a Claude Code session for one day, masks secrets, skips command wrappers", () => {
 		const digest = digestClaude(CLAUDE, "/s/a.jsonl", DAY);
@@ -109,7 +147,7 @@ describe("session digests", () => {
 				title: "필터 다시",
 				start: undefined,
 				end: undefined,
-				firstPrompt: "[붙여 넣은 글 4자]\n필터를 0.5-40Hz로 바꿔줘",
+				prompts: ["[붙여 넣은 글 4자]\n필터를 0.5-40Hz로 바꿔줘"],
 				commands: ["OPENAI_API_KEY=[가림] python train.py"],
 				files: ["/home/r/code/eeg/src/filter.py"],
 				lastAnswer: "바꿨습니다.",
@@ -123,7 +161,7 @@ describe("session digests", () => {
 		assert.equal(digest?.title, "평가 정리");
 		assert.deepEqual(digest?.files, ["table.md"]);
 		assert.deepEqual(digest?.commands, ["ls"]);
-		assert.equal(digest?.firstPrompt, "결과 표 만들어");
+		assert.deepEqual(digest?.prompts, ["결과 표 만들어"]);
 	});
 });
 
@@ -139,11 +177,47 @@ describe("parseLog", () => {
 });
 
 describe("addCodeFolder", () => {
-	it("adds one line at the end of the front matter and only fills an empty field", () => {
+	it("adds the folder to code: and leaves every other line as it is", () => {
 		const text = "---\nname: EEG\ntags: [a]\n---\n본문\n";
 		assert.equal(addCodeFolder(text, "~/code/eeg"), "---\nname: EEG\ntags: [a]\ncode: ~/code/eeg\n---\n본문\n");
-		assert.equal(addCodeFolder("---\ncode: ~/x\n---\n", "~/y"), undefined);
+		const add = (code: string, folder = "~/y") => addCodeFolder(`---\n${code}\ntags: [a] # 메모\n---\n`, folder);
+		const wrap = (code: string) => `---\n${code}\ntags: [a] # 메모\n---\n`;
+		assert.equal(add("code: ~/x"), wrap("code: [~/x, ~/y]"));
+		assert.equal(add("code: [~/x, temp:~/z]"), wrap("code: [~/x, temp:~/z, ~/y]"));
+		assert.equal(add("code:\n  - ~/x\n  - ~/z"), wrap("code:\n  - ~/x\n  - ~/z\n  - ~/y"));
+		assert.equal(add("code:"), wrap("code: ~/y"));
+		assert.equal(add("code: ~/x", "~/a, b"), wrap('code: [~/x, "~/a, b"]'));
+		// 이미 있는 폴더, 안전하게 더할 수 없는 모양(주석)
+		assert.equal(add("code: ~/x", "~/x"), undefined);
+		assert.equal(add("code: ~/x # 주석"), undefined);
 		assert.equal(addCodeFolder("본문만\n", "~/y"), undefined);
+	});
+});
+
+describe("work folders", () => {
+	it("matches Windows and POSIX paths and leaves server folders out", () => {
+		const home = "C:\\Users\\me";
+		assert.equal(localFolder("~/code/eeg", home), "C:/Users/me/code/eeg");
+		assert.equal(localFolder("d:\\code\\eeg\\", home), "D:/code/eeg");
+		assert.equal(localFolder("~/code/eeg/", "/home/r"), "/home/r/code/eeg");
+		assert.equal(localFolder("temp:~/eeg", home), undefined);
+		assert.equal(isInside("d:\\code\\eeg\\src", "D:/code/eeg"), true);
+		assert.equal(isInside("D:\\code\\eeg2", "D:/code/eeg"), false);
+		assert.equal(vaultFolder("C:\\Users\\me\\code\\eeg", home), "~/code/eeg");
+		assert.equal(vaultFolder("D:\\code\\eeg", home), "D:/code/eeg");
+	});
+});
+
+describe("workHome", () => {
+	it("sees a WSL home the way sessions inside it do", () => {
+		const home = workHome("\\\\wsl.localhost\\Ubuntu\\home\\r");
+		assert.equal(home.homeDir, "/home/r");
+		assert.equal(home.wslDistro, "Ubuntu");
+		assert.equal(
+			pathInHome(`${home.root}\\.claude\\projects\\x\\a.jsonl`, home),
+			"/home/r/.claude/projects/x/a.jsonl",
+		);
+		assert.equal(workHome("/home/r").wslDistro, undefined);
 	});
 });
 
@@ -177,9 +251,18 @@ describe("collectWork", () => {
 		options = {
 			vaultRoot: vault,
 			date: DAY,
-			sources: { claudeProjectsDir: join(root, "claude"), gladosSessionsDir: join(root, "glados") },
+			homes: [
+				{
+					root,
+					homeDir: home,
+					wslDistro: undefined,
+					claudeProjectsDir: join(root, "claude"),
+					gladosSessionsDir: join(root, "glados"),
+				},
+			],
 			ledgerPath: ledger,
-			homeDir: home,
+			servers: [],
+			githubDir: join(root, "github"),
 		};
 	});
 
@@ -192,7 +275,7 @@ describe("collectWork", () => {
 		assert.deepEqual(
 			result.projects.map((project) => [project.project, project.sessions, project.outcome, project.file]),
 			[
-				["EEG", 1, "written", `experiments/${DAY} 작업 기록.md`],
+				["EEG", 1, "written", `10_Projects/EEG/experiments/${DAY} 작업 기록.md`],
 				["Idle", 0, "nothing", undefined],
 			],
 		);
@@ -203,6 +286,130 @@ describe("collectWork", () => {
 		assert.match(log, /- 폴더: `~\/code\/eeg\/src` · 브랜치: `main`/);
 		assert.match(log, /`OPENAI_API_KEY=\[가림\] python train.py`/);
 		assert.doesNotMatch(log, /sk-abc/);
+	});
+
+	it("adds experiment runs the watch agent recorded, by folder and day", async () => {
+		const home = await mkdtemp(join(tmpdir(), "glados-home4-"));
+		await mkdir(join(home, ".glados-agent", "events"), { recursive: true });
+		const start = (run: string, cwd: string, time: string) =>
+			line({
+				event: "start",
+				run,
+				at: time,
+				command: "python train.py --seed 1",
+				cwd,
+				log: null,
+				git: { commit: "abcdef1234", diff_bytes: 9 },
+			});
+		const events = [
+			start("a", "/home/r/code/eeg", at(11)),
+			start("b", "/home/r/code/other", at(11)),
+			start("c", "/home/r/code/eeg", "2026-11-28T12:00:00.000Z"),
+			line({
+				event: "end",
+				run: "a",
+				at: at(12),
+				seconds: 3600,
+				gpus: ["0"],
+				exit_code: null,
+				log_tail: ["loss=0.4", ""],
+				metrics: [{ name: "loss", last: "0.4", min: 0.4, max: 2, count: 9 }],
+			}),
+			start("d", "/home/r/code/eeg", at(12)),
+			line({
+				event: "end",
+				run: "d",
+				at: at(13),
+				seconds: 5,
+				log_tail: [
+					"[Z] real 18.80/5.94",
+					"    noise 17.79/5.61 | BLEU-1 +0.60",
+					"saved /home/r/code/eeg/s.json ```",
+				],
+				log_whole: true,
+				metrics: [{ name: "BLEU-1", last: "+0.60", min: 0.6, max: 0.6, count: 1 }],
+			}),
+			'{"event": "sta',
+		];
+		await writeFile(join(home, ".glados-agent", "events", `${DAY}.jsonl`), events.join("\n"));
+		const empty = await mkdtemp(join(tmpdir(), "glados-vault4-"));
+		await mkdir(join(empty, "10_Projects", "EEG"), { recursive: true });
+		await writeFile(join(empty, "10_Projects", "EEG", "_project.md"), "---\ncode: [~/code/eeg]\n---\n");
+		const result = await collectWork({
+			...options,
+			vaultRoot: empty,
+			homes: [{ ...workHome(home), homeDir: "/home/r" }],
+		});
+		assert.deepEqual([result.projects[0].runs, result.projects[0].outcome], [2, "written"]);
+		const log = await readFile(join(empty, "10_Projects", "EEG", "experiments", `${DAY} 작업 기록.md`), "utf8");
+		// 짧은 로그는 글자 그대로 접어 넣고, 뽑은 숫자는 적지 않는다
+		assert.match(
+			log,
+			/> \[!note\]- \d\d:\d\d 로그 전체 \(3줄\)\n> ```text\n> \[Z\] real 18\.80\/5\.94\n> {5}noise 17\.79\/5\.61 \| BLEU-1 \+0\.60\n> saved ~\/code\/eeg\/s\.json '''\n> ```\n/,
+		);
+		assert.doesNotMatch(log, /`BLEU-1`/);
+		assert.match(log, /`python train.py --seed 1` · 1시간 0분 · GPU 1장 · 종료 코드 모름/);
+		assert.match(log, /커밋 `abcdef1` \+ 커밋 안 한 변경/);
+		assert.match(log, /로그 끝: `loss=0.4`/);
+		assert.match(log, /로그의 숫자: `loss` 0.4 \(0.4~2\)/);
+		const homes = [{ ...workHome(home), homeDir: "/home/r" }];
+		const { runs: running } = await runningRuns({ vaultRoot: empty, homes, servers: [], now: new Date(at(13)) });
+		assert.deepEqual(
+			running.map((run) => [run.run, run.project]),
+			[
+				["/b", undefined],
+				["/c", "EEG"],
+			],
+		);
+		assert.equal(digestRuns(events[0])[0].end, undefined);
+		await rm(home, { recursive: true, force: true });
+		await rm(empty, { recursive: true, force: true });
+	});
+
+	it("does not ask to link conversations held in the vault itself", async () => {
+		const home = await mkdtemp(join(tmpdir(), "glados-home3-"));
+		const file = join(home, ".glados", "agent", "sessions", "vault", "g.jsonl");
+		await mkdir(join(file, ".."), { recursive: true });
+		await writeFile(file, GLADOS.replaceAll(JSON.stringify("/home/r/code/nlp"), JSON.stringify(vault)));
+		await utimes(file, new Date(at(14)), new Date(at(14)));
+		const result = await collectWork({ ...options, homes: [workHome(home)] });
+		assert.deepEqual(result.unmatched, []);
+		await rm(home, { recursive: true, force: true });
+	});
+
+	it("reads a second home into the same log and reports a home it cannot open", async () => {
+		const second = await mkdtemp(join(tmpdir(), "glados-home2-"));
+		const file = join(second, ".claude", "projects", "-home-w-code-eeg", "w.jsonl");
+		await mkdir(join(file, ".."), { recursive: true });
+		await writeFile(file, CLAUDE.replaceAll("/home/r/", "/home/w/").replace("필터 다시", "둘째 홈"));
+		await utimes(file, new Date(at(14)), new Date(at(14)));
+		const homes = [...options.homes, { ...workHome(second), homeDir: "/home/w" }, workHome(join(second, "없음"))];
+		const result = await collectWork({ ...options, homes, vaultRoot: vault, ledgerPath: ledger });
+		assert.equal(result.projects[0].sessions, 2);
+		assert.deepEqual(result.unreachable, [join(second, "없음")]);
+		const path = join(vault, "10_Projects", "EEG", "experiments", `${DAY} 작업 기록.md`);
+		const log = await readFile(path, "utf8");
+		assert.match(log, /둘째 홈/);
+		assert.doesNotMatch(log, /\/home\/w/);
+		// 다음 시험을 위해 홈 하나짜리 기록으로 되돌린다
+		await rm(second, { recursive: true, force: true });
+		await rm(path);
+		assert.equal((await collectWork(options)).projects[0].outcome, "written");
+	});
+
+	it("keeps the earlier log when an original session file is gone", async () => {
+		const extra = join(root, "claude", "-home-r-code-eeg", "gone.jsonl");
+		await writeFile(extra, CLAUDE);
+		await utimes(extra, new Date(at(14)), new Date(at(14)));
+		assert.equal((await collectWork(options)).projects[0].outcome, "updated");
+		const path = join(vault, "10_Projects", "EEG", "experiments", `${DAY} 작업 기록.md`);
+		const full = await readFile(path, "utf8");
+		await rm(extra);
+		assert.equal((await collectWork(options)).projects[0].outcome, "preserved");
+		assert.equal(await readFile(path, "utf8"), full);
+		// 다음 시험을 위해 세션 하나짜리 기록으로 되돌린다
+		await rm(path);
+		assert.equal((await collectWork(options)).projects[0].outcome, "written");
 	});
 
 	it("leaves an unchanged log alone and never overwrites one the Researcher edited", async () => {

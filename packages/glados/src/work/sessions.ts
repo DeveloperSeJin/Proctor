@@ -3,6 +3,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { localDate } from "../vault/today.ts";
+import { pathInHome, type WorkHome } from "./homes.ts";
 import { maskSecrets } from "./secrets.ts";
 
 /** 세션 하나에서 그날 한 일. 글은 모두 비밀을 가린 뒤의 것. */
@@ -16,25 +17,35 @@ export interface SessionDigest {
 	/** 그날 첫 활동·마지막 활동 (ISO) */
 	start: string;
 	end: string;
-	firstPrompt: string | undefined;
+	/** 연구원님 요청, 시간 순 */
+	prompts: string[];
 	commands: string[];
+	/** 고치거나 새로 쓴 파일 (읽기만 한 파일은 뺀다) */
 	files: string[];
 	lastAnswer: string | undefined;
 }
 
-/** 세션 기록이 있는 곳. */
-export interface SessionSources {
-	claudeProjectsDir: string;
-	gladosSessionsDir: string;
-}
-
-/** 두 곳의 세션 파일 중 date(YYYY-MM-DD, 이 컴퓨터 시간대)에 활동이 있는 것을 시작 순으로. */
-export async function readSessionsOn(date: string, sources: SessionSources): Promise<SessionDigest[]> {
+/** 홈 하나의 Claude Code·GLaDOS 세션 파일 중 date(YYYY-MM-DD, 이 컴퓨터 시간대)에 활동이 있는 것을 시작 순으로. */
+export async function readSessionsOn(date: string, home: WorkHome): Promise<SessionDigest[]> {
+	const shown = (file: string) => pathInHome(file, home);
 	const digests = [
-		...(await readAll(sources.claudeProjectsDir, date, (text, file) => digestClaude(text, file, date))),
-		...(await readAll(sources.gladosSessionsDir, date, (text, file) => digestGlados(text, file, date))),
+		...(await readAll(home.claudeProjectsDir, date, (text, file) => digestClaude(text, shown(file), date))),
+		...(await readAll(home.gladosSessionsDir, date, (text, file) => digestGlados(text, shown(file), date))),
 	];
 	return digests.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+// 파일마다 어느 날짜의 활동이 있는지. 30일을 따라잡을 때 같은 큰 파일을 날마다 다시 읽지 않으려고 (WSL 폴더는 읽기가 느리다)
+const activeDays = new Map<string, { version: string; days: Set<string> }>();
+
+/** 글에 나온 모든 timestamp의 날짜 (이 컴퓨터 시간대). */
+function daysIn(text: string): Set<string> {
+	const days = new Set<string>();
+	for (const match of text.matchAll(/"timestamp":\s*"([^"]+)"/g)) {
+		const time = new Date(match[1]);
+		if (!Number.isNaN(time.getTime())) days.add(localDate(time));
+	}
+	return days;
 }
 
 async function readAll(
@@ -45,15 +56,21 @@ async function readAll(
 	const results: SessionDigest[] = [];
 	for (const file of await sessionFiles(root)) {
 		// 그날 전에 마지막으로 바뀐 파일은 그날 활동이 없다 (읽지 않고 넘긴다)
-		if (localDate((await stat(file)).mtime) < date) continue;
-		const found = digest(await readFile(file, "utf8"), file);
+		const { mtime, mtimeMs, size } = await stat(file);
+		if (localDate(mtime) < date) continue;
+		const version = `${mtimeMs}:${size}`;
+		const known = activeDays.get(file);
+		if (known?.version === version && !known.days.has(date)) continue;
+		const text = await readFile(file, "utf8");
+		if (known?.version !== version) activeDays.set(file, { version, days: daysIn(text) });
+		const found = digest(text, file);
 		if (found !== undefined) results.push(found);
 	}
 	return results;
 }
 
 /** root/<폴더>/*.jsonl. root가 없으면 빈 목록 (그 도구를 안 쓰는 컴퓨터). */
-async function sessionFiles(root: string): Promise<string[]> {
+export async function sessionFiles(root: string): Promise<string[]> {
 	let folders: string[];
 	try {
 		folders = await readdir(root);
@@ -72,6 +89,9 @@ async function sessionFiles(root: string): Promise<string[]> {
 	}
 	return files;
 }
+
+// 파일을 바꾸는 Claude Code 도구 (Read도 file_path를 쓰므로 이름으로 가른다)
+const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 
 /** 모으는 동안의 상태. 세션 형식마다 이것을 채운다. */
 interface Collector {
@@ -113,7 +133,7 @@ function finish(tool: SessionDigest["tool"], file: string, collector: Collector)
 		title: collector.title === undefined ? undefined : maskSecrets(collector.title),
 		start: times[0],
 		end: times[times.length - 1],
-		firstPrompt: collector.prompts[0] === undefined ? undefined : maskSecrets(collector.prompts[0]),
+		prompts: collector.prompts.map(maskSecrets),
 		commands: collector.commands.map(maskSecrets),
 		files: [...collector.files],
 		lastAnswer: collector.answers.at(-1) === undefined ? undefined : maskSecrets(collector.answers.at(-1) ?? ""),
@@ -126,16 +146,14 @@ export function digestClaude(text: string, file: string, date: string): SessionD
 	for (const entry of jsonLines(text)) {
 		if (entry.type === "ai-title" && typeof entry.aiTitle === "string") collector.title = entry.aiTitle;
 		if (typeof entry.timestamp !== "string" || localDate(new Date(entry.timestamp)) !== date) continue;
-		if (entry.type !== "user" && entry.type !== "assistant") continue;
+		if (entry.type !== "user" && entry.type !== "assistant" && humanPrompt(entry) === undefined) continue;
 		collector.times.push(entry.timestamp);
 		if (typeof entry.cwd === "string") collector.cwd = entry.cwd;
 		if (typeof entry.gitBranch === "string" && entry.gitBranch !== "") collector.branch = entry.gitBranch;
 		const message = isRecord(entry.message) ? entry.message : {};
-		if (entry.type === "user") {
-			// 사람이 쓴 요청은 origin.kind가 human이다. 그 표시가 없는 옛 기록에서는 명령 감싸개(<command-name> 등)·메타 줄을 뺀다
-			const prompt = plainText(message.content);
-			const human = isRecord(entry.origin) ? entry.origin.kind === "human" : !prompt?.trimStart().startsWith("<");
-			if (prompt !== undefined && entry.isMeta !== true && human) collector.prompts.push(withoutPastes(prompt));
+		if (entry.type !== "assistant") {
+			const prompt = humanPrompt(entry);
+			if (prompt !== undefined) collector.prompts.push(prompt);
 			continue;
 		}
 		for (const part of parts(message.content)) {
@@ -143,11 +161,29 @@ export function digestClaude(text: string, file: string, date: string): SessionD
 			if (part.type !== "tool_use" || !isRecord(part.input)) continue;
 			if (part.name === "Bash" && typeof part.input.command === "string")
 				collector.commands.push(part.input.command);
+			if (typeof part.name !== "string" || !EDIT_TOOLS.has(part.name)) continue;
 			const path = part.input.file_path ?? part.input.notebook_path;
 			if (typeof path === "string") collector.files.add(path);
 		}
 	}
 	return finish("Claude Code", file, collector);
+}
+
+/** Claude Code의 줄이 사람이 쓴 요청이면 그 글 (붙여 넣은 글은 줄여서). 도구 결과·알림이면 undefined. */
+export function humanPrompt(entry: Record<string, unknown>): string | undefined {
+	// 도는 중에 보낸 말은 user 줄이 아니라 attachment 줄로 남는다
+	if (entry.type === "attachment" && isRecord(entry.attachment)) {
+		const { type, origin, prompt } = entry.attachment;
+		if (type !== "queued_command" || !isRecord(origin) || origin.kind !== "human") return undefined;
+		const queued = plainText(prompt);
+		return queued === undefined ? undefined : typedText(queued);
+	}
+	// 맥락이 길어 줄인 요약도 user 줄로 남는다
+	if (entry.type !== "user" || entry.isCompactSummary === true) return undefined;
+	const prompt = plainText(isRecord(entry.message) ? entry.message.content : undefined);
+	// 사람이 쓴 요청은 origin.kind가 human이다. 그 표시가 없는 옛 기록에서는 명령 감싸개(<command-name> 등)·메타 줄을 뺀다
+	const human = isRecord(entry.origin) ? entry.origin.kind === "human" : !prompt?.trimStart().startsWith("<");
+	return prompt !== undefined && entry.isMeta !== true && human ? typedText(prompt) : undefined;
 }
 
 /** GLaDOS·Pi 세션 한 파일 (packages/coding-agent/docs/session-format.md). */
@@ -178,16 +214,25 @@ export function digestGlados(text: string, file: string, date: string): SessionD
 	return finish("GLaDOS", file, collector);
 }
 
-/** 붙여 넣은 긴 글(<pasted_content>…</pasted_content>)은 "[붙여 넣은 글 N자]"로 줄인다. */
-function withoutPastes(prompt: string): string {
-	const shortened = prompt.replace(
-		/<pasted_content[^>]*>([\s\S]*?)<\/pasted_content[^>]*>/g,
-		(_match, body: string) => `[붙여 넣은 글 ${body.trim().length}자]`,
-	);
-	return shortened.trim();
+/**
+ * 요청에서 사람이 친 글만. 붙여 넣은 긴 글은 "[붙여 넣은 글 N자]"로 줄이고, /명령은 "/goal 할 말"로 적는다.
+ * 앱이 붙인 맥락은 이름에 -가 든 태그(<system-reminder>, <artifact-view-context> 등)라 통째로 뺀다. 남는 글이 없으면 undefined.
+ */
+function typedText(prompt: string): string | undefined {
+	const typed = prompt
+		.replace(
+			/<pasted_content[^>]*>([\s\S]*?)<\/pasted_content[^>]*>/g,
+			(_match, body: string) => `[붙여 넣은 글 ${body.trim().length}자]`,
+		)
+		.replace(/<command-message>[\s\S]*?<\/command-message>\s*/g, "")
+		.replace(/<command-(name|args)>([\s\S]*?)<\/command-\1>\s*/g, "$2 ")
+		.replace(/<([a-z]+(?:-[a-z]+)+)(?:\s[^>]*)?(?:\/>|>[\s\S]*?<\/\1>)/g, "")
+		.trim();
+	return typed === "" ? undefined : typed;
 }
 
-function* jsonLines(text: string): Generator<Record<string, unknown>> {
+/** jsonl의 줄들. 깨진 줄은 넘긴다. */
+export function* jsonLines(text: string): Generator<Record<string, unknown>> {
 	for (const line of text.split("\n")) {
 		if (line.trim() === "") continue;
 		try {
@@ -214,10 +259,12 @@ function plainText(content: unknown): string | undefined {
 	);
 }
 
-function parts(content: unknown): Record<string, unknown>[] {
+/** 메시지 content의 조각들. */
+export function parts(content: unknown): Record<string, unknown>[] {
 	return Array.isArray(content) ? content.filter(isRecord) : [];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** 배열이 아닌 객체인가. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }

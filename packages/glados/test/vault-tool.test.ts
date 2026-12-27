@@ -1,10 +1,10 @@
-// research_today 도구 글과 웹의 마크다운 렌더러 시험.
+// research_today 도구 글과 웹의 마크다운 렌더러(접힌 콜아웃 포함) 시험.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { isValidElement } from "react";
 import type { TodayData } from "../src/vault/today.ts";
 import { describeToday } from "../src/vault/tool.ts";
-import { renderInline } from "../src/web/ui/markdown.ts";
+import { imagesIn, renderInline, renderMarkdown } from "../src/web/ui/markdown.ts";
 
 const TODAY: TodayData = {
 	date: "2026-12-01",
@@ -62,5 +62,25 @@ describe("renderInline", () => {
 
 	it("keeps markup from the model as plain text (React escapes it)", () => {
 		assert.deepEqual(renderInline("<script>alert(1)</script>"), ["<script>alert(1)</script>"]);
+	});
+});
+
+describe("renderMarkdown", () => {
+	it("folds Obsidian callouts written with a minus", () => {
+		const blocks = renderMarkdown("앞\n> [!note]- 돌린 명령 (1)\n> - `ls`\n뒤");
+		assert.equal(blocks.length, 3);
+		const callout = blocks[1];
+		assert.ok(isValidElement<{ open: boolean }>(callout) && callout.type === "details");
+		assert.equal(callout.props.open, false);
+	});
+});
+
+describe("images", () => {
+	it("shows Obsidian image embeds only when it knows where they are", () => {
+		const text = "앞\n![[attachments/그림 1.png|300]]\n![[논문.pdf]]";
+		assert.deepEqual(imagesIn(text), ["그림 1.png"]);
+		const blocks = renderMarkdown(text, (file) => `/i/${file}`);
+		assert.equal(blocks.length, 3);
+		assert.ok(isValidElement<{ src: string }>(blocks[1]) && blocks[1].props.src === "/i/그림 1.png");
 	});
 });

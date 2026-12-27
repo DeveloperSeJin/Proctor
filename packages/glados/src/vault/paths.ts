@@ -19,6 +19,9 @@ export const CALENDAR_FILE = "calendar.md";
 /** 프로젝트 연구노트 폴더: log/<YYYY-MM-DD> <제목>.md. */
 export const LOG_DIR = "log";
 
+/** 에이전트들의 결과를 모은 한 장 (work/findings.ts). */
+export const FINDINGS_FILE = "에이전트 결과.md";
+
 /** 볼트 맨 위 폴더 (Research PM 구조). */
 export const VAULT_FOLDERS = [PROJECTS_DIR, "20_Reports", "30_Daily", "40_Venues", "90_Templates", "99_Archive"];
 

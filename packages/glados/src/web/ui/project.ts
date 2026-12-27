@@ -2,9 +2,12 @@
 // 프로젝트 화면 (docs/design.md 8-2): 이름·태그 + 탭(개요 · 할 일 · 연구노트). 개요는 이 파일, 나머지 탭은 project-tasks.ts·project-notes.ts.
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
 import { addDays, occurrencesBetween } from "../../vault/calendar.ts";
-import type { ProjectTask, ProjectView } from "../../vault/project-view.ts";
+import type { DayRecord, ProjectTask, ProjectView } from "../../vault/project-view.ts";
+import { AgentsSection } from "./agents-section.ts";
 import { fetchProject } from "./api.ts";
 import { todayLocal } from "./dates.ts";
+import { FindingsSection } from "./findings-section.ts";
+import { GitHubSection } from "./github-section.ts";
 import { renderMarkdown } from "./markdown.ts";
 import { NotesTab } from "./project-notes.ts";
 import { TasksTab } from "./project-tasks.ts";
@@ -12,7 +15,12 @@ import { type ProjectTab, routeHash, tabLabel } from "./route.ts";
 import { byDue, STATUS_ICON } from "./task-display.ts";
 
 /** 프로젝트 화면. refreshKey가 바뀌면(GLaDOS 답이 끝남 등) 볼트를 다시 읽는다. */
-export function ProjectScreen(props: { name: string; tab: ProjectTab; refreshKey: number }): ReactNode {
+export function ProjectScreen(props: {
+	name: string;
+	tab: ProjectTab;
+	note: string | undefined;
+	refreshKey: number;
+}): ReactNode {
 	const [view, setView] = useState<ProjectView | undefined | "missing">(undefined);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const reload = useCallback(() => {
@@ -57,7 +65,9 @@ export function ProjectScreen(props: { name: string; tab: ProjectTab; refreshKey
 		),
 		props.tab === "overview" ? h(Overview, { name: props.name, view }) : null,
 		props.tab === "tasks" ? h(TasksTab, { name: props.name, view, onChanged: reload }) : null,
-		props.tab === "notes" ? h(NotesTab, { name: props.name, view, onChanged: reload }) : null,
+		props.tab === "notes"
+			? h(NotesTab, { key: props.note ?? "", name: props.name, note: props.note, view, onChanged: reload })
+			: null,
 		view.warnings.length === 0
 			? null
 			: h(
@@ -72,6 +82,7 @@ export function ProjectScreen(props: { name: string; tab: ProjectTab; refreshKey
 // 개요에 보일 지금 할 일·최근 노트 수 (docs/design.md 8-2)
 const NOW_TASKS = 7;
 const RECENT_NOTES = 5;
+const RECENT_RECORDS = 5;
 const UPCOMING_DAYS = 30;
 
 function Overview(props: { name: string; view: ProjectView }): ReactNode {
@@ -81,10 +92,12 @@ function Overview(props: { name: string; view: ProjectView }): ReactNode {
 	const open = view.tasks.filter((task) => task.status !== "done" && task.status !== "cancelled").sort(byDue);
 	const today = todayLocal();
 	const upcoming = occurrencesBetween(view.events, today, addDays(today, UPCOMING_DAYS - 1));
-	const notesHash = routeHash({ kind: "project", name: props.name, tab: "notes" });
 	return h(
 		"div",
 		null,
+		h(AgentsSection, { project: props.name, projects: [] }),
+		h(FindingsSection, { project: props.name, page: view.findings.path, hasPage: view.findings.exists }),
+		h(GitHubSection, { project: props.name }),
 		h(
 			"section",
 			{ className: "section" },
@@ -146,18 +159,53 @@ function Overview(props: { name: string; view: ProjectView }): ReactNode {
 			{ className: "section" },
 			h("h2", null, "최근 연구노트"),
 			view.notes.length === 0 ? h("p", { className: "faint" }, "연구노트가 없습니다.") : null,
-			...view.notes
-				.slice(0, RECENT_NOTES)
-				.map((note) =>
-					h(
-						"a",
-						{ key: note.file, className: "row link-row", href: notesHash },
-						h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
-						h("span", { className: "title" }, note.title),
-						h("span", { className: "faint small clip" }, note.firstLine),
-					),
+			...view.notes.slice(0, RECENT_NOTES).map((note) =>
+				h(
+					"a",
+					{
+						key: note.file,
+						className: "row link-row",
+						href: routeHash({ kind: "project", name: props.name, tab: "notes", note: note.file }),
+					},
+					h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
+					h("span", { className: "title" }, note.title),
+					h("span", { className: "faint small clip" }, note.firstLine),
 				),
+			),
 		),
+		h(RecordSection, { records: view.records }),
+	);
+}
+
+/** 하루 기록 목록 (GLaDOS가 모은 작업 기록). 누르면 그 글을 연다. */
+function RecordSection(props: { records: DayRecord[] }): ReactNode {
+	const [all, setAll] = useState(false);
+	const shown = all ? props.records : props.records.slice(0, RECENT_RECORDS);
+	return h(
+		"section",
+		{ className: "section" },
+		h("h2", null, "작업 기록"),
+		props.records.length === 0
+			? h("p", { className: "faint" }, "작업 기록이 없습니다. 오늘 화면에서 모을 수 있습니다.")
+			: null,
+		...shown.map((record) => h(RecordLine, { key: record.path, record })),
+		props.records.length > RECENT_RECORDS && !all
+			? h(
+					"button",
+					{ type: "button", className: "link", onClick: () => setAll(true) },
+					`모두 보기 (${props.records.length})`,
+				)
+			: null,
+	);
+}
+
+/** 하루 기록 한 줄. */
+export function RecordLine(props: { record: DayRecord }): ReactNode {
+	return h(
+		"a",
+		{ className: "row link-row", href: routeHash({ kind: "document", path: props.record.path }) },
+		h("span", { className: "date mono" }, props.record.date.slice(5)),
+		h("span", { className: "title" }, props.record.title),
 	);
 }
 

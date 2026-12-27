@@ -10,6 +10,8 @@ export interface CommitDigest {
 	time: string;
 	subject: string;
 	files: string[];
+	/** 이 컴퓨터에 없고 GitHub에서 읽은 커밋이면 그 브랜치 (바뀐 파일은 모른다) */
+	githubBranch?: string;
 }
 
 const run = promisify(execFile);
@@ -17,24 +19,31 @@ const run = promisify(execFile);
 // 한 커밋의 머리줄을 파일 목록과 나누는 표시 (커밋 제목에 나올 일이 없는 글자)
 const MARK = "\u001e";
 
-/** folder의 date(YYYY-MM-DD, 이 컴퓨터 시간대) 커밋을 시각 순으로. git 저장소가 아니면 빈 목록. */
-export async function commitsOn(folder: string, date: string): Promise<CommitDigest[]> {
+/** folder의 date(YYYY-MM-DD, 이 컴퓨터 시간대) 커밋을 시각 순으로. git 저장소가 아니면 빈 목록. WSL 폴더면 그 배포판의 git을 쓴다. */
+export async function commitsOn(folder: string, date: string, wslDistro?: string): Promise<CommitDigest[]> {
 	let stdout: string;
 	try {
+		// Windows git으로 WSL 폴더를 열면 소유자가 달라 거절된다
+		const [command, ...prefix] = wslDistro === undefined ? ["git"] : ["wsl.exe", "-d", wslDistro, "--exec", "git"];
 		({ stdout } = await run(
-			"git",
+			command,
 			[
+				...prefix,
 				"-C",
 				folder,
 				"log",
+				// 감시 에이전트의 스냅샷은 연구원님이 한 커밋이 아니다
+				"--exclude=refs/heads/auto/*",
 				"--all",
 				`--since=${date}T00:00:00`,
 				`--until=${addDays(date, 1)}T00:00:00`,
 				`--pretty=format:${MARK}%h %cI %s`,
+				// 해시 길이를 고정해 다른 홈에 있는 같은 저장소의 커밋을 하나로 센다
+				"--abbrev=9",
 				"--name-only",
 				"--no-renames",
 			],
-			{ maxBuffer: 16 * 1024 * 1024 },
+			{ maxBuffer: 16 * 1024 * 1024, windowsHide: true },
 		));
 	} catch {
 		return [];
@@ -47,7 +56,7 @@ export function parseLog(stdout: string): CommitDigest[] {
 	return stdout
 		.split(MARK)
 		.filter((block) => block.trim() !== "")
-		.map((block) => {
+		.map((block): CommitDigest => {
 			const [head, ...files] = block.split("\n");
 			const [hash, time, ...subject] = head.split(" ");
 			return {

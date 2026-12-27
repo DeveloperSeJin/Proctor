@@ -1,14 +1,21 @@
-// GLaDOS 확장의 시작점: 권한 확인, 말투, 볼트 도구, 실험 명령을 Pi에 붙인다.
+// GLaDOS 확장의 시작점: 권한 확인, 말투, 볼트 도구(오늘·검색·작업 모으기), 실험 명령을 Pi에 붙인다.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerExperimentCommands } from "./experiment/command.ts";
 import { registerPermissionGate } from "./permissions.ts";
 import { registerPersona } from "./persona.ts";
+import { registerLookupLimit } from "./search/limit.ts";
+import { registerSearchTool } from "./search/tool.ts";
 import { registerVaultTool } from "./vault/tool.ts";
+import { registerAgentsTool, registerWorkTool } from "./work/tool.ts";
 
 /** Pi가 GLaDOS 확장을 불러올 때 한 번 부른다. */
 export default function glados(pi: ExtensionAPI): void {
 	registerPermissionGate(pi);
 	registerPersona(pi);
 	registerVaultTool(pi);
+	registerSearchTool(pi);
+	registerLookupLimit(pi);
+	registerWorkTool(pi);
+	registerAgentsTool(pi);
 	registerExperimentCommands(pi);
 }

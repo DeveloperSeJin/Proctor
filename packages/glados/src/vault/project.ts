@@ -12,6 +12,8 @@ export interface Project {
 	tags: string[];
 	/** 작업 폴더 (앞머리 code:). 다른 AI 세션을 이 프로젝트에 묶을 때 쓴다 (docs/plan.md 4장 13번) */
 	code: string[];
+	/** GitHub 저장소 (앞머리 github:, "owner/name" 하나나 목록) */
+	github: string[];
 }
 
 /** <볼트>/10_Projects/ 아래 폴더를 이름 순으로 읽는다. _project.md가 없거나 깨진 폴더도 이름만으로 넣는다. */
@@ -35,6 +37,7 @@ export function projectFromFrontmatter(name: string, frontmatter: Record<string,
 		status: typeof frontmatter.status === "string" ? frontmatter.status : undefined,
 		tags: stringList(frontmatter.tags),
 		code: stringList(frontmatter.code),
+		github: stringList(frontmatter.github),
 	};
 }
 
@@ -83,13 +86,45 @@ async function subfolders(path: string): Promise<string[]> {
 }
 
 /**
- * _project.md 앞머리 끝에 "code: <폴더>" 한 줄을 더한 글. 이미 code:가 있거나 앞머리가 없으면 undefined (빈 칸만 채운다).
+ * _project.md 앞머리의 code:에 폴더 하나를 더한 글. code:가 없으면 앞머리 끝에 한 줄을 넣고, 있으면 그 목록에 더한다.
  * 다른 줄은 한 글자도 바꾸지 않는다 (YAML을 다시 쓰면 연구원님이 쓴 순서·주석이 바뀐다).
+ * 앞머리가 없거나, 이미 있는 폴더거나, 안전하게 더할 수 없는 모양이면 undefined.
  */
 export function addCodeFolder(text: string, folder: string): string | undefined {
 	const lines = text.split("\n");
 	if (lines[0]?.trim() !== "---") return undefined;
 	const end = lines.findIndex((line, index) => index > 0 && line.trim() === "---");
-	if (end < 0 || lines.slice(1, end).some((line) => /^code\s*:/.test(line))) return undefined;
-	return [...lines.slice(0, end), `code: ${folder}`, ...lines.slice(end)].join("\n");
+	if (end < 0) return undefined;
+	const before = codeFolders(text);
+	if (before === undefined || before.includes(folder)) return undefined;
+	const added = [...lines];
+	const at = lines.findIndex((line, index) => index > 0 && index < end && /^code\s*:/.test(line));
+	const item = /^[~/][\p{L}\p{N}/_.-]*$/u.test(folder) ? folder : JSON.stringify(folder);
+	if (at < 0) added.splice(end, 0, `code: ${item}`);
+	else {
+		const value = lines[at].replace(/^code\s*:/, "").trim();
+		if (value.startsWith("[") && value.endsWith("]")) {
+			const inner = value.slice(1, -1).trim();
+			added[at] = `code: [${inner === "" ? item : `${inner}, ${item}`}]`;
+		} else if (value !== "") added[at] = `code: [${value}, ${item}]`;
+		else if (before.length === 0) added[at] = `code: ${item}`;
+		else {
+			// 아래로 이어진 "- 폴더" 목록: 마지막 줄 다음에 같은 들여쓰기로
+			let last = at;
+			while (last + 1 < end && /^\s*-\s/.test(lines[last + 1])) last++;
+			added.splice(last + 1, 0, `${/^\s*/.exec(lines[last])?.[0] ?? ""}- ${item}`);
+		}
+	}
+	// 고친 글을 다시 읽어 앞 목록 + 새 폴더가 맞을 때만 쓴다 (주석·따옴표 등 예상 못 한 모양 대비)
+	const result = added.join("\n");
+	return JSON.stringify(codeFolders(result)) === JSON.stringify([...before, folder]) ? result : undefined;
+}
+
+/** 앞머리의 code: 목록. 앞머리를 읽을 수 없으면 undefined. */
+function codeFolders(text: string): string[] | undefined {
+	try {
+		return stringList(parseFrontmatter(text).frontmatter.code);
+	} catch {
+		return undefined;
+	}
 }

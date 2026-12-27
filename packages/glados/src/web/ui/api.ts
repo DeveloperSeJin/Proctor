@@ -2,12 +2,19 @@
 // 화면이 서버와 주고받는 것: 오늘·프로젝트 데이터, 할 일·연구노트 쓰기, 대화 보내기, 허락 답, 엔진 사건 줄(SSE).
 // 서버는 ../server.ts, ../project-routes.ts.
 
+import type { SearchResult } from "../../search/search.ts";
+import type { VaultDocument } from "../../search/vault-files.ts";
 import type { Note } from "../../vault/notes.ts";
 import type { ProjectView } from "../../vault/project-view.ts";
 import type { TaskPriority, TaskStatus } from "../../vault/tasks.ts";
 import type { TodayData } from "../../vault/today.ts";
+import type { AgentList } from "../../work/agents.ts";
 import type { CollectResult } from "../../work/collect.ts";
+import type { RunningRun } from "../../work/running.ts";
 import type { EngineEvent } from "../engine.ts";
+import type { FindingsStatus } from "../findings-routes.ts";
+import type { GitHubView } from "../github-routes.ts";
+import type { SettingsView } from "../settings.ts";
 
 /** 엔진 상태. */
 export interface EngineStatus {
@@ -16,10 +23,12 @@ export interface EngineStatus {
 }
 
 /** GET /api/today 응답. */
-export type TodayResponse = { vault: "missing" } | { vault: "ok"; today: TodayData; engine: EngineStatus };
+export type TodayResponse =
+	| { vault: "missing" }
+	| { vault: "ok"; today: TodayData; running: { runs: RunningRun[]; limits: string[] }; engine: EngineStatus };
 
-/** SSE로 오는 사건: 엔진 사건 + 붙을 때 한 번 오는 엔진 상태. */
-export type StreamEvent = EngineEvent | ({ type: "engine" } & EngineStatus);
+/** SSE로 오는 사건: 엔진 사건 + 엔진 상태(붙을 때, 켜졌을 때) + 볼트가 바뀜. */
+export type StreamEvent = EngineEvent | ({ type: "engine" } & EngineStatus) | { type: "vault" };
 
 /** 오늘 데이터를 받는다. */
 export async function fetchToday(): Promise<TodayResponse> {
@@ -96,7 +105,10 @@ export async function fetchNote(name: string, file: string): Promise<Note | unde
 }
 
 /** 새 연구노트. 만든 파일 이름을 돌려준다. */
-export async function createNote(name: string, note: { date: string; title: string; body: string }): Promise<string> {
+export async function createNote(
+	name: string,
+	note: { date: string; title: string; body: string; task?: string },
+): Promise<string> {
 	const response = await fetch(`${projectUrl(name)}/notes`, jsonRequest("POST", note));
 	if (!response.ok) throw new Error(`note: ${response.status}`);
 	return ((await response.json()) as { file: string }).file;
@@ -105,6 +117,47 @@ export async function createNote(name: string, note: { date: string; title: stri
 /** 연구노트를 고친다. baseHash는 화면이 읽은 판. */
 export function saveNote(name: string, file: string, content: string, baseHash: string): Promise<SaveResult> {
 	return write("PUT", `${projectUrl(name)}/notes/${encodeURIComponent(file)}`, { content, baseHash });
+}
+
+/** 볼트에서 찾는다. project가 없으면 볼트 전체. */
+export async function fetchSearch(query: string, project: string | undefined): Promise<SearchResult> {
+	const params = new URLSearchParams({ q: query });
+	if (project !== undefined) params.set("project", project);
+	const response = await fetch(`/api/search?${params}`);
+	if (!response.ok) throw new Error(`search: ${response.status}`);
+	return (await response.json()) as SearchResult;
+}
+
+/** 볼트의 마크다운 하나 (읽기만). 없으면 undefined. */
+export async function fetchDocument(path: string): Promise<VaultDocument | undefined> {
+	const response = await fetch(`/api/document?${new URLSearchParams({ path })}`);
+	if (response.status === 404) return undefined;
+	if (!response.ok) throw new Error(`document: ${response.status}`);
+	return (await response.json()) as VaultDocument;
+}
+
+/** 설정 화면 데이터. */
+export async function fetchSettings(): Promise<SettingsView> {
+	const response = await fetch("/api/settings");
+	if (!response.ok) throw new Error(`settings: ${response.status}`);
+	return (await response.json()) as SettingsView;
+}
+
+/** 이미지를 프로젝트의 attachments/에 저장하고 파일 이름을 돌려준다. */
+export async function uploadImage(name: string, image: Blob): Promise<string> {
+	const response = await fetch(`${projectUrl(name)}/attachments`, {
+		method: "POST",
+		headers: { "content-type": image.type },
+		body: image,
+	});
+	const body = (await response.json()) as { file?: string; error?: string };
+	if (!response.ok || body.file === undefined) throw new Error(body.error ?? `image: ${response.status}`);
+	return body.file;
+}
+
+/** 붙인 이미지의 주소. */
+export function imageUrl(name: string, file: string): string {
+	return `${projectUrl(name)}/attachments/${encodeURIComponent(file)}`;
 }
 
 function projectUrl(name: string): string {
@@ -120,6 +173,28 @@ async function write(method: string, url: string, body: unknown): Promise<SaveRe
 	if (response.status === 409) return { kind: "changed" };
 	if (!response.ok) throw new Error(((await response.json()) as { error?: string }).error ?? `${response.status}`);
 	return { kind: "ok", hash: ((await response.json()) as { hash?: string }).hash };
+}
+
+/** 켜 둔 AI 에이전트들 (모든 프로젝트). */
+export async function fetchAgents(): Promise<AgentList> {
+	const response = await fetch("/api/agents");
+	if (!response.ok) throw new Error(`agents: ${response.status}`);
+	return (await response.json()) as AgentList;
+}
+
+/** GitHub 칸. refresh면 GitHub에서 새로 읽는다. */
+export async function fetchGitHub(name: string, refresh: boolean): Promise<GitHubView> {
+	const response = await fetch(`/api/github/${encodeURIComponent(name)}`, { method: refresh ? "POST" : "GET" });
+	if (!response.ok) throw new Error(`github: ${response.status}`);
+	return (await response.json()) as GitHubView;
+}
+
+/** 에이전트 결과 정리의 상태. start면 정리를 시작하고 받는다. */
+export async function fetchFindings(name: string, start = false): Promise<FindingsStatus> {
+	const response = await fetch(`/api/findings/${encodeURIComponent(name)}`, { method: start ? "POST" : "GET" });
+	if (response.status === 503) throw new Error("모델이 켜져 있지 않습니다");
+	if (!response.ok) throw new Error(`findings: ${response.status}`);
+	return (await response.json()) as FindingsStatus;
 }
 
 /** 그날(기본 오늘) 작업을 모아 볼트에 기록하고 결과를 받는다. */

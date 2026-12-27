@@ -20,12 +20,12 @@ export function defaultLedgerPath(): string {
 }
 
 /** 글의 해시 (화면이 읽은 판을 알려 줄 때 쓴다). */
-export function contentHash(text: string): string {
+export function contentHash(text: string | Uint8Array): string {
 	return createHash("sha256").update(text).digest("hex");
 }
 
 /** 없을 때만 새 파일을 만든다. 폴더가 없으면 만든다. */
-export async function createFile(path: string, content: string, ledgerPath: string): Promise<WriteResult> {
+export async function createFile(path: string, content: string | Uint8Array, ledgerPath: string): Promise<WriteResult> {
 	await mkdir(dirname(path), { recursive: true });
 	const temp = await writeTemp(path, content);
 	try {
@@ -78,7 +78,7 @@ export async function readCurrent(path: string): Promise<string | undefined> {
 }
 
 // 같은 폴더에 숨은 임시 파일 (같은 디스크라야 rename이 한 번에 바뀐다)
-async function writeTemp(path: string, content: string): Promise<string> {
+async function writeTemp(path: string, content: string | Uint8Array): Promise<string> {
 	const temp = join(dirname(path), `.${basename(path)}.glados-${randomBytes(4).toString("hex")}`);
 	await writeFile(temp, content, { flag: "wx" });
 	return temp;
@@ -107,10 +107,24 @@ async function readLedger(ledgerPath: string): Promise<Record<string, LedgerEntr
 	return {};
 }
 
+// 기록 파일은 하나라, 동시에 쓰면 앞 기록이 사라진다. 이 프로그램 안에서는 차례로 쓴다
+let lastRecord: Promise<unknown> = Promise.resolve();
+
 /** 쓴 파일과 해시를 기록에 남긴다. */
-async function record(
+function record(
 	path: string,
-	content: string,
+	content: string | Uint8Array,
+	action: LedgerEntry["action"],
+	ledgerPath: string,
+): Promise<WriteResult> {
+	const next = lastRecord.then(() => writeRecord(path, content, action, ledgerPath));
+	lastRecord = next.catch(() => {});
+	return next;
+}
+
+async function writeRecord(
+	path: string,
+	content: string | Uint8Array,
 	action: LedgerEntry["action"],
 	ledgerPath: string,
 ): Promise<WriteResult> {

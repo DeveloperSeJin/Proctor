@@ -2,11 +2,14 @@
 // 화면 v4의 뼈대 (docs/design.md 8장): 왼쪽 메뉴 + 가운데 한 열(오늘·프로젝트) + 아래 입력창 하나 + 위로 열리는 대화 패널.
 // JSX 없이 React.createElement(h)로 쓴다 (저장소의 루트 검사가 JSX를 받지 않음).
 import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { fetchToday, followEvents, sendAnswer, sendChat, type TodayResponse } from "./api.ts";
+import { type EngineStatus, fetchToday, followEvents, sendAnswer, sendChat, type TodayResponse } from "./api.ts";
 import { applyEvent, type ChatEntry, type ChatState, EMPTY_CHAT, type PendingAsk, removeAsk } from "./chat.ts";
+import { DocumentScreen } from "./document-screen.ts";
 import { renderMarkdown } from "./markdown.ts";
 import { ProjectScreen } from "./project.ts";
 import { type Route, routeHash, screenForModel, screenLabel, useRoute } from "./route.ts";
+import { SearchScreen } from "./search-screen.ts";
+import { SettingsScreen } from "./settings-screen.ts";
 import { TodayView } from "./today-screen.ts";
 
 /** 화면 전체. */
@@ -16,7 +19,7 @@ export function App(): ReactNode {
 	const [chat, setChat] = useState<ChatState>(EMPTY_CHAT);
 	const [chatOpen, setChatOpen] = useState(false);
 	const [connected, setConnected] = useState(true);
-	// GLaDOS 답이 끝날 때마다 늘려 프로젝트 화면도 볼트를 다시 읽게 한다
+	// GLaDOS 답이 끝나거나 볼트가 바뀔 때마다 늘려 프로젝트 화면도 볼트를 다시 읽게 한다
 	const [refreshKey, setRefreshKey] = useState(0);
 	const route = useRoute();
 	const projects = today?.vault === "ok" ? today.today.projects : [];
@@ -34,15 +37,18 @@ export function App(): ReactNode {
 			.catch((error: unknown) => setLoadError(String(error)));
 	}, []);
 
+	// 돌고 있는 실험은 볼트 밖의 기록이라 바뀐 것을 알려 주지 않는다. 1분마다 다시 읽는다
 	useEffect(() => {
 		reload();
+		const timer = setInterval(reload, 60_000);
+		return () => clearInterval(timer);
 	}, [reload]);
 	useEffect(
 		() =>
 			followEvents((event) => {
 				setChat((state) => applyEvent(state, event, Date.now()));
-				// GLaDOS가 볼트를 바꿨을 수 있으니 답이 끝나면 오늘 화면을 다시 읽는다
-				if (event.type === "idle") {
+				// 볼트가 바뀌었거나, GLaDOS가 바꿨을 수 있으면(답이 끝남) 다시 읽는다
+				if (event.type === "idle" || event.type === "vault") {
 					reload();
 					setRefreshKey((key) => key + 1);
 				}
@@ -72,19 +78,50 @@ export function App(): ReactNode {
 			loadError === undefined
 				? null
 				: h("p", { className: "notice error" }, `오늘 화면을 읽지 못했습니다: ${loadError}`),
-			route.kind === "project"
-				? h(ProjectScreen, { key: route.name, name: route.name, tab: route.tab, refreshKey })
-				: today === undefined
-					? h("p", { className: "faint" }, "읽는 중")
-					: h(TodayView, { data: today }),
+			h(Screen, {
+				route,
+				today,
+				refreshKey,
+				engine: chat.engine,
+				onAsk: chat.engine.state === "ready" ? send : undefined,
+			}),
 		),
 		h(
 			"div",
 			{ className: "dock" },
 			chatOpen ? h(ChatPanel, { chat, screen, onClose: () => setChatOpen(false), onAnswer: answer }) : null,
-			h(InputBar, { chat, connected, screen, onSend: send }),
+			// 검색 화면에서는 검색 상자가 입력창이다 (docs/design.md 8-1)
+			route.kind === "search" ? null : h(InputBar, { chat, connected, screen, onSend: send }),
 		),
 	);
+}
+
+/** 주소에 맞는 화면. onAsk는 엔진이 켜져 있을 때만 있다. */
+function Screen(props: {
+	route: Route;
+	today: TodayResponse | undefined;
+	refreshKey: number;
+	engine: EngineStatus;
+	onAsk: ((text: string) => void) | undefined;
+}): ReactNode {
+	const { route, today, refreshKey } = props;
+	switch (route.kind) {
+		case "project":
+			return h(ProjectScreen, { key: route.name, name: route.name, tab: route.tab, note: route.note, refreshKey });
+		case "search":
+			return h(SearchScreen, {
+				query: route.query,
+				project: route.project,
+				projects: today?.vault === "ok" ? today.today.projects : [],
+				onAsk: props.onAsk,
+			});
+		case "document":
+			return h(DocumentScreen, { path: route.path, refreshKey });
+		case "settings":
+			return h(SettingsScreen, { engine: props.engine });
+		case "today":
+			return today === undefined ? h("p", { className: "faint" }, "읽는 중") : h(TodayView, { data: today });
+	}
 }
 
 function Sidebar(props: { projects: { name: string; title: string }[]; route: Route }): ReactNode {
@@ -98,7 +135,14 @@ function Sidebar(props: { projects: { name: string; title: string }[]; route: Ro
 			{ className: route.kind === "today" ? "menu active" : "menu", href: routeHash({ kind: "today" }) },
 			"오늘",
 		),
-		h("a", { className: "menu disabled", title: "다음에 만듭니다" }, "검색"),
+		h(
+			"a",
+			{
+				className: route.kind === "search" ? "menu active" : "menu",
+				href: routeHash({ kind: "search", query: "", project: undefined }),
+			},
+			"검색",
+		),
 		h("div", { className: "menu-label" }, "프로젝트"),
 		...projects.map((project) =>
 			h(
@@ -114,7 +158,11 @@ function Sidebar(props: { projects: { name: string; title: string }[]; route: Ro
 		),
 		projects.length === 0 ? h("p", { className: "faint small" }, "프로젝트 없음") : null,
 		h("div", { className: "spacer" }),
-		h("a", { className: "menu disabled", title: "다음에 만듭니다" }, "설정"),
+		h(
+			"a",
+			{ className: route.kind === "settings" ? "menu active" : "menu", href: routeHash({ kind: "settings" }) },
+			"설정",
+		),
 	);
 }
 
