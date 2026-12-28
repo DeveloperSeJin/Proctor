@@ -157,16 +157,20 @@ function Sidebar(props: { projects: { name: string; title: string }[]; route: Ro
 			"검색",
 		),
 		h("div", { className: "menu-label" }, "프로젝트"),
-		...projects.map((project) =>
-			h(
-				"a",
-				{
-					key: project.name,
-					className:
-						route.kind === "project" && route.name === project.name ? "menu project active" : "menu project",
-					href: routeHash({ kind: "project", name: project.name, tab: "overview" }),
-				},
-				...renderInline(project.title),
+		h(
+			"div",
+			{ className: "projects" },
+			...projects.map((project) =>
+				h(
+					"a",
+					{
+						key: project.name,
+						className:
+							route.kind === "project" && route.name === project.name ? "menu project active" : "menu project",
+						href: routeHash({ kind: "project", name: project.name, tab: "overview" }),
+					},
+					...renderInline(project.title),
+				),
 			),
 		),
 		h(

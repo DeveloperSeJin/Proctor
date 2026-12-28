@@ -29,14 +29,17 @@ body {
 	min-height: 100vh;
 }
 
-/* 왼쪽 메뉴 (휴대폰에서는 위로 쌓임) */
+/* 왼쪽 메뉴 (휴대폰에서는 위로 쌓임). 본문을 내려도 창 높이에 고정되어 설정이 늘 맨 아래에 있다 */
 .sidebar {
+	position: sticky;
+	top: 0;
+	height: 100vh;
 	width: 220px;
 	flex-shrink: 0;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	padding: 20px 12px calc(var(--dock-height) + 16px);
+	padding: 20px 12px 12px;
 	border-right: 1px solid var(--line);
 }
 
@@ -81,6 +84,22 @@ body {
 	font: 11px var(--mono);
 	text-transform: uppercase;
 	letter-spacing: 0.08em;
+}
+
+/* 프로젝트가 많아 넘칠 때만 이 안에서 스크롤하고, 그때만 얇은 막대가 보인다 */
+.projects {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	gap: 2px;
+	min-height: 0;
+	overflow-y: auto;
+	scrollbar-color: var(--line) transparent;
+	scrollbar-width: thin;
+}
+
+.projects .menu {
+	flex: none;
 }
 
 .spacer {
@@ -813,8 +832,14 @@ math {
 		width: 100%;
 	}
 
+	.projects {
+		display: contents;
+	}
+
 	.sidebar {
+		position: static;
 		width: auto;
+		height: auto;
 		flex-direction: row;
 		flex-wrap: wrap;
 		padding: 12px;
