@@ -5,6 +5,7 @@ import { createElement as h, type ReactNode, useCallback, useEffect, useState } 
 import { say, t } from "../../language.ts";
 import { addDays, occurrencesBetween } from "../../vault/calendar.ts";
 import type { DayRecord, ProjectTask, ProjectView } from "../../vault/project-view.ts";
+import type { RunningRun } from "../../work/running.ts";
 import { AgentsSection } from "./agents-section.ts";
 import { fetchProject } from "./api.ts";
 import { todayLocal } from "./dates.ts";
@@ -15,6 +16,7 @@ import { ProgressSection } from "./progress-section.ts";
 import { NewNoteForm, NotesTab } from "./project-notes.ts";
 import { TasksTab } from "./project-tasks.ts";
 import { goBack, type ProjectTab, replaceRoute, routeHash, TABS, tabLabel } from "./route.ts";
+import { RunningSection } from "./running-section.ts";
 import { byDue, STATUS_ICON } from "./task-display.ts";
 import { Unfold } from "./unfold.ts";
 import { TargetSection } from "./venues.ts";
@@ -27,6 +29,8 @@ export function ProjectScreen(props: {
 	/** 오늘 연구노트를 새로 쓰는 중 */
 	newNote: boolean;
 	refreshKey: number;
+	/** 이 프로젝트에서 돌고 있는 실험들 */
+	running: RunningRun[];
 }): ReactNode {
 	const [view, setView] = useState<ProjectView | undefined | "missing">(undefined);
 	const [error, setError] = useState<string | undefined>(undefined);
@@ -72,6 +76,7 @@ export function ProjectScreen(props: {
 		),
 		props.tab === "overview" ? h(Overview, { name: props.name, view, onChanged: reload }) : null,
 		props.tab === "tasks" ? h(TasksTab, { name: props.name, view, onChanged: reload }) : null,
+		props.tab === "agents" ? h(RunningSection, { running: props.running, onLinked: reload }) : null,
 		props.tab === "agents" ? h(AgentsSection, { project: props.name, projects: [] }) : null,
 		props.newNote
 			? h(NewNoteForm, {

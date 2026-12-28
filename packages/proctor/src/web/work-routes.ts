@@ -2,7 +2,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { fetchGitHub } from "../github/activity.ts";
 import type { GitHubClient } from "../github/client.ts";
-import type { AgentServer, RunSsh } from "../servers/agent-runs.ts";
+import { type AgentServer, fetchAgentEvents, type RunSsh } from "../servers/agent-runs.ts";
 import { fetchAgentSessions, fetchFromServers } from "../servers/agent-sessions.ts";
 import { addDays } from "../vault/calendar.ts";
 import { localDate } from "../vault/today.ts";
@@ -66,7 +66,7 @@ export function scheduleAgentFetch(
 // 에이전트 칸을 보고 있는 동안 서버를 다시 보는 간격. 접속하지 못한 서버는 10분 뒤에
 const WATCH_MINUTES = 1;
 
-/** 연구원님이 에이전트 칸을 보고 있을 때만 서버의 AI 세션을 자주 가져온다. 칸을 읽을 때마다 부른다. */
+/** 연구원님이 에이전트 칸(오늘 화면에도 있음)을 보고 있을 때만 서버의 AI 세션과 실행 기록을 자주 가져온다. 칸을 읽을 때마다 부른다. */
 export class ServerWatch {
 	private readonly nextAt = new Map<string, number>();
 
@@ -78,7 +78,11 @@ export class ServerWatch {
 				.map(async (server) => {
 					// 가져오는 동안에는 겹쳐 부르지 않는다
 					this.nextAt.set(server.alias, Number.POSITIVE_INFINITY);
-					const problem = await fetchAgentSessions(server, runSsh);
+					// 실행 기록의 문제는 간격을 바꾸지 않는다: 감시만 꺼진 서버에서도 세션은 자주 본다. 알리는 것은 scheduleAgentFetch가 한다
+					const [problem] = await Promise.all([
+						fetchAgentSessions(server, runSsh),
+						fetchAgentEvents(server, runSsh).catch(() => undefined),
+					]);
 					const minutes = problem === undefined ? WATCH_MINUTES : FETCH_MINUTES;
 					this.nextAt.set(server.alias, now + minutes * 60_000);
 				}),

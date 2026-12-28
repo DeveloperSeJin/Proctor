@@ -5,7 +5,8 @@
 import { createElement as h, type ReactNode, useState } from "react";
 import { say, t } from "../../language.ts";
 import type { CollectResult, ProjectCollect } from "../../work/collect.ts";
-import { addCodeFolder, collectWork } from "./api.ts";
+import { collectWork } from "./api.ts";
+import { LinkFolder } from "./link-folder.ts";
 import { renderInline } from "./markdown.ts";
 import { routeHash } from "./route.ts";
 
@@ -92,48 +93,11 @@ function CollectView(props: {
 		...props.result.unmatched.map((folder) =>
 			h(LinkFolder, {
 				key: folder.cwd,
-				folder: folder.cwd,
-				sessions: folder.sessions,
+				folders: [folder.cwd],
+				note: t`세션 ${folder.sessions} · 프로젝트 없음`,
 				projects: props.projects,
 				onLinked: props.onLinked,
 			}),
 		),
-	);
-}
-
-/** 묶이지 않은 폴더 한 줄: 프로젝트를 골라 _project.md의 code:에 더한다. */
-function LinkFolder(props: {
-	folder: string;
-	sessions: number;
-	projects: { name: string; title: string }[];
-	onLinked: () => void;
-}): ReactNode {
-	const [project, setProject] = useState(props.projects[0]?.name ?? "");
-	const [message, setMessage] = useState<string | undefined>(undefined);
-	const link = () =>
-		addCodeFolder(project, props.folder)
-			.then((result) => {
-				if (result.kind === "changed")
-					return setMessage(t`_project.md의 code:에 더하지 못했습니다. Obsidian에서 폴더를 적어 주세요.`);
-				props.onLinked();
-			})
-			.catch((reason: unknown) => setMessage(String(reason)));
-	return h(
-		"div",
-		{ className: "row link-folder" },
-		h("span", { className: "mono small" }, props.folder),
-		h("span", { className: "faint small" }, t`세션 ${props.sessions} · 프로젝트 없음`),
-		h("span", { className: "grow" }),
-		h(
-			"select",
-			{
-				value: project,
-				"aria-label": t`묶을 프로젝트`,
-				onChange: (event: { target: { value: string } }) => setProject(event.target.value),
-			},
-			...props.projects.map((option) => h("option", { key: option.name, value: option.name }, option.title)),
-		),
-		h("button", { type: "button", className: "secondary", disabled: project === "", onClick: link }, t`묶기`),
-		message === undefined ? null : h("p", { className: "notice warning" }, message),
 	);
 }

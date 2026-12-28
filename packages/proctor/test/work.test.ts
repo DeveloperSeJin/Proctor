@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { addCodeFolder } from "../src/vault/project.ts";
 import { collectWork } from "../src/work/collect.ts";
-import { isInside, localFolder, vaultFolder } from "../src/work/folder.ts";
+import { isInside, linkableFolders, localFolder, vaultFolder } from "../src/work/folder.ts";
 import { commitsOn, parseLog } from "../src/work/git.ts";
 import { pathInHome, workHome } from "../src/work/homes.ts";
 import { runningRuns } from "../src/work/running.ts";
@@ -200,6 +200,21 @@ describe("commitsOn", () => {
 	});
 });
 
+describe("linkableFolders", () => {
+	const linkable = (cwd: string, linked: string[] = []) => linkableFolders(cwd, "/home/r", linked);
+	it("offers the run folder and its parents, but never the home or another project's folder", () => {
+		assert.deepEqual(linkable("/home/r/code/x/run1/"), ["/home/r/code/x/run1", "/home/r/code/x", "/home/r/code"]);
+		// 묶인 저장소와 나란한 폴더를 먼저
+		assert.deepEqual(linkable("/home/r/code/x/run1", ["/home/r/code/eeg"]), [
+			"/home/r/code/x",
+			"/home/r/code/x/run1",
+		]);
+		assert.deepEqual(linkable("/home/r/code", ["/home/r/code/eeg"]), []);
+		assert.deepEqual(linkable("/home/r"), []);
+		assert.deepEqual(linkable("/data/r/x"), ["/data/r/x", "/data/r"]);
+	});
+});
+
 describe("addCodeFolder", () => {
 	it("adds the folder to code: and leaves every other line as it is", () => {
 		const text = "---\nname: EEG\ntags: [a]\n---\n본문\n";
@@ -385,6 +400,7 @@ describe("collectWork", () => {
 				["/c", "EEG"],
 			],
 		);
+		assert.deepEqual([running[1].folder, running[1].folders], ["~/code/eeg", []]);
 		assert.equal(digestRuns(events[0])[0].end, undefined);
 		await rm(home, { recursive: true, force: true });
 		await rm(empty, { recursive: true, force: true });

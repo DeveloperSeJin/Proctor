@@ -4,19 +4,19 @@
 import { createElement as h, type ReactNode, useState } from "react";
 import { t } from "../../language.ts";
 import type { TodayEvent, TodayTask } from "../../vault/today.ts";
-import type { RunningRun } from "../../work/running.ts";
 import { ActivitySection } from "./activity-section.ts";
 import { AgentsSection } from "./agents-section.ts";
 import type { TodayResponse } from "./api.ts";
 import { dateTitle } from "./dates.ts";
 import { renderInline } from "./markdown.ts";
 import { routeHash } from "./route.ts";
+import { RUNNING_ID, RunningSection } from "./running-section.ts";
 import { STATUS_ICON } from "./task-display.ts";
 import { Unfold } from "./unfold.ts";
 import { WorkSection } from "./work-section.ts";
 
-/** 오늘 화면. */
-export function TodayView(props: { data: TodayResponse }): ReactNode {
+/** 오늘 화면. onLinked = 실험의 폴더를 프로젝트에 묶었다 (다시 읽는다). */
+export function TodayView(props: { data: TodayResponse; onLinked: () => void }): ReactNode {
 	if (props.data.vault === "missing")
 		return h(
 			"section",
@@ -58,7 +58,7 @@ export function TodayView(props: { data: TodayResponse }): ReactNode {
 					...limits.map((limit) => h("p", { key: limit, className: "notice warning" }, limit)),
 				),
 		h(AgentsSection, { project: undefined, projects: today.projects }),
-		running.length === 0 ? null : h(RunningSection, { running, projects: today.projects }),
+		h(RunningSection, { running, projects: today.projects, onLinked: props.onLinked }),
 		h(TaskSection, { tasks: today.tasks }),
 		h(EventSection, { events: today.events, today: today.date, projects: today.projects }),
 		h(WorkSection, { projects: today.projects }),
@@ -74,7 +74,6 @@ export function TodayView(props: { data: TodayResponse }): ReactNode {
 }
 
 // 위쪽 숫자를 누르면 내려갈 칸
-const RUNNING_ID = "today-running";
 const TASKS_ID = "today-tasks";
 const EVENTS_ID = "today-events";
 
@@ -99,39 +98,6 @@ function goToSection(id: string): void {
 	section.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
 	section.focus({ preventScroll: true });
 	section.animate({ borderColor: ["var(--cobalt)", "var(--cobalt)", "var(--line)"] }, 1600);
-}
-
-function RunningSection(props: { running: RunningRun[]; projects: { name: string; title: string }[] }): ReactNode {
-	return h(
-		"section",
-		{ className: "section", id: RUNNING_ID, tabIndex: -1 },
-		h("h2", null, t`돌고 있는 것`),
-		...props.running.map((run) =>
-			h(
-				"div",
-				{ key: run.run, className: "row" },
-				h("span", { className: "status doing" }, STATUS_ICON.doing),
-				h("span", { className: "title mono small" }, run.command),
-				h("span", { className: "grow" }),
-				h(
-					"span",
-					{ className: "faint small" },
-					[
-						run.server,
-						props.projects.find((project) => project.name === run.project)?.title ?? t`프로젝트 없음`,
-						elapsed(run.start),
-					]
-						.filter((part) => part !== undefined)
-						.join(" · "),
-				),
-			),
-		),
-	);
-}
-
-function elapsed(start: string): string {
-	const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(start)) / 60_000));
-	return minutes < 60 ? t`${minutes}분째` : t`${Math.floor(minutes / 60)}시간 ${minutes % 60}분째`;
 }
 
 // 오늘 화면에 처음 보일 할 일 수 (나머지는 "모두 보기")

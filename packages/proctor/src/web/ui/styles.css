@@ -1178,6 +1178,7 @@ math {
 
 /* 상자의 아래 테두리와 겹쳐 두 줄로 보이지 않게 */
 .overview .section > .row:last-child,
+.overview .section > .running-run:last-child > .row:last-child,
 .overview .section > .agent:last-child {
 	padding-bottom: 0;
 	border-bottom: none;

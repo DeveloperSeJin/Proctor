@@ -25,6 +25,23 @@ export function vaultFolder(path: string, homeDir: string): string {
 	return isInside(folder, home) ? `~${folder.slice(home.length)}` : folder;
 }
 
+/**
+ * 프로젝트에 묶을 만한 폴더들: cwd와 그 위. 첫째가 가장 그럴듯한 것이다. 다른 프로젝트의 폴더(linked)까지 들어가는 폴더와 홈은 뺀다.
+ * 위로 가다 묶인 폴더를 만나면, 그 바로 아래가 묶인 폴더와 나란한 저장소일 때가 많아 넓은 것부터, 아니면 cwd부터.
+ */
+export function linkableFolders(cwd: string, homeDir: string, linked: string[]): string[] {
+	const home = normalizeFolder(homeDir);
+	const found: string[] = [];
+	let folder = normalizeFolder(cwd);
+	// 맨 위 폴더(/data, D:/data)는 너무 넓다
+	while (!isInside(home, folder) && folder.split("/").length > 2) {
+		if (linked.some((other) => isInside(other, folder))) return found.reverse();
+		found.push(folder);
+		folder = folder.slice(0, folder.lastIndexOf("/"));
+	}
+	return found;
+}
+
 /** cwd가 folder이거나 그 안인가. */
 export function isInside(cwd: string, folder: string): boolean {
 	const path = normalizeFolder(cwd);

@@ -108,12 +108,17 @@ describe("agent sessions on a shared server", () => {
 describe("ServerWatch", () => {
 	it("looks at a server once a minute at most, and waits after a failure", async () => {
 		const watch = new ServerWatch();
-		const servers = [{ alias: "gpu1", eventsDir: join(tmpdir(), "proctor-watch-none", "events") }];
+		const folder = await mkdtemp(join(tmpdir(), "proctor-watch-"));
+		after(() => rm(folder, { recursive: true, force: true }));
+		const servers = [{ alias: "gpu1", eventsDir: join(folder, "events") }];
 		let calls = 0;
+		let runCalls = 0;
 		let fails = false;
 		const look = (minute: number) =>
-			watch.refresh(servers, minute * 60_000, async () => {
-				calls++;
+			watch.refresh(servers, minute * 60_000, async (args) => {
+				// 감시가 꺼져 있다는 답("")이어도 세션을 보는 간격은 그대로다
+				if (args.at(-1)?.includes("find .claude/projects")) calls++;
+				else runCalls++;
 				if (fails) throw new Error("Connection timed out");
 				return "";
 			});
@@ -127,5 +132,6 @@ describe("ServerWatch", () => {
 		assert.equal(calls, 2);
 		await look(31);
 		assert.equal(calls, 3);
+		assert.equal(runCalls, 3);
 	});
 });

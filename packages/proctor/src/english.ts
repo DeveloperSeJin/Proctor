@@ -489,6 +489,8 @@ export const ENGLISH: Record<string, string> = {
 		"Could not add it to code: in _project.md. Please write the folder in Obsidian.",
 	"세션 {0} · 프로젝트 없음": "{0} {0:session|sessions} · no project",
 	"묶을 프로젝트": "Project to link",
+	"묶을 폴더": "Folder to link",
+	"프로젝트 지정": "Set project",
 	묶기: "Link",
 
 	// 서버가 보내는 글: GitHub, 공유 서버, 학회 사이트

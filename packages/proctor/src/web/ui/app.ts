@@ -2,7 +2,7 @@
 // 화면 v4의 뼈대 (docs/design.md 8장): 왼쪽 메뉴 + 가운데 한 열(오늘·프로젝트) + 아래 입력창 하나 + 위로 열리는 대화 패널.
 // JSX 없이 React.createElement(h)로 쓴다 (저장소의 루트 검사가 JSX를 받지 않음).
 
-import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { createElement as h, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type Language, language, setLanguage, t } from "../../language.ts";
 import type { CodeEvent } from "../code-watch.ts";
 import { type EngineStatus, fetchToday, followEvents, sendAnswer, sendChat, type TodayResponse } from "./api.ts";
@@ -13,7 +13,16 @@ import { DocumentScreen } from "./document-screen.ts";
 import { renderInline, renderMarkdown } from "./markdown.ts";
 import { NewProjectScreen } from "./new-project.ts";
 import { ProjectScreen } from "./project.ts";
-import { noteRoute, type Route, routeHash, screenForModel, screenLabel, useRoute, useScrollMemory } from "./route.ts";
+import {
+	noteRoute,
+	parseRoute,
+	type Route,
+	routeHash,
+	screenForModel,
+	screenLabel,
+	useRoute,
+	useScrollMemory,
+} from "./route.ts";
 import { Screensaver } from "./screensaver.ts";
 import { SearchScreen } from "./search-screen.ts";
 import { SettingsScreen } from "./settings-screen.ts";
@@ -170,6 +179,7 @@ function Screen(props: {
 				note: route.note,
 				newNote: route.newNote === true,
 				refreshKey,
+				running: today?.vault === "ok" ? today.running.runs.filter((run) => run.project === route.name) : [],
 			});
 		case "search":
 			return h(SearchScreen, {
@@ -187,15 +197,28 @@ function Screen(props: {
 		case "new-project":
 			return h(NewProjectScreen, { onCreated: props.onVaultChanged });
 		case "today":
-			return today === undefined ? h("p", { className: "faint" }, t`읽는 중`) : h(TodayView, { data: today });
+			return today === undefined
+				? h("p", { className: "faint" }, t`읽는 중`)
+				: h(TodayView, { data: today, onLinked: props.onVaultChanged });
 	}
+}
+
+/** 지금 보고 있는 화면의 메뉴를 다시 누르면 맨 위로. 주소가 그대로라 브라우저는 아무것도 하지 않는다. */
+function scrollUpIfHere(event: MouseEvent): void {
+	// 새 탭으로 여는 누름은 이 화면을 옮기지 않는다
+	if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+	const link = (event.target as Element).closest("a");
+	// 처음 열면 주소에 #/가 없어, 풀었다가 다시 만들어 견준다
+	if (link === null || link.getAttribute("href") !== routeHash(parseRoute(window.location.hash))) return;
+	const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	window.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
 }
 
 function Sidebar(props: { projects: { name: string; title: string }[]; route: Route }): ReactNode {
 	const { projects, route } = props;
 	return h(
 		"nav",
-		{ id: "sidebar", className: "sidebar" },
+		{ id: "sidebar", className: "sidebar", onClick: scrollUpIfHere },
 		h("div", { className: "brand" }, h("span", { className: "dot" }), "Proctor"),
 		h(
 			"a",

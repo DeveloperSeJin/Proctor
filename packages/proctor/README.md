@@ -71,7 +71,7 @@ cd packages/proctor && npm test
 | `src/work/agents.ts` | 켜 둔 AI 에이전트(Claude Code 세션)의 상태(연구원님 차례·도는 중·답함·꺼짐), 최근 시킨 일, 마지막 답, 지금 도는 명령(Claude만). 읽기만 함. 모델 도구 `list_agents`, 웹 오늘 화면의 칸과 프로젝트의 "에이전트" 탭 |
 | `src/work/runs.ts` | 감시 에이전트가 남긴 실험 실행 기록 읽기 (`<홈>/.proctor-agent/events`) |
 | `agent/proctor_agent.py` | 감시 에이전트 첫 판 (Python 표준 라이브러리, 리눅스): 5초마다 내 프로세스에서 실험을 찾아 시작·끝, git, 로그 끝(16KB까지는 전체)을 기록. `run -- <명령>`이면 종료 코드까지. `snapshot <폴더>`는 `auto/<브랜치>`에 커밋 (push 없음), `watch --snapshot-at 23:30 --snapshot <폴더>`이면 그 저장소에 매일. 시험은 리눅스에서 `cd agent && python3 -m unittest` |
-| `src/work/running.ts` | 오늘 화면의 "돌고 있는 것": 감시 기록에서 끝나지 않은 실행 (14일 안) |
+| `src/work/running.ts` | 오늘 화면과 프로젝트 에이전트 탭의 "돌고 있는 것": 감시 기록에서 끝나지 않은 실행 (14일 안). 프로젝트가 없는 실행은 묶을 만한 폴더도 함께 주고, 화면의 [프로젝트 지정]이 고른 폴더를 `_project.md`의 `code:`에 더함 |
 | `src/work/homes.ts` | 세션 기록을 읽을 홈 폴더들: 이 컴퓨터 + `PROCTOR_OTHER_HOMES` (Windows에서 WSL 홈 등) |
 | `src/work/folder.ts` | 작업 폴더 경로 맞추기 (Windows의 `D:\a`와 `D:/a`, 홈 폴더 `~`) |
 | `src/work/work-log.ts` | 기록 글: 요청·마지막 답·바꾼 파일·원본·커밋, 돌린 명령은 접어 둠 |
