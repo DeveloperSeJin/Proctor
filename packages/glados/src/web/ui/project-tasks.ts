@@ -1,11 +1,12 @@
 /// <reference lib="dom" />
-// 프로젝트 · 할 일 탭 (docs/design.md 8-2): 추가 칸, 진행 중 · 할 일 · 검토 · 끝남(접힘) 묶음, 줄을 펼치면 설명, 그 할 일로 쓴 연구노트(앞머리 task:), 상태 버튼.
-// 쓰기는 서버가 tasks.md의 그 줄만 바꾼다. 그사이 Obsidian에서 바뀌었으면 쓰지 않고 다시 읽는다.
+// 프로젝트 · 할 일 탭 (docs/design.md 8-2): 추가 칸, 진행 중 · 할 일 · 검토 · 끝남(접힘) 묶음, 줄을 펼치면 설명, 그 할 일로 쓴 연구노트(앞머리 task:), 상태 버튼, 수정과 삭제.
+// 쓰기는 서버가 tasks.md의 그 할 일만 바꾼다. 그사이 Obsidian에서 바뀌었으면 쓰지 않고 다시 읽는다.
 import { createElement as h, type ReactNode, useState } from "react";
 import type { NoteSummary } from "../../vault/notes.ts";
 import type { ProjectTask, ProjectView } from "../../vault/project-view.ts";
-import type { TaskStatus } from "../../vault/tasks.ts";
-import { addTask, createNote, type SaveResult, setTaskStatus } from "./api.ts";
+import type { TaskChange } from "../../vault/task-edit.ts";
+import { type TaskPriority, type TaskStatus, titleWithTags } from "../../vault/tasks.ts";
+import { addTask, createNote, deleteTask, editTask, type SaveResult, setTaskStatus } from "./api.ts";
 import { todayLocal } from "./dates.ts";
 import { renderInline, renderMarkdown } from "./markdown.ts";
 import { routeHash } from "./route.ts";
@@ -35,8 +36,12 @@ export function TasksTab(props: { name: string; view: ProjectView; onChanged: ()
 			result.kind === "changed" ? "그사이 볼트에서 tasks.md가 바뀌어 쓰지 않았습니다. 다시 읽었습니다." : undefined,
 		);
 		props.onChanged();
+		return result.kind === "ok";
 	};
-	const fail = (error: unknown) => setMessage(`쓰지 못했습니다: ${String(error)}`);
+	const fail = (error: unknown) => {
+		setMessage(`쓰지 못했습니다: ${error instanceof Error ? error.message : String(error)}`);
+		return false;
+	};
 	const openNote = (file: string) => {
 		window.location.hash = routeHash({ kind: "project", name: props.name, tab: "notes", note: file });
 	};
@@ -61,6 +66,8 @@ export function TasksTab(props: { name: string; view: ProjectView; onChanged: ()
 				notes: props.view.notes,
 				onOpenNote: openNote,
 				onWriteNote: writeNote,
+				onEdit: (task: ProjectTask, change: TaskChange) => editTask(props.name, task, change).then(after, fail),
+				onDelete: (task: ProjectTask) => void deleteTask(props.name, task).then(after, fail),
 				onStatus: (task: ProjectTask, status: SettableStatus) =>
 					setTaskStatus(props.name, { line: task.line, raw: task.raw, status }).then(after).catch(fail),
 			}),
@@ -122,12 +129,15 @@ interface TaskActions {
 	onOpenNote: (file: string) => void;
 	onWriteNote: (task: ProjectTask) => void;
 	onStatus: (task: ProjectTask, status: SettableStatus) => void;
+	/** 썼으면 true */
+	onEdit: (task: ProjectTask, change: TaskChange) => Promise<boolean>;
+	onDelete: (task: ProjectTask) => void;
 }
 
 function TaskGroup(props: { label: string; collapsed: boolean; tasks: ProjectTask[] } & TaskActions): ReactNode {
 	const [open, setOpen] = useState(!props.collapsed);
-	const { notes, onOpenNote, onWriteNote, onStatus } = props;
-	if (props.tasks.length === 0) return null;
+	const { label, collapsed: _collapsed, tasks, ...actions } = props;
+	if (tasks.length === 0) return null;
 	return h(
 		"section",
 		{ className: "section" },
@@ -137,11 +147,12 @@ function TaskGroup(props: { label: string; collapsed: boolean; tasks: ProjectTas
 			h(
 				"button",
 				{ type: "button", className: "link group-toggle", onClick: () => setOpen(!open) },
-				`${open ? "▾" : "▸"} ${props.label} ${props.tasks.length}`,
+				`${open ? "▾" : "▸"} ${label} ${tasks.length}`,
 			),
 		),
 		...(open
-			? props.tasks.map((task) => h(TaskRow, { key: task.line, task, notes, onOpenNote, onWriteNote, onStatus }))
+			? // 줄 번호만으로 가르면, 하나를 지웠을 때 다음 할 일이 그 펼친 모습을 물려받는다
+				tasks.map((task) => h(TaskRow, { key: task.id ?? `${task.line} ${task.raw}`, task, ...actions }))
 			: []),
 	);
 }
@@ -149,6 +160,9 @@ function TaskGroup(props: { label: string; collapsed: boolean; tasks: ProjectTas
 function TaskRow(props: { task: ProjectTask } & TaskActions): ReactNode {
 	const { task } = props;
 	const [expanded, setExpanded] = useState(false);
+	const [mode, setMode] = useState<"read" | "edit" | "delete">("read");
+	const button = (label: string, onClick: () => void, className = "secondary") =>
+		h("button", { key: label, type: "button", className, onClick }, label);
 	const notes = task.id === undefined ? [] : props.notes.filter((note) => note.task === task.id);
 	const urgent = task.priority === "high" || task.priority === "highest";
 	return h(
@@ -179,18 +193,21 @@ function TaskRow(props: { task: ProjectTask } & TaskActions): ReactNode {
 						task.overdue ? `${task.due.slice(5)} 지남` : task.due.slice(5),
 					),
 		),
-		expanded
+		expanded && mode === "edit"
+			? h(EditTaskForm, {
+					task,
+					onCancel: () => setMode("read"),
+					onSave: async (seen: ProjectTask, change: TaskChange) => {
+						if (await props.onEdit(seen, change)) setMode("read");
+					},
+				})
+			: null,
+		expanded && mode !== "edit"
 			? h(
 					"div",
 					{ className: "task-detail" },
 					...(task.description.length === 0
-						? [
-								h(
-									"p",
-									{ key: "none", className: "faint small" },
-									"설명 없음 (tasks.md에서 할 일 아래 줄을 들여 쓰면 설명이 됩니다)",
-								),
-							]
+						? [h("p", { key: "none", className: "faint small" }, "설명 없음 ([수정]에서 적을 수 있습니다)")]
 						: [
 								h(
 									"div",
@@ -234,8 +251,101 @@ function TaskRow(props: { task: ProjectTask } & TaskActions): ReactNode {
 								button.label,
 							),
 						),
+						button("수정", () => setMode("edit")),
+						button("삭제", () => setMode("delete")),
 					),
+					mode === "delete"
+						? h(
+								"div",
+								{ className: "buttons" },
+								h(
+									"span",
+									{ className: "small" },
+									`이 할 일을 ${task.description.length === 0 ? "" : "설명까지 "}지울까요? 되살릴 수 없습니다.${notes.length === 0 ? "" : " 연구노트는 남습니다."}`,
+								),
+								button("취소", () => setMode("read")),
+								button("지우기", () => props.onDelete(task), "decide"),
+							)
+						: null,
 				)
 			: null,
+	);
+}
+
+const PRIORITIES: { value: TaskPriority | ""; label: string }[] = [
+	{ value: "", label: "보통" },
+	{ value: "highest", label: "가장 급함 🔺" },
+	{ value: "high", label: "급함 ⏫" },
+	{ value: "medium", label: "조금 높음 🔼" },
+	{ value: "low", label: "낮음 🔽" },
+	{ value: "lowest", label: "가장 낮음 ⏬" },
+];
+
+type Change = { target: { value: string } };
+
+/** 할 일 고치기. 그사이 볼트에서 바뀐 것을 알아보게, 처음 본 할 일을 기억해 함께 보낸다. */
+function EditTaskForm(props: {
+	task: ProjectTask;
+	onSave: (seen: ProjectTask, change: TaskChange) => void;
+	onCancel: () => void;
+}): ReactNode {
+	const [seen] = useState(props.task);
+	const [title, setTitle] = useState(titleWithTags(seen.raw));
+	const [due, setDue] = useState(seen.due ?? "");
+	const [priority, setPriority] = useState<string>(seen.priority ?? "");
+	const [description, setDescription] = useState(seen.description.join("\n"));
+	return h(
+		"form",
+		{
+			className: "event-form task-detail",
+			onSubmit: (event: { preventDefault: () => void }) => {
+				event.preventDefault();
+				props.onSave(seen, {
+					title,
+					due: due === "" ? undefined : due,
+					priority: PRIORITIES.find((option) => option.value === priority)?.value || undefined,
+					description: description.split("\n"),
+				});
+			},
+		},
+		h("input", {
+			className: "event-title",
+			"aria-label": "할 일 제목",
+			placeholder: "할 일 (#태그도 됩니다)",
+			required: true,
+			autoFocus: true,
+			value: title,
+			onChange: (event: Change) => setTitle(event.target.value),
+		}),
+		h(
+			"label",
+			{ className: "field small faint" },
+			"마감 (선택)",
+			h("input", { type: "date", value: due, onChange: (event: Change) => setDue(event.target.value) }),
+		),
+		h(
+			"label",
+			{ className: "field small faint" },
+			"급한 정도",
+			h(
+				"select",
+				{ className: "pick", value: priority, onChange: (event: Change) => setPriority(event.target.value) },
+				...PRIORITIES.map(({ value, label }) => h("option", { key: value, value }, label)),
+			),
+		),
+		h("textarea", {
+			className: "event-title",
+			rows: 4,
+			"aria-label": "설명",
+			placeholder: "설명 (마크다운, 빈 줄은 빠집니다)",
+			value: description,
+			onChange: (event: Change) => setDescription(event.target.value),
+		}),
+		h(
+			"div",
+			{ className: "buttons" },
+			h("button", { type: "button", className: "secondary", onClick: props.onCancel }, "취소"),
+			h("button", { type: "submit", className: "primary" }, "저장"),
+		),
 	);
 }

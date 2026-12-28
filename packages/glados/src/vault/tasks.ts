@@ -23,7 +23,7 @@ export interface Task {
 	due: string | undefined;
 	priority: TaskPriority | undefined;
 	tags: string[];
-	/** 들여쓴 줄 (앞 공백을 뺀 글) */
+	/** 들여쓴 줄들 (모두에 있는 앞 공백을 뺀 글. 더 들여쓴 것은 남는다) */
 	description: string[];
 }
 
@@ -59,9 +59,23 @@ export function parseTasks(text: string): Task[] {
 		}
 		const last = tasks.at(-1);
 		if (last !== undefined && /^\s+\S/.test(line) && last.line + last.description.length + 1 === index)
-			last.description.push(line.trim());
+			last.description.push(line.trimEnd());
 	});
+	for (const task of tasks) {
+		const indent = commonIndent(task.description);
+		task.description = task.description.map((line) => line.slice(indent.length));
+	}
 	return tasks;
+}
+
+/** 모든 줄이 함께 갖는 앞 공백. */
+export function commonIndent(lines: string[]): string {
+	const indents = lines.map((line) => /^\s*/.exec(line)?.[0] ?? "");
+	return indents.reduce((common, indent) => {
+		let length = 0;
+		while (length < common.length && common[length] === indent[length]) length++;
+		return common.slice(0, length);
+	}, indents[0] ?? "");
 }
 
 function taskFromLine(line: number, mark: string, raw: string): Task {
@@ -81,16 +95,21 @@ function taskFromLine(line: number, mark: string, raw: string): Task {
 }
 
 // 표시: 날짜 붙은 이모지(📅 마감 ⏳ 예정 🛫 시작 ✅ 끝남 ➕ 만듦 ❌ 취소), 🆔 id, 🔁 반복 규칙, 우선순위, 태그
+const TAG = /(?:^|\s)#[^\s#]+/gu;
 const MARKERS = [
 	/[📅⏳🛫✅➕❌]\s*\d{4}-\d{2}-\d{2}/gu,
 	/🆔\s*\S+/gu,
 	/🔁[^📅⏳🛫✅➕❌🆔🔺⏫🔼🔽⏬]*/gu,
 	/[🔺⏫🔼🔽⏬]/gu,
-	/(?:^|\s)#[^\s#]+/gu,
 ];
 
 /** 표시를 모두 뺀 제목. */
 function titleOf(raw: string): string {
+	return titleWithTags(raw).replace(TAG, " ").replace(/\s+/g, " ").trim();
+}
+
+/** 제목과 태그 (고칠 때 한 칸에 보이는 글). */
+export function titleWithTags(raw: string): string {
 	return MARKERS.reduce((text, marker) => text.replace(marker, " "), raw)
 		.replace(/\s+/g, " ")
 		.trim();

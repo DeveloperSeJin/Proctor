@@ -1,7 +1,9 @@
-// 프로젝트 화면의 API: 읽기, 할 일 추가·상태 바꾸기, 일정 추가·지우기, 연구노트 읽기·쓰기·고치기. 쓰기는 모두 추적 쓰기(vault/tracked-write.ts).
+// 프로젝트 화면의 API: 읽기, 할 일 추가·고치기·지우기, 일정 추가·지우기, 연구노트 읽기·쓰기·고치기. 쓰기는 모두 추적 쓰기(vault/tracked-write.ts).
 //   POST /api/projects                        {name, code?, github?}  새 프로젝트 (_project.md)
 //   GET  /api/projects/<p>                    화면 데이터
 //   POST /api/projects/<p>/tasks              {title, due?, priority?}
+//   PUT  /api/projects/<p>/tasks              {seen: {line, raw, description}, title, due?, priority?, description}
+//   DELETE /api/projects/<p>/tasks            {seen}
 //   POST /api/projects/<p>/tasks/status       {line, raw, status}
 //   POST /api/projects/<p>/events             {title, date, end?, time?, weekly?}  calendar.md에 한 줄
 //   DELETE /api/projects/<p>/events           {raw}
@@ -22,7 +24,14 @@ import { createNote, readNote, saveNote, trashNote } from "../vault/notes.ts";
 import { CALENDAR_FILE, PROJECT_FILE, projectDir, TASKS_FILE } from "../vault/paths.ts";
 import { addCodeFolder } from "../vault/project.ts";
 import { buildProjectView, isSafeProjectName } from "../vault/project-view.ts";
-import { appendTask, isSettableStatus, setTaskStatus } from "../vault/task-edit.ts";
+import {
+	appendTask,
+	editTask,
+	isSettableStatus,
+	removeTask,
+	type SeenTask,
+	setTaskStatus,
+} from "../vault/task-edit.ts";
 import type { TaskPriority } from "../vault/tasks.ts";
 import { localDate } from "../vault/today.ts";
 import { createFile, editFile, readCurrent, type WriteResult } from "../vault/tracked-write.ts";
@@ -69,6 +78,10 @@ export async function handleProjectApi(
 		}
 		case "POST tasks":
 			await addTask(request, response, project, context);
+			return true;
+		case "PUT tasks":
+		case "DELETE tasks":
+			await changeTask(request, response, project, context);
 			return true;
 		case "POST tasks/status":
 			await changeStatus(request, response, project, today, context);
@@ -177,6 +190,46 @@ async function addTask(
 	const path = join(projectDir(context.vaultRoot, project), TASKS_FILE);
 	const task = { title, due: due === "" ? undefined : due, priority };
 	sendWriteResult(response, await appendTo(path, "", (text) => appendTask(text, task), context.ledgerPath), 201);
+}
+
+/** 할 일 하나를 고치거나(PUT) 지운다(DELETE). seen = 화면이 본 그 할 일. */
+async function changeTask(
+	request: IncomingMessage,
+	response: ServerResponse,
+	project: string,
+	context: ProjectApiContext,
+): Promise<void> {
+	const body = await readJson(request);
+	const seen = seenTask(body.seen);
+	if (seen === undefined) return sendJson(response, 400, { error: "bad task" });
+	const path = join(projectDir(context.vaultRoot, project), TASKS_FILE);
+	if (request.method === "DELETE") {
+		const removed = await editFile(path, (text) => removeTask(text, seen), context.ledgerPath);
+		return sendWriteResult(response, removed, 200);
+	}
+	const change = {
+		title: stringField(body, "title") ?? "",
+		due: stringField(body, "due"),
+		priority: PRIORITIES.find((value) => value === body.priority),
+		description: textLines(body.description) ?? [],
+	};
+	// 적은 값이 틀린 것과 그사이 볼트에서 바뀐 것을 가른다
+	if (editTask(`- [ ] ${seen.raw}`, { ...seen, line: 0, description: [] }, change) === undefined)
+		return sendJson(response, 400, { error: "bad task" });
+	sendWriteResult(response, await editFile(path, (text) => editTask(text, seen, change), context.ledgerPath), 200);
+}
+
+function seenTask(value: unknown): SeenTask | undefined {
+	if (typeof value !== "object" || value === null) return undefined;
+	const { line, raw, description } = value as Record<string, unknown>;
+	const lines = textLines(description);
+	if (!Number.isInteger(line) || typeof raw !== "string" || lines === undefined) return undefined;
+	return { line: line as number, raw, description: lines };
+}
+
+function textLines(value: unknown): string[] | undefined {
+	if (!Array.isArray(value) || value.some((line) => typeof line !== "string" || /[\r\n]/.test(line))) return undefined;
+	return value as string[];
 }
 
 /** 글에 붙인다. 파일이 없으면 empty에 붙여 새로 만든다 (그사이 누가 만들었으면 그 파일에 붙인다). */

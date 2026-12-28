@@ -7,6 +7,7 @@ import type { VaultDocument } from "../../search/vault-files.ts";
 import type { Settings } from "../../settings-file.ts";
 import type { Note } from "../../vault/notes.ts";
 import type { ProjectView } from "../../vault/project-view.ts";
+import type { SeenTask, TaskChange } from "../../vault/task-edit.ts";
 import type { TaskPriority, TaskStatus } from "../../vault/tasks.ts";
 import type { TodayData } from "../../vault/today.ts";
 import type { AgentList } from "../../work/agents.ts";
@@ -106,6 +107,26 @@ export function addTask(
 	task: { title: string; due: string | undefined; priority: TaskPriority | undefined },
 ): Promise<SaveResult> {
 	return write("POST", `${projectUrl(name)}/tasks`, task);
+}
+
+/** 할 일을 고친다. seen은 고치기 시작할 때 본 할 일 (그사이 바뀌었으면 changed). */
+export async function editTask(name: string, seen: SeenTask, change: TaskChange): Promise<SaveResult> {
+	try {
+		return await write("PUT", `${projectUrl(name)}/tasks`, { seen: seenPart(seen), ...change });
+	} catch (error) {
+		if (error instanceof Error && error.message === "bad task")
+			throw new Error("제목을 적고, 제목에는 📅 같은 표시를 넣지 말아 주세요. 마감은 마감 칸에 적습니다.");
+		throw error;
+	}
+}
+
+/** 할 일을 설명까지 지운다. */
+export function deleteTask(name: string, seen: SeenTask): Promise<SaveResult> {
+	return write("DELETE", `${projectUrl(name)}/tasks`, { seen: seenPart(seen) });
+}
+
+function seenPart({ line, raw, description }: SeenTask): SeenTask {
+	return { line, raw, description };
 }
 
 /** 일정을 calendar.md에 붙인다. weekly면 date의 요일마다. */

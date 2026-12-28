@@ -156,7 +156,10 @@ describe("venues on the web", () => {
 			assert.equal((await buildToday(vault, "2027-01-01")).events[0]?.date, "2027-01-05");
 			assert.equal(await call("DELETE", "/ACL2027/projects", { project: "EEG" }), 200);
 			assert.equal((await buildToday(vault, "2027-01-01")).events.length, 0);
+			// 지우면 묶은 프로젝트에서도 빠진다
+			assert.equal(await call("POST", "/ACL2027/projects", { project: "EEG" }), 200);
 			assert.equal(await call("DELETE", "/ACL2027", {}), 200);
+			assert.match(await readFile(join(project, "_project.md"), "utf8"), /target: \[\]/);
 			assert.match(await readFile(join(vault, ".trash", "ACL2027.md"), "utf8"), /논문 마감/);
 		} finally {
 			await server.close();

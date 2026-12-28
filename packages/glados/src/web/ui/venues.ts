@@ -126,7 +126,15 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 					h("button", { type: "button", className: "link", onClick: () => change("DELETE", name) }, "빼기"),
 				),
 				view !== undefined && venue === undefined
-					? h("p", { className: "faint small" }, "볼트의 40_Venues에 이 학회 파일이 없습니다.")
+					? h(MissingVenue, {
+							name,
+							project,
+							same: view.venues.find(
+								(other) => presetFor(name) !== undefined && presetFor(other.name) === presetFor(name),
+							),
+							run,
+							onChanged: props.onChanged,
+						})
 					: null,
 				...(venue === undefined
 					? []
@@ -165,6 +173,57 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 }
 
 type Run = ReturnType<typeof useVenues>["run"];
+
+/** target:에 적혀 있는데 파일이 없는 학회: 파일을 만들거나, 같은 학회(same)가 다른 이름으로 있으면 그 이름으로 바꾼다. */
+function MissingVenue(props: {
+	name: string;
+	project: string;
+	same: Venue | undefined;
+	run: Run;
+	onChanged: () => void;
+}): ReactNode {
+	const { name, project, same } = props;
+	const [busy, setBusy] = useState(false);
+	const start = (change: Promise<SaveResult>) => {
+		setBusy(true);
+		props.run(
+			change.finally(() => setBusy(false)),
+			props.onChanged,
+		);
+	};
+	const create = async (): Promise<SaveResult> => {
+		const preset = presetFor(name);
+		const created = await createVenue({ name, kind: preset?.kind ?? "conference", url: preset?.url ?? "" });
+		if (created.kind === "ok" && preset?.kind === "conference") await checkVenue(name);
+		return created;
+	};
+	const rename = async (to: string): Promise<SaveResult> => {
+		// 이미 묶여 있으면 "changed"가 오는데, 옛 이름만 빼면 된다
+		await changeVenue("POST", to, "projects", { project });
+		return changeVenue("DELETE", name, "projects", { project });
+	};
+	return h(
+		"div",
+		{ className: "buttons" },
+		h(
+			"span",
+			{ className: "faint small" },
+			same === undefined
+				? "볼트의 40_Venues에 이 학회 파일이 없습니다."
+				: `이 이름의 파일은 없고, 같은 학회가 ${same.name}(으)로 있습니다.`,
+		),
+		h(
+			"button",
+			{
+				type: "button",
+				className: "secondary",
+				disabled: busy,
+				onClick: () => start(same === undefined ? create() : rename(same.name)),
+			},
+			busy ? "만드는 중" : same === undefined ? "학회 파일 만들기" : `${same.name}(으)로 바꾸기`,
+		),
+	);
+}
 
 function VenueCard(props: {
 	venue: Venue;
@@ -229,7 +288,7 @@ function VenueCard(props: {
 						h(
 							"span",
 							{ className: "small" },
-							"이 학회를 지울까요? 볼트의 .trash 폴더로 옮겨 되살릴 수 있습니다.",
+							"이 학회를 지울까요? 묶은 프로젝트에서도 빠집니다. 파일은 볼트의 .trash 폴더로 옮겨 되살릴 수 있습니다.",
 						),
 						button("취소", () => setDeleting(false)),
 						button("지우기", () => run(changeVenue("DELETE", venue.name)), "decide"),

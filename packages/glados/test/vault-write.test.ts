@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, mock } from "node:test";
 import { createNote, isSafeNoteFile, listNotes, readNote, saveNote } from "../src/vault/notes.ts";
-import { appendTask, nextTaskId, setTaskStatus } from "../src/vault/task-edit.ts";
+import { appendTask, editTask, nextTaskId, removeTask, setTaskStatus } from "../src/vault/task-edit.ts";
 import { parseTasks } from "../src/vault/tasks.ts";
 import { contentHash, createFile, editFile, recordedHash, replaceIfUnchanged } from "../src/vault/tracked-write.ts";
 
@@ -144,5 +144,39 @@ describe("write ledger", () => {
 		await Promise.all(paths.map((path) => createFile(path, path, ledger)));
 		for (const path of paths) assert.equal(await recordedHash(path, ledger), contentHash(path));
 		await rm(dir, { recursive: true, force: true });
+	});
+});
+
+describe("editTask and removeTask", () => {
+	const text =
+		"# 할 일\r\n- [/] 전처리 #실험 ⏫ 🔁 every week 📅 2026-10-01 🆔 rpm-12\r\n  - 필터\r\n    - 0.5 Hz\r\n- [ ] 다음\r\n";
+	const seen = {
+		line: 1,
+		raw: "전처리 #실험 ⏫ 🔁 every week 📅 2026-10-01 🆔 rpm-12",
+		description: ["- 필터", "  - 0.5 Hz"],
+	};
+	const change = { title: "EEG 전처리 #실험", due: "2027-01-02", priority: undefined, description: seen.description };
+
+	it("changes one task, keeping its status, number, repeat rule and nested description", () => {
+		assert.equal(
+			editTask(text, seen, change),
+			"# 할 일\r\n- [/] EEG 전처리 #실험 📅 2027-01-02 🔁 every week 🆔 rpm-12\r\n  - 필터\r\n    - 0.5 Hz\r\n- [ ] 다음\r\n",
+		);
+		const next = { line: 4, raw: "다음", description: [] };
+		assert.match(
+			editTask(text, next, { ...change, title: "다음", due: undefined, description: ["하나", "", "둘"] }) ?? "",
+			/- \[ \] 다음\r\n {4}하나\r\n {4}둘\r\n$/,
+		);
+	});
+
+	it("refuses values that would read back as something else, and tasks that changed meanwhile", () => {
+		for (const bad of [{ title: " " }, { title: "x 🆔 y" }, { title: "x 📅 2027-03-01" }, { due: "2027-02-30" }])
+			assert.equal(editTask(text, seen, { ...change, ...bad }), undefined, JSON.stringify(bad));
+		assert.equal(editTask(text, { ...seen, description: ["- 필터"] }, change), undefined);
+		assert.equal(removeTask(text, { ...seen, raw: "전처리" }), undefined);
+	});
+
+	it("removes a task with its description", () => {
+		assert.equal(removeTask(text, seen), "# 할 일\r\n- [ ] 다음\r\n");
 	});
 });

@@ -3,7 +3,7 @@
 //   POST   /api/venues                 {name, kind, url?}
 //   POST   /api/venues                 {preset}  유명한 학회를 날짜까지 (../vault/venue-presets.ts)
 //   POST   /api/venues/<v>/check       공식 사이트에서 확인 (venue-checks.ts). 결과는 VenueCheck
-//   DELETE /api/venues/<v>             볼트의 .trash/로 옮김
+//   DELETE /api/venues/<v>             볼트의 .trash/로 옮기고, 묶은 프로젝트들의 target:에서도 뺌
 //   POST   /api/venues/<v>/dates       {name, date, end?, note?}
 //   DELETE /api/venues/<v>/dates       {name, date, end?, note?}  화면이 읽은 그 날짜
 //   POST   /api/venues/<v>/projects    {project}  그 프로젝트의 _project.md target:에 더함
@@ -95,7 +95,16 @@ export async function handleVenues(
 		case "DELETE ": {
 			const current = await readCurrent(file);
 			if (current === undefined) return sendJson(response, 404, { error: "not found" });
-			return send(await trashIfUnchanged(vaultRoot, file, contentHash(current), ledgerPath));
+			const trashed = await trashIfUnchanged(vaultRoot, file, contentHash(current), ledgerPath);
+			if (trashed.kind === "ok") {
+				// 남겨 두면 프로젝트에 "파일이 없는 학회"가 생긴다
+				for (const { name, targets } of await listProjects(vaultRoot)) {
+					if (!targets.includes(venue)) continue;
+					const projectFile = join(projectDir(vaultRoot, name), PROJECT_FILE);
+					await editFile(projectFile, (text) => removeTarget(text, venue), ledgerPath);
+				}
+			}
+			return send(trashed);
 		}
 		case "POST dates": {
 			const added = dateOf(body);

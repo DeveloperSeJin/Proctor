@@ -107,6 +107,20 @@ describe("project API", () => {
 		assert.equal(await readFile(tasksPath, "utf8"), "- [/] 첫째 (Obsidian에서 고침) 🆔 rpm-1\n");
 	});
 
+	it("edits and deletes a task, telling bad values from tasks that changed meanwhile", async () => {
+		await writeFile(tasksPath, "- [/] 첫째 🆔 rpm-1\n    설명\n- [ ] 둘째\n");
+		const path = "/api/projects/EEG/tasks";
+		const seen = { line: 0, raw: "첫째 🆔 rpm-1", description: ["설명"] };
+		const change = { seen, title: "첫째 고침 #글", priority: "high", description: ["새 설명"] };
+		assert.equal((await call("PUT", path, { ...change, title: "" })).status, 400);
+		assert.equal((await call("PUT", path, change)).status, 200);
+		assert.equal(await readFile(tasksPath, "utf8"), "- [/] 첫째 고침 #글 ⏫ 🆔 rpm-1\n    새 설명\n- [ ] 둘째\n");
+		assert.equal((await call("DELETE", path, { seen })).status, 409);
+		const now = { line: 0, raw: "첫째 고침 #글 ⏫ 🆔 rpm-1", description: ["새 설명"] };
+		assert.equal((await call("DELETE", path, { seen: now })).status, 200);
+		assert.equal(await readFile(tasksPath, "utf8"), "- [ ] 둘째\n");
+	});
+
 	it("adds events to calendar.md and removes them", async () => {
 		const path = "/api/projects/EEG/events";
 		const calendar = join(vault, "10_Projects", "EEG", "calendar.md");
