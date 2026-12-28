@@ -14,7 +14,7 @@ import { maskSecrets } from "./secrets.ts";
 import { isRecord, parts } from "./sessions.ts";
 
 /** 말을 받을 세션. */
-export type TurnTarget = Pick<AgentStatus, "id" | "tool" | "place" | "server" | "cwd" | "state">;
+export type TurnTarget = Pick<AgentStatus, "id" | "tool" | "title" | "place" | "server" | "cwd" | "state">;
 
 /** 도는 동안 화면에 보일 줄. */
 export interface TurnLine {
@@ -47,6 +47,11 @@ export interface TurnView {
 export type SendProblem = "not claude" | "on a server" | "already running";
 
 export type Launch = (target: TurnTarget, args: string[]) => ChildProcessWithoutNullStreams;
+
+// Claude Code에서 대화를 열었을 때 어디서 보낸 말인지 보이게
+const SENT_MARK = "[GLaDOS에서 보냄]";
+const NAME_PREFIX = "GLaDOS · ";
+const NAME_CHARS = 60;
 
 const MAX_LINES = 40;
 const MAX_CHARS = 4000;
@@ -147,7 +152,7 @@ class ClaudeTurn {
 			"stdio",
 			"--resume",
 			target.id,
-			...(forked ? ["--fork-session"] : []),
+			...(forked ? ["--fork-session", "--name", forkName(target.title)] : []),
 		]);
 		this.child.on("error", (error: NodeJS.ErrnoException) =>
 			this.finish("failed", error.code === "ENOENT" ? "claude 명령이나 작업 폴더를 찾지 못했습니다" : error.message),
@@ -166,7 +171,12 @@ class ClaudeTurn {
 			request_id: randomUUID(),
 			request: { subtype: "initialize", hooks: { PreToolUse: [{ matcher: "*", hookCallbackIds: ["gate"] }] } },
 		});
-		this.write({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null, session_id: "" });
+		this.write({
+			type: "user",
+			message: { role: "user", content: marked(text) },
+			parent_tool_use_id: null,
+			session_id: "",
+		});
 	}
 
 	answer(askId: string, choice: string): boolean {
@@ -330,6 +340,18 @@ class ClaudeTurn {
 		this.view.asks = this.view.asks.filter((other) => other.id !== id);
 		ask?.resolve(choice);
 	}
+}
+
+/** /compact 같은 명령은 맨 앞에 있어야 해서 표시를 붙이지 않는다. */
+function marked(text: string): string {
+	return text.startsWith("/") ? text : `${SENT_MARK}\n${text}`;
+}
+
+/** 이어받은 새 세션의 이름. 이어받은 것을 또 이어받아도 앞머리는 하나. */
+function forkName(title: string): string {
+	const line = title.replace(SENT_MARK, "").replace(/\s+/g, " ").trim();
+	const name = line.startsWith(NAME_PREFIX) ? line.slice(NAME_PREFIX.length) : line;
+	return NAME_PREFIX + (name.length > NAME_CHARS ? `${name.slice(0, NAME_CHARS)}…` : name);
 }
 
 /** 허락 카드에 보일 내용: 무엇을 하는지 그대로 (명령, 파일 글). 줄이지 않는다. */

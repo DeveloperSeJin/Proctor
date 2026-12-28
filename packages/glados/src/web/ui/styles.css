@@ -957,6 +957,14 @@ math {
 	overflow-y: auto;
 }
 
+.open-command {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	align-items: baseline;
+	margin-top: 12px;
+}
+
 .agent-send {
 	margin-top: 12px;
 }

@@ -23,7 +23,7 @@ lines.on("line", async (line) => {
 	if (message.type !== "user") return;
 	out({ type: "system", subtype: "init", session_id: process.argv.includes("--fork-session") ? "new" : "old" });
 	const said = [];
-	for (const [index, text] of message.message.content.split("\\n").entries()) {
+	for (const [index, text] of message.message.content.split("\\n").filter((text) => text !== "[GLaDOS에서 보냄]").entries()) {
 		const tool_use_id = "t" + index;
 		if (text.startsWith("?")) {
 			const questions = [{ question: text, options: [{ label: "A" }, { label: "B" }] }];
@@ -45,6 +45,7 @@ lines.on("close", () => process.exit(0));
 const target: TurnTarget = {
 	id: "old",
 	tool: "Claude Code",
+	title: "EEG 전처리",
 	place: undefined,
 	server: undefined,
 	cwd: ".",
@@ -92,16 +93,20 @@ describe("ClaudeTurns", () => {
 		const view = await until(turns, ended);
 		assert.equal(view.state, "done");
 		assert.equal(view.lines.at(-1)?.text, "allow allow deny blocked allow");
-		assert.ok(!args[0].includes("--fork-session"));
+		assert.ok(!args[0].includes("--fork-session") && !args[0].includes("--name"));
 	});
 
 	it("continues an open session in a new one, and passes on the answer to a question", async () => {
-		const { turns } = start();
+		const { turns, args } = start();
 		turns.send({ ...target, state: "idle" }, "?어느 것");
 		const [ask] = (await until(turns, asking("어느 것"))).asks;
 		turns.answer(ask.id, "B");
 		const view = await until(turns, ended);
 		assert.deepEqual([view.sessionId, view.lines.at(-1)?.text], ["new", '{"?어느 것":"B"}']);
+		assert.equal(args[0].at(-1), "GLaDOS · EEG 전처리");
+		turns.send({ ...target, state: "idle", title: "GLaDOS · EEG 전처리" }, "?또");
+		assert.equal(args[1].at(-1), "GLaDOS · EEG 전처리");
+		turns.dispose();
 	});
 
 	it("stops, and reports a claude that cannot start", async () => {

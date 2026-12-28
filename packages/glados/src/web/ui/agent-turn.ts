@@ -66,6 +66,36 @@ function TurnAskCard(props: { ask: TurnAsk; onAnswer: (choice: string) => void }
 	});
 }
 
+/** Claude Code에서 이 세션을 여는 명령. 열려 있는 세션과 서버의 것에는 없다. */
+export function OpenCommand(props: { agent: AgentStatus }): ReactNode {
+	const { id, tool, state, server, place, cwd } = props.agent;
+	const [copied, setCopied] = useState(false);
+	if (tool !== "Claude Code" || state !== "closed" || server !== undefined) return null;
+	const isWindows = place === undefined && /^[A-Za-z]:/.test(cwd);
+	const folder = `'${cwd.replaceAll("'", isWindows ? "''" : "'\\''")}'`;
+	const command = `cd ${folder}${isWindows ? ";" : " &&"} claude --resume ${id}`;
+	const where = place === undefined ? "터미널" : `WSL(${place}) 터미널`;
+	return h(
+		"div",
+		{ className: "open-command small" },
+		h("span", { className: "faint" }, `${where}에서 이 대화 열기`),
+		h("code", { className: "path" }, command),
+		h(
+			"button",
+			{
+				type: "button",
+				className: "link",
+				onClick: () =>
+					void navigator.clipboard.writeText(command).then(
+						() => setCopied(true),
+						() => {},
+					),
+			},
+			copied ? "복사함" : "복사",
+		),
+	);
+}
+
 /** 말 보내는 칸. 보낼 수 없는 세션이면 까닭을 적는다. */
 export function SendForm(props: { agent: AgentStatus; onSent: () => void }): ReactNode {
 	const { agent } = props;

@@ -3,7 +3,7 @@
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
 import type { AgentList, AgentState, AgentStatus } from "../../work/agents.ts";
 import type { TurnView } from "../../work/claude-turns.ts";
-import { SendForm, TurnStatus } from "./agent-turn.ts";
+import { OpenCommand, SendForm, TurnStatus } from "./agent-turn.ts";
 import { fetchAgents, fetchTurns } from "./api.ts";
 import { renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 
@@ -156,6 +156,7 @@ function AgentLine(props: {
 			),
 			h("p", { className: "faint small" }, agent.state === "asking" ? "물어본 것" : "마지막 답"),
 			h("div", { className: "md" }, ...renderMarkdown(agent.answer ?? "아직 답이 없습니다")),
+			isRunning ? null : h(OpenCommand, { agent }),
 			isRunning ? null : h(SendForm, { agent, onSent: onChanged }),
 		),
 	);
