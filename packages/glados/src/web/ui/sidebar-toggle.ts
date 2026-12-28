@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 // 왼쪽 메뉴 접기: 메뉴 위의 단추나 Ctrl+B(맥은 ⌘B). 접은 것은 이 브라우저가 기억한다.
+
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
+import { t } from "../../language.ts";
 
 const KEY = "glados-sidebar-closed";
 
@@ -27,7 +29,7 @@ export function useSidebar(): { open: boolean; toggle: () => void } {
 
 /** 메뉴를 접고 펴는 단추. 접은 뒤에도 남는다. */
 export function SidebarToggle(props: { open: boolean; onToggle: () => void }): ReactNode {
-	const label = props.open ? "메뉴 접기" : "메뉴 펴기";
+	const label = props.open ? t`메뉴 접기` : t`메뉴 펴기`;
 	return h(
 		"button",
 		{

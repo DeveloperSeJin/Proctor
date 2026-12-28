@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 // 설정 화면 (docs/design.md 8-2): 모델·볼트·작업 기록·서버·접속. 저장하면 다시 켜지 않아도 바로 적용된다.
+
 import { createElement as h, type ReactNode, useEffect, useState } from "react";
+import { LANGUAGES, type Language, languageFrom, say, setLanguage, t } from "../../language.ts";
 import { MAX_SCREENSAVER_MINUTES } from "../../screensaver-minutes.ts";
 import type { Settings } from "../../settings-file.ts";
 import type { SettingsView } from "../settings.ts";
@@ -12,6 +14,8 @@ const ENGINE: Record<EngineStatus["state"], string> = {
 	off: "꺼짐",
 	failed: "켜지 못함",
 };
+
+const LANGUAGE_NAME: Record<Language, string> = { ko: "한국어", en: "English" };
 
 type Change = { target: { value: string } };
 
@@ -33,10 +37,10 @@ export function SettingsScreen(props: { engine: EngineStatus; onShowSaver: () =>
 		setTyped(NOTHING_TYPED);
 	};
 	useEffect(() => {
-		load().catch((reason: unknown) => setMessage({ level: "error", text: `설정을 읽지 못했습니다: ${reason}` }));
+		load().catch((reason: unknown) => setMessage({ level: "error", text: t`설정을 읽지 못했습니다: ${reason}` }));
 	}, []);
 	const note = message === undefined ? null : h("p", { className: `notice ${message.level}` }, message.text);
-	if (view === undefined || draft === undefined) return note ?? h("p", { className: "faint" }, "읽는 중");
+	if (view === undefined || draft === undefined) return note ?? h("p", { className: "faint" }, t`읽는 중`);
 
 	const change = (part: Partial<Settings>) => {
 		setDraft({ ...draft, ...part });
@@ -59,7 +63,7 @@ export function SettingsScreen(props: { engine: EngineStatus; onShowSaver: () =>
 			items: draft[field].map((name) => ({
 				name,
 				state: !view.settings[field].includes(name)
-					? "저장 전"
+					? t`저장 전`
 					: field === "otherHomes"
 						? shown(view.homes.some((home) => home.path === name && home.reachable))
 						: "",
@@ -79,8 +83,10 @@ export function SettingsScreen(props: { engine: EngineStatus; onShowSaver: () =>
 		setBusy(true);
 		try {
 			await saveSettings(next);
+			// 서버가 알려 주기를 기다리지 않는다: 아래 "저장했습니다"부터 새 언어로
+			setLanguage(next.language);
 			await load();
-			setMessage({ level: "info", text: "저장했습니다. 바로 적용됩니다." });
+			setMessage({ level: "info", text: t`저장했습니다. 바로 적용됩니다.` });
 		} catch (reason) {
 			setMessage({ level: "error", text: reason instanceof Error ? reason.message : String(reason) });
 		}
@@ -98,19 +104,38 @@ export function SettingsScreen(props: { engine: EngineStatus; onShowSaver: () =>
 				if (changed && !busy) void save();
 			},
 		},
-		h("h1", null, "설정"),
-		h("p", { className: "summary" }, "고치고 저장하면 바로 적용됩니다. 환경 변수보다 여기서 저장한 것이 먼저입니다."),
+		h("h1", null, t`설정`),
+		h(
+			"p",
+			{ className: "summary" },
+			t`고치고 저장하면 바로 적용됩니다. 환경 변수보다 여기서 저장한 것이 먼저입니다.`,
+		),
 		h(
 			Field,
-			{ title: "모델", state: ENGINE[props.engine.state] },
+			// 읽지 못하는 언어로 바꿨어도 찾을 수 있게 두 언어로 적는다
+			{ title: "언어 · Language", state: "" },
 			h(
 				"select",
 				{
-					"aria-label": "모델",
+					"aria-label": "언어 · Language",
+					value: draft.language,
+					onChange: (event: Change) => change({ language: languageFrom(event.target.value) }),
+				},
+				...LANGUAGES.map((name) => h("option", { key: name, value: name }, LANGUAGE_NAME[name])),
+			),
+			h("p", { className: "faint small" }, t`화면 글의 언어입니다. 볼트에 쓰는 작업 기록은 한국어 그대로입니다.`),
+		),
+		h(
+			Field,
+			{ title: t`모델`, state: say(ENGINE[props.engine.state]) },
+			h(
+				"select",
+				{
+					"aria-label": t`모델`,
 					value: draft.model,
 					onChange: (event: Change) => change({ model: event.target.value }),
 				},
-				h("option", { value: "" }, "GLaDOS 기본 모델"),
+				h("option", { value: "" }, t`GLaDOS 기본 모델`),
 				...models.map((model) => h("option", { key: model, value: model }, model)),
 			),
 			props.engine.message === undefined ? null : h("p", { className: "notice error" }, props.engine.message),
@@ -118,8 +143,8 @@ export function SettingsScreen(props: { engine: EngineStatus; onShowSaver: () =>
 		h(
 			Field,
 			{
-				title: "화면 보호기",
-				state: settings.screensaverMinutes === 0 ? "꺼짐" : `${settings.screensaverMinutes}분`,
+				title: t`화면 보호기`,
+				state: settings.screensaverMinutes === 0 ? t`꺼짐` : t`${settings.screensaverMinutes}분`,
 			},
 			h(
 				"div",
@@ -130,45 +155,45 @@ export function SettingsScreen(props: { engine: EngineStatus; onShowSaver: () =>
 					max: MAX_SCREENSAVER_MINUTES,
 					step: 1,
 					required: true,
-					"aria-label": "화면 보호기가 뜨기까지의 분",
+					"aria-label": t`화면 보호기가 뜨기까지의 분`,
 					value: Number.isNaN(draft.screensaverMinutes) ? "" : draft.screensaverMinutes,
 					// 다 지운 칸은 0(끔)이 아니라 빈 칸으로 둔다
 					onChange: (event: Change) => change({ screensaverMinutes: Number.parseInt(event.target.value, 10) }),
 				}),
-				h("button", { type: "button", className: "secondary", onClick: props.onShowSaver }, "지금 보기"),
+				h("button", { type: "button", className: "secondary", onClick: props.onShowSaver }, t`지금 보기`),
 			),
 			h(
 				"p",
 				{ className: "faint small" },
-				"이만큼(분) 아무것도 하지 않으면 뜹니다. GLaDOS를 처음 열 때도 잠깐 뜹니다. 0이면 둘 다 끕니다.",
+				t`이만큼(분) 아무것도 하지 않으면 뜹니다. GLaDOS를 처음 열 때도 잠깐 뜹니다. 0이면 둘 다 끕니다.`,
 			),
 		),
 		h(
 			Field,
-			{ title: "볼트", state: settings.vault === "" ? "정하지 않음" : shown(view.vaultReachable) },
+			{ title: t`볼트`, state: settings.vault === "" ? t`정하지 않음` : shown(view.vaultReachable) },
 			h("input", {
 				className: "mono",
-				"aria-label": "볼트",
+				"aria-label": t`볼트`,
 				value: draft.vault,
-				placeholder: "Obsidian 볼트 폴더의 전체 경로",
+				placeholder: t`Obsidian 볼트 폴더의 전체 경로`,
 				onChange: (event: Change) => change({ vault: event.target.value }),
 			}),
 		),
 		h(
 			Field,
-			{ title: "작업 기록을 읽는 홈 폴더", state: "" },
+			{ title: t`작업 기록을 읽는 홈 폴더`, state: "" },
 			...view.homes
 				.slice(0, 1)
-				.map((home) => h("p", { key: home.path, className: "faint small" }, `${home.path} · 이 컴퓨터, 늘 읽음`)),
+				.map((home) => h("p", { key: home.path, className: "faint small" }, t`${home.path} · 이 컴퓨터, 늘 읽음`)),
 			list("otherHomes", {
-				label: "더 읽을 홈 폴더",
-				example: "\\\\wsl.localhost\\<배포판>\\home\\<이름>",
-				hint: "WSL처럼 다른 홈 폴더에서 한 작업도 읽습니다.",
+				label: t`더 읽을 홈 폴더`,
+				example: t`\\\\wsl.localhost\\<배포판>\\home\\<이름>`,
+				hint: t`WSL처럼 다른 홈 폴더에서 한 작업도 읽습니다.`,
 			}),
 		),
 		h(
 			Field,
-			{ title: "매일 모으기", state: "" },
+			{ title: t`매일 모으기`, state: "" },
 			h(
 				"label",
 				{ className: "check" },
@@ -177,14 +202,14 @@ export function SettingsScreen(props: { engine: EngineStatus; onShowSaver: () =>
 					checked: draft.daily,
 					onChange: (event: { target: { checked: boolean } }) => change({ daily: event.target.checked }),
 				}),
-				"매일 23:50과 켤 때(지난 30일), 볼트에 작업 기록을 씁니다",
+				t`매일 23:50과 켤 때(지난 30일), 볼트에 작업 기록을 씁니다`,
 			),
 		),
 		h(
 			Field,
 			{
-				title: "학회 날짜 갱신",
-				state: `${settings.venueCheck ? "켜짐" : "꺼짐"} · 켠 뒤 ${view.venuePagesOpened}쪽 읽음`,
+				title: t`학회 날짜 갱신`,
+				state: t`${settings.venueCheck ? t`켜짐` : t`꺼짐`} · 켠 뒤 ${view.venuePagesOpened}쪽 읽음`,
 			},
 			h(
 				"label",
@@ -194,62 +219,62 @@ export function SettingsScreen(props: { engine: EngineStatus; onShowSaver: () =>
 					checked: draft.venueCheck,
 					onChange: (event: { target: { checked: boolean } }) => change({ venueCheck: event.target.checked }),
 				}),
-				"하루 한 번, 학회 탭에 넣은 학회의 공식 사이트를 열어 날짜를 갱신합니다",
+				t`하루 한 번, 학회 탭에 넣은 학회의 공식 사이트를 열어 날짜를 갱신합니다`,
 			),
 		),
 		h(
 			Field,
-			{ title: "기록을 읽어 올 서버", state: "" },
+			{ title: t`기록을 읽어 올 서버`, state: "" },
 			list("agentServers", {
-				label: "기록을 읽어 올 서버",
-				example: "ssh 별칭",
-				hint: "10분마다(에이전트 칸을 보는 동안은 1분마다) 접속해 실험 기록과 AI 세션을 읽기만 합니다. 매일 모으기가 켜져 있어야 합니다.",
+				label: t`기록을 읽어 올 서버`,
+				example: t`ssh 별칭`,
+				hint: t`10분마다(에이전트 칸을 보는 동안은 1분마다) 접속해 실험 기록과 AI 세션을 읽기만 합니다. 매일 모으기가 켜져 있어야 합니다.`,
 			}),
 		),
 		h(
 			Field,
-			{ title: "공유 서버 규칙", state: "" },
+			{ title: t`공유 서버 규칙`, state: "" },
 			list("sharedServers", {
-				label: "규칙을 거는 공유 서버",
-				example: "ssh 별칭",
-				hint: "여기 없는 서버로 가는 명령은 규칙으로 막지 않습니다.",
+				label: t`규칙을 거는 공유 서버`,
+				example: t`ssh 별칭`,
+				hint: t`여기 없는 서버로 가는 명령은 규칙으로 막지 않습니다.`,
 			}),
 		),
 		h(
 			Field,
-			{ title: "화면을 열 수 있는 주소", state: "" },
-			h("p", { className: "faint small" }, `${view.localHosts.join(", ")} · 늘 열림`),
+			{ title: t`화면을 열 수 있는 주소`, state: "" },
+			h("p", { className: "faint small" }, t`${view.localHosts.join(", ")} · 늘 열림`),
 			list("webHosts", {
-				label: "더 열 수 있는 주소",
-				example: "이름:포트",
-				hint: "Tailscale serve 이름처럼 이 컴퓨터 밖에서 열 주소입니다.",
+				label: t`더 열 수 있는 주소`,
+				example: t`이름:포트`,
+				hint: t`Tailscale serve 이름처럼 이 컴퓨터 밖에서 열 주소입니다.`,
 			}),
 		),
 		h(
 			Field,
 			{
-				title: "GitHub (읽기만)",
-				state: view.githubSent === undefined ? "꺼짐" : `켜짐 · 켠 뒤 ${view.githubSent}번 보냄`,
+				title: t`GitHub (읽기만)`,
+				state: view.githubSent === undefined ? t`꺼짐` : t`켜짐 · 켠 뒤 ${view.githubSent}번 보냄`,
 			},
 			h(
 				"p",
 				{ className: "faint small" },
-				"토큰은 파일에 저장하지 않으려고 여기서 받지 않습니다. 환경 변수 ",
+				t`토큰은 파일에 저장하지 않으려고 여기서 받지 않습니다. 환경 변수 `,
 				h("code", null, "GLADOS_GITHUB_TOKEN"),
-				"에 넣고 GLaDOS를 다시 켭니다.",
+				t`에 넣고 GLaDOS를 다시 켭니다.`,
 			),
 		),
 		h(
 			"div",
 			{ className: "row save" },
-			h("button", { type: "submit", className: "secondary", disabled: !changed || busy }, "저장"),
+			h("button", { type: "submit", className: "secondary", disabled: !changed || busy }, t`저장`),
 			note,
 		),
 	);
 }
 
 function shown(reachable: boolean): string {
-	return reachable ? "보임" : "보이지 않음";
+	return reachable ? t`보임` : t`보이지 않음`;
 }
 
 function Field(props: { title: string; state: string; children?: ReactNode }): ReactNode {
@@ -290,8 +315,13 @@ function ItemList(props: {
 				h("span", { className: "faint small" }, state),
 				h(
 					"button",
-					{ type: "button", className: "link", "aria-label": `${name} 빼기`, onClick: () => props.onRemove(name) },
-					"빼기",
+					{
+						type: "button",
+						className: "link",
+						"aria-label": t`${name} 빼기`,
+						onClick: () => props.onRemove(name),
+					},
+					t`빼기`,
 				),
 			),
 		),
@@ -314,7 +344,7 @@ function ItemList(props: {
 			h(
 				"button",
 				{ type: "button", className: "secondary", disabled: props.typed.trim() === "", onClick: props.onAdd },
-				"추가",
+				t`추가`,
 			),
 		),
 		h("p", { className: "faint small" }, props.hint),

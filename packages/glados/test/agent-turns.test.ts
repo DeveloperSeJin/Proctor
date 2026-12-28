@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { serverCommand, type TurnTarget, type TurnView } from "../src/work/agent-turn.ts";
 import { AgentTurns } from "../src/work/agent-turns.ts";
 import { unwrapShell } from "../src/work/codex-turn.ts";
-import { REPLY_HERE } from "../src/work/sessions.ts";
+import { replyHere } from "../src/work/sessions.ts";
 
 // 받은 말의 줄마다 Bash 호출 하나: 규칙 확인(hook) → 막히지 않으면 허락 요청. 결과를 모아 답한다
 const FAKE = `
@@ -51,7 +51,7 @@ let script = "";
 process.stdin.on("data", (chunk) => { script += chunk; }).on("end", () => {
 	const line = JSON.parse(Buffer.from(/b64decode\\("([^"]+)"/.exec(script)[1], "base64").toString());
 	if (line.type !== "user" || !line.message.content.startsWith("[GLaDOS에서 보냄]\\n")) process.exit(2);
-	if (!line.message.content.endsWith(${JSON.stringify(REPLY_HERE)})) process.exit(3);
+	if (!line.message.content.endsWith(${JSON.stringify(replyHere())})) process.exit(3);
 	if (line.message.content.includes("꺼짐")) { console.error("입력함 없음"); process.exit(1); }
 });
 `;

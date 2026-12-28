@@ -14,7 +14,7 @@ import {
 	readTail,
 } from "../src/work/agents.ts";
 import { workHome } from "../src/work/homes.ts";
-import { digestClaude, humanPrompt, REPLY_HERE } from "../src/work/sessions.ts";
+import { digestClaude, humanPrompt, replyHere } from "../src/work/sessions.ts";
 
 const AT = "2026-12-27T06:00:00.000Z";
 const lines = (...entries: object[]) => entries.map((entry) => JSON.stringify(entry)).join("\n");
@@ -214,7 +214,7 @@ describe("humanPrompt", () => {
 		const sent = {
 			type: "queued_command",
 			origin: { kind: "peer" },
-			prompt: `[GLaDOS에서 보냄]\n얼마나 남았어?\n\n${REPLY_HERE}`,
+			prompt: `[GLaDOS에서 보냄]\n얼마나 남았어?\n\n${replyHere()}`,
 		};
 		const reply = (to: string, message: string) =>
 			assistant({ type: "tool_use", id: "s", name: "SendMessage", input: { to, message } });

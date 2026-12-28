@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 // GLaDOS 코드가 바뀌면 화면을 스스로 새로 연다. 적던 글이나 대화가 사라질 수 있으면 멋대로 하지 않고 단추로 알린다.
+
 import { createElement as h, type ReactNode, useEffect, useState } from "react";
+import { t } from "../../language.ts";
 import type { CodeEvent } from "../code-watch.ts";
 import { applyCode } from "./api.ts";
 
@@ -33,8 +35,8 @@ export function CodeUpdate(props: { code: CodeEvent | undefined; hasChat: boolea
 			"p",
 			null,
 			applying
-				? "적용하는 중입니다. 도는 일이 있으면 끝난 뒤에 적용합니다."
-				: "GLaDOS가 새로 바뀌었습니다. 적용하면 지금 대화와 저장하지 않은 글이 화면에서 사라집니다.",
+				? t`적용하는 중입니다. 도는 일이 있으면 끝난 뒤에 적용합니다.`
+				: t`GLaDOS가 새로 바뀌었습니다. 적용하면 지금 대화와 저장하지 않은 글이 화면에서 사라집니다.`,
 		),
 		applying
 			? null
@@ -48,7 +50,7 @@ export function CodeUpdate(props: { code: CodeEvent | undefined; hasChat: boolea
 							if (!isOld) applyCode().catch(() => setApplying(false));
 						},
 					},
-					"적용",
+					t`적용`,
 				),
 	);
 }

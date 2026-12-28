@@ -1,9 +1,11 @@
 // 학회 공식 사이트 읽기: 하루 한 번 저절로(설정에서 끔), 또는 화면의 [공식 사이트에서 확인]. 밖으로 가는 것은 그 주소를 여는
 // GET 요청뿐이다. 날짜 뽑기는 ../vault/venue-page.ts, 파일을 고치는 규칙은 ../vault/venue-update.ts.
+
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { t } from "../language.ts";
 import { localDate } from "../vault/today.ts";
 import { editFile } from "../vault/tracked-write.ts";
 import { type PageDate, readVenuePage } from "../vault/venue-page.ts";
@@ -154,7 +156,7 @@ export class VenueChecks {
 	async #open(url: string): Promise<Page> {
 		let next = url;
 		for (let hop = 0; hop < 5; hop++) {
-			if (!isPublicAddress(next)) throw new Error("공개된 웹 주소가 아님");
+			if (!isPublicAddress(next)) throw new Error(t`공개된 웹 주소가 아님`);
 			this.sent++;
 			const response = await (this.options.fetch ?? fetch)(next, {
 				redirect: "manual",
@@ -169,7 +171,7 @@ export class VenueChecks {
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			return { url: next, html: await readText(response) };
 		}
-		throw new Error("주소가 계속 옮겨감");
+		throw new Error(t`주소가 계속 옮겨감`);
 	}
 
 	async #read(): Promise<Record<string, Saved>> {
@@ -202,7 +204,7 @@ async function readText(response: Response): Promise<string> {
 	const decoder = new TextDecoder();
 	for await (const chunk of response.body) {
 		text += decoder.decode(chunk as Uint8Array, { stream: true });
-		if (text.length > MAX_CHARS) throw new Error("페이지가 너무 큼");
+		if (text.length > MAX_CHARS) throw new Error(t`페이지가 너무 큼`);
 	}
 	return text;
 }

@@ -2,6 +2,7 @@
 // 오늘 화면 (docs/design.md 8-2): 날짜 + 한 줄 요약, 돌고 있는 실험, 모든 프로젝트의 할 일(마감 순, 누르면 그 프로젝트의 할 일 탭), 앞으로 2주 일정.
 
 import { createElement as h, type ReactNode, useState } from "react";
+import { t } from "../../language.ts";
 import type { TodayEvent, TodayTask } from "../../vault/today.ts";
 import type { RunningRun } from "../../work/running.ts";
 import { AgentsSection } from "./agents-section.ts";
@@ -19,12 +20,12 @@ export function TodayView(props: { data: TodayResponse }): ReactNode {
 		return h(
 			"section",
 			{ className: "card" },
-			h("h2", null, "볼트 위치를 모릅니다"),
+			h("h2", null, t`볼트 위치를 모릅니다`),
 			h(
 				"p",
 				null,
-				h("a", { className: "link", href: "#/settings" }, "설정"),
-				"에서 Obsidian 볼트 폴더를 정해 주세요.",
+				h("a", { className: "link", href: "#/settings" }, t`설정`),
+				t`에서 Obsidian 볼트 폴더를 정해 주세요.`,
 			),
 		);
 	const { today } = props.data;
@@ -37,14 +38,14 @@ export function TodayView(props: { data: TodayResponse }): ReactNode {
 		h(
 			"p",
 			{ className: "summary" },
-			`${running.length === 0 ? "" : `돌고 있는 실험 ${running.length}개 · `}할 일 ${today.tasks.length}개 · 마감 지남 ${overdue}개 · 앞으로 2주 일정 ${today.events.length}개`,
+			t`${running.length === 0 ? "" : t`돌고 있는 실험 ${running.length}개 · `}할 일 ${today.tasks.length}개 · 마감 지남 ${overdue}개 · 앞으로 2주 일정 ${today.events.length}개`,
 		),
 		limits.length === 0
 			? null
 			: h(
 					"section",
 					{ className: "section" },
-					h("h2", null, "공유 서버 한도"),
+					h("h2", null, t`공유 서버 한도`),
 					...limits.map((limit) => h("p", { key: limit, className: "notice warning" }, limit)),
 				),
 		h(AgentsSection, { project: undefined, projects: today.projects }),
@@ -57,7 +58,7 @@ export function TodayView(props: { data: TodayResponse }): ReactNode {
 			: h(
 					"section",
 					{ className: "section" },
-					h("h2", null, "볼트에서 고칠 것"),
+					h("h2", null, t`볼트에서 고칠 것`),
 					...today.warnings.map((warning) => h("p", { key: warning, className: "faint small" }, warning)),
 				),
 	);
@@ -67,7 +68,7 @@ function RunningSection(props: { running: RunningRun[]; projects: { name: string
 	return h(
 		"section",
 		{ className: "section" },
-		h("h2", null, "돌고 있는 것"),
+		h("h2", null, t`돌고 있는 것`),
 		...props.running.map((run) =>
 			h(
 				"div",
@@ -80,7 +81,7 @@ function RunningSection(props: { running: RunningRun[]; projects: { name: string
 					{ className: "faint small" },
 					[
 						run.server,
-						props.projects.find((project) => project.name === run.project)?.title ?? "프로젝트 없음",
+						props.projects.find((project) => project.name === run.project)?.title ?? t`프로젝트 없음`,
 						elapsed(run.start),
 					]
 						.filter((part) => part !== undefined)
@@ -93,7 +94,7 @@ function RunningSection(props: { running: RunningRun[]; projects: { name: string
 
 function elapsed(start: string): string {
 	const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(start)) / 60_000));
-	return minutes < 60 ? `${minutes}분째` : `${Math.floor(minutes / 60)}시간 ${minutes % 60}분째`;
+	return minutes < 60 ? t`${minutes}분째` : t`${Math.floor(minutes / 60)}시간 ${minutes % 60}분째`;
 }
 
 // 오늘 화면에 처음 보일 할 일 수 (나머지는 "모두 보기")
@@ -105,14 +106,14 @@ function TaskSection(props: { tasks: TodayTask[] }): ReactNode {
 	return h(
 		Unfold,
 		{ as: "section", className: "section", state: all },
-		h("h2", null, "할 일"),
-		props.tasks.length === 0 ? h("p", { className: "faint" }, "끝나지 않은 할 일이 없습니다.") : null,
+		h("h2", null, t`할 일`),
+		props.tasks.length === 0 ? h("p", { className: "faint" }, t`끝나지 않은 할 일이 없습니다.`) : null,
 		...shown.map((task, index) => h(TaskRow, { key: `${task.project}-${index}`, task })),
 		props.tasks.length > FIRST_TASKS && !all
 			? h(
 					"button",
 					{ type: "button", className: "link", onClick: () => setAll(true) },
-					`모두 보기 (${props.tasks.length})`,
+					t`모두 보기 (${props.tasks.length})`,
 				)
 			: null,
 	);
@@ -126,7 +127,7 @@ function TaskRow(props: { task: TodayTask }): ReactNode {
 		{ className: "row link-row", href: routeHash({ kind: "project", name: task.project, tab: "tasks" }) },
 		h("span", { className: `status ${task.status}` }, STATUS_ICON[task.status]),
 		h("span", { className: "title" }, ...renderInline(task.title)),
-		urgent ? h("span", { className: "pill" }, "급함") : null,
+		urgent ? h("span", { className: "pill" }, t`급함`) : null,
 		...task.tags.map((tag) => h("span", { key: tag, className: "tag" }, `#${tag}`)),
 		h("span", { className: "grow" }),
 		h("span", { className: "faint small" }, ...renderInline(task.projectTitle)),
@@ -140,17 +141,17 @@ function EventSection(props: {
 	projects: { name: string; title: string }[];
 }): ReactNode {
 	const titleOf = (name: string | undefined) =>
-		name === undefined ? "볼트" : (props.projects.find((project) => project.name === name)?.title ?? name);
+		name === undefined ? t`볼트` : (props.projects.find((project) => project.name === name)?.title ?? name);
 	return h(
 		"section",
 		{ className: "section" },
-		h("h2", null, "일정"),
-		props.events.length === 0 ? h("p", { className: "faint" }, "앞으로 2주 동안 일정이 없습니다.") : null,
+		h("h2", null, t`일정`),
+		props.events.length === 0 ? h("p", { className: "faint" }, t`앞으로 2주 동안 일정이 없습니다.`) : null,
 		...props.events.map((event, index) =>
 			h(
 				"div",
 				{ key: `${event.date}-${index}`, className: "row" },
-				h("span", { className: "date mono" }, event.date === props.today ? "오늘" : event.date.slice(5)),
+				h("span", { className: "date mono" }, event.date === props.today ? t`오늘` : event.date.slice(5)),
 				h("span", { className: "time mono faint" }, event.time ?? ""),
 				h("span", { className: "title" }, ...renderInline(event.title)),
 				event.end === undefined ? null : h("span", { className: "faint small" }, `~ ${event.end.slice(5)}`),
@@ -158,7 +159,7 @@ function EventSection(props: {
 				h(
 					"span",
 					{ className: "faint small" },
-					...renderInline(event.venue === undefined ? titleOf(event.project) : "학회"),
+					...renderInline(event.venue === undefined ? titleOf(event.project) : t`학회`),
 				),
 			),
 		),
@@ -166,5 +167,5 @@ function EventSection(props: {
 }
 
 function dueLabel(task: TodayTask): string {
-	return task.overdue ? `${task.due?.slice(5)} 지남` : (task.due?.slice(5) ?? "");
+	return task.overdue ? t`${task.due?.slice(5)} 지남` : (task.due?.slice(5) ?? "");
 }

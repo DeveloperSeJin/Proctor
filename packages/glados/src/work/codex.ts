@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import type { Readable } from "node:stream";
 import { createZstdDecompress } from "node:zlib";
 import type { WorkHome } from "./homes.ts";
-import { isRecord, jsonLines, parts, SENT_MARK, withoutMark } from "./sessions.ts";
+import { isRecord, jsonLines, parts, withoutMark } from "./sessions.ts";
 
 /** 세션에서 있었던 일 하나. 글은 원문 그대로라, 쓰는 쪽이 비밀을 가린다. start = 답하기 시작, stop = 답을 마침(중단 포함). */
 export interface CodexEvent {
@@ -191,7 +191,7 @@ function typedText(text: string): string {
 	const reply = /<send_user_message_question_reply>([\s\S]*?)<\/send_user_message_question_reply>/.exec(text);
 	if (reply !== null) return answers(reply[1]);
 	// GLaDOS 웹에서 보낸 말의 앞머리는 Codex 화면에서만 필요하다
-	if (text.startsWith(SENT_MARK)) return withoutMark(text);
+	if (withoutMark(text) !== text) return withoutMark(text);
 	const attached = /^# Files mentioned by the user:[\s\S]*?^## My request[^\n]*:\n/m.exec(text);
 	return (attached === null ? text : text.slice(attached[0].length)).trim();
 }

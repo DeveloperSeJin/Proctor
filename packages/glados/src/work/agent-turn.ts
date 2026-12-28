@@ -1,5 +1,6 @@
 // 웹에서 세션 하나에 보낸 말 하나: 화면에 보일 모습, 묻는 카드, 공유 서버 승인과 규칙, 그 세션이 있는 곳에서 명령 켜기.
 // Claude Code는 claude-turn.ts, Codex는 codex-turn.ts, 여러 개를 다루는 것은 agent-turns.ts.
+
 import { type ChildProcessWithoutNullStreams, execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -7,11 +8,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { classifyCommand } from "../irreversible.ts";
+import { say, t } from "../language.ts";
 import { SSH_OPTIONS } from "../servers/agent-runs.ts";
 import { type BlockedRule, blockedOnSharedServer, judgeOnServer } from "../servers/rules.ts";
 import type { AgentStatus } from "./agents.ts";
 import { maskSecrets } from "./secrets.ts";
-import { isRecord, SENT_MARK } from "./sessions.ts";
+import { isRecord, sentMark } from "./sessions.ts";
 
 /** 말을 받을 세션. */
 export type TurnTarget = Pick<AgentStatus, "id" | "tool" | "place" | "server" | "cwd" | "state" | "project"> & {
@@ -67,6 +69,7 @@ const MAX_LINES = 40;
 const MAX_CHARS = 4000;
 const TOOL_CHARS = 200;
 
+// 카드의 선택지는 한국어로 주고받고, 화면(ask-card.ts)이 보일 때 옮긴다
 const DENY = "실행하지 않음";
 const ALLOW = "실행";
 const ALLOW_ALL = "이번 답 동안 모두 허락";
@@ -125,14 +128,14 @@ export abstract class AgentTurn {
 
 	/** 공유 서버에서 켜는 것은 매번 승인 (docs/servers.md 3장). 승인하기 전에는 접속하지 않는다. */
 	private async startOnServer(alias: string): Promise<void> {
-		const title = `${this.serverNotice(alias)}\n\n폴더: ${this.target.cwd}\n보낼 말: ${this.text}\n\n보낼까요?`;
+		const title = t`${this.serverNotice(alias)}\n\n폴더: ${this.target.cwd}\n보낼 말: ${this.text}\n\n보낼까요?`;
 		if ((await this.ask("", title, ["보내지 않음", "보내기"])) !== "보내기") return this.finish("stopped");
 		try {
 			// 카드를 보는 동안 켜지거나 꺼졌을 수 있다
 			const now = await this.reread();
-			if (now === undefined) return this.finish("failed", "서버에서 이 세션을 찾지 못했습니다");
+			if (now === undefined) return this.finish("failed", t`서버에서 이 세션을 찾지 못했습니다`);
 			if ((now.state === "closed") !== (this.target.state === "closed"))
-				return this.finish("failed", "그사이 세션이 켜지거나 꺼졌습니다. 다시 보내 주세요");
+				return this.finish("failed", t`그사이 세션이 켜지거나 꺼졌습니다. 다시 보내 주세요`);
 			this.target = now;
 		} catch (error) {
 			return this.finish("failed", error instanceof Error ? error.message : String(error));
@@ -169,7 +172,7 @@ export abstract class AgentTurn {
 		child.on("error", (error: NodeJS.ErrnoException) =>
 			this.finish(
 				"failed",
-				error.code === "ENOENT" ? `${command[0]} 명령이나 작업 폴더를 찾지 못했습니다` : error.message,
+				error.code === "ENOENT" ? t`${command[0]} 명령이나 작업 폴더를 찾지 못했습니다` : error.message,
 			),
 		);
 		child.on("close", (code) => {
@@ -178,7 +181,7 @@ export abstract class AgentTurn {
 			else
 				this.finish(
 					this.stopping ? "stopped" : "failed",
-					shown(this.stderr) || `${command[0]}가 답하지 않고 꺼졌습니다`,
+					shown(this.stderr) || t`${command[0]}가 답하지 않고 꺼졌습니다`,
 				);
 		});
 		// 꺼진 뒤에 쓰면 나는 오류. 까닭은 close에서 적는다
@@ -233,7 +236,7 @@ export abstract class AgentTurn {
 		if (server === undefined) {
 			const blocked = typeof command === "string" ? blockedOnSharedServer(command, servers) : undefined;
 			if (blocked !== undefined) return { block: blocked };
-			return found === undefined ? undefined : { ask: `되돌릴 수 없는 일입니다. ${found.reason}` };
+			return found === undefined ? undefined : { ask: t`되돌릴 수 없는 일입니다. ${found.reason}` };
 		}
 		const judged = judgeOnServer({ tool, input, cwd, homeDir: server.homeDir });
 		if (judged === undefined || "block" in judged) return judged;
@@ -242,7 +245,7 @@ export abstract class AgentTurn {
 
 	/** 막았다고 화면에 적고, 에이전트에게 돌려줄 글을 준다. */
 	protected blocked(rule: BlockedRule, what: string): string {
-		this.addLine("error", `공유 서버 규칙으로 막았습니다: ${rule.reason}. ${what}`);
+		this.addLine("error", t`공유 서버 규칙으로 막았습니다: ${say(rule.reason)}. ${what}`);
 		return `NOT EXECUTED. A shared-server rule blocked it; approval cannot change this. ${rule.advice}`;
 	}
 
@@ -254,7 +257,7 @@ export abstract class AgentTurn {
 		reason: string | undefined,
 	): Promise<boolean> {
 		if (this.allowAll && reason === undefined) return true;
-		const title = `${reason ?? `${who}가 허락을 묻습니다`}.\n\n${detail}\n\n실행할까요?`;
+		const title = t`${reason ?? t`${who}가 허락을 묻습니다`}.\n\n${detail}\n\n실행할까요?`;
 		const choice = await this.ask(requestId, title, reason === undefined ? [DENY, ALLOW_ALL, ALLOW] : [DENY, ALLOW]);
 		if (choice === ALLOW_ALL) this.allowAll = true;
 		return choice === ALLOW || choice === ALLOW_ALL;
@@ -290,7 +293,7 @@ export function isSlashCommand(text: string): boolean {
 
 /** 어디서 보낸 말인지 앞에 적는다. 명령은 맨 앞에 있어야 해서 그대로 둔다. */
 export function marked(text: string): string {
-	return isSlashCommand(text) ? text : `${SENT_MARK}\n${text}`;
+	return isSlashCommand(text) ? text : `${sentMark()}\n${text}`;
 }
 
 /** 도구가 하려는 일을 한 줄로. */

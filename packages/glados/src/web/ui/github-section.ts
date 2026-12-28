@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 // 프로젝트 개요의 "GitHub" 칸: 저장소마다 열린 PR과 최근 커밋, [지금 읽기]. 볼트의 github:에 저장소가 없으면 보이지 않는다.
+
 import { createElement as h, type ReactNode, useEffect, useState } from "react";
+import { t } from "../../language.ts";
 import type { GitHubView, RepoView } from "../github-routes.ts";
 import { fetchGitHub } from "./api.ts";
 import { renderInline } from "./markdown.ts";
@@ -31,22 +33,23 @@ export function GitHubSection(props: { project: string }): ReactNode {
 			? h(
 					"p",
 					{ className: "faint small" },
-					"꺼져 있어 새로 읽지 않습니다. 켜려면 환경 변수 GLADOS_GITHUB_TOKEN에 읽기 전용 토큰을 넣고 GLaDOS를 다시 켭니다.",
+					t`꺼져 있어 새로 읽지 않습니다. 켜려면 환경 변수 GLADOS_GITHUB_TOKEN에 읽기 전용 토큰을 넣고 GLaDOS를 다시 켭니다.`,
 				)
 			: h(
 					"button",
 					{ type: "button", className: "secondary", disabled: busy, onClick: () => load(true) },
-					busy ? "읽는 중" : "지금 읽기",
+					busy ? t`읽는 중` : t`지금 읽기`,
 				),
 		...(view?.problems ?? []).map((problem) => h("p", { key: problem, className: "notice warning" }, problem)),
-		error === undefined ? null : h("p", { className: "notice error" }, `GitHub 칸을 읽지 못했습니다: ${error}`),
+		error === undefined ? null : h("p", { className: "notice error" }, t`GitHub 칸을 읽지 못했습니다: ${error}`),
 	);
 }
 
 function RepoLines(props: { repo: RepoView }): ReactNode {
 	const { repo, fetchedAt, open, commits } = props.repo;
 	const url = `https://github.com/${repo}`;
-	const summary = fetchedAt === undefined ? "아직 읽지 않음" : `열린 PR ${open.length}개 · ${when(fetchedAt)}에 읽음`;
+	const summary =
+		fetchedAt === undefined ? t`아직 읽지 않음` : t`열린 PR ${open.length}개 · ${when(fetchedAt)}에 읽음`;
 	return h(
 		"div",
 		null,
@@ -56,7 +59,7 @@ function RepoLines(props: { repo: RepoView }): ReactNode {
 				key: pull.number,
 				url: `${url}/pull/${pull.number}`,
 				title: `PR ${pull.number} ${pull.title}`,
-				detail: `${pull.draft ? "초안 · " : ""}${pull.head} → ${pull.base}`,
+				detail: `${pull.draft ? t`초안 · ` : ""}${pull.head} → ${pull.base}`,
 			}),
 		),
 		...commits.map((commit) =>

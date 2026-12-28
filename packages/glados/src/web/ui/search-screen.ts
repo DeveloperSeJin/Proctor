@@ -1,7 +1,9 @@
 /// <reference lib="dom" />
 // 검색 화면 (docs/design.md 8-2): 검색 상자 + 범위. [찾기]는 볼트 낱말 검색, [GLaDOS에게 묻기]는 같은 글을 대화로 보낸다.
 // 검색어는 주소에 둔다 (뒤로 가면 결과가 그대로).
+
 import { createElement as h, type ReactNode, useEffect, useState } from "react";
+import { t } from "../../language.ts";
 import type { SearchHit, SearchResult } from "../../search/search.ts";
 import { fetchSearch } from "./api.ts";
 import { renderInline } from "./markdown.ts";
@@ -47,7 +49,7 @@ export function SearchScreen(props: SearchProps): ReactNode {
 	return h(
 		"div",
 		null,
-		h("h1", null, "검색"),
+		h("h1", null, t`검색`),
 		h(
 			"form",
 			{
@@ -60,15 +62,15 @@ export function SearchScreen(props: SearchProps): ReactNode {
 			h("input", {
 				type: "search",
 				autoFocus: true,
-				placeholder: "볼트에서 찾을 낱말, 또는 물어볼 말",
-				"aria-label": "검색어",
+				placeholder: t`볼트에서 찾을 낱말, 또는 물어볼 말`,
+				"aria-label": t`검색어`,
 				value: text,
 				onChange: (event: { target: { value: string } }) => setText(event.target.value),
 			}),
 			h(
 				"select",
 				{
-					"aria-label": "찾을 범위",
+					"aria-label": t`찾을 범위`,
 					value: scope ?? "",
 					onChange: (event: { target: { value: string } }) => {
 						const within = event.target.value === "" ? undefined : event.target.value;
@@ -76,10 +78,10 @@ export function SearchScreen(props: SearchProps): ReactNode {
 						if (query !== "") search(within);
 					},
 				},
-				h("option", { value: "" }, "모든 프로젝트"),
+				h("option", { value: "" }, t`모든 프로젝트`),
 				...props.projects.map((option) => h("option", { key: option.name, value: option.name }, option.title)),
 			),
-			h("button", { type: "submit", className: "primary" }, "찾기"),
+			h("button", { type: "submit", className: "primary" }, t`찾기`),
 			h(
 				"button",
 				{
@@ -88,23 +90,23 @@ export function SearchScreen(props: SearchProps): ReactNode {
 					disabled: onAsk === undefined || text.trim() === "",
 					onClick: () => onAsk?.(text.trim()),
 				},
-				"GLaDOS에게 묻기",
+				t`GLaDOS에게 묻기`,
 			),
 		),
-		error === undefined ? null : h("p", { className: "notice error" }, `찾지 못했습니다: ${error}`),
-		query !== "" && result === undefined && error === undefined ? h("p", { className: "faint" }, "찾는 중") : null,
+		error === undefined ? null : h("p", { className: "notice error" }, t`찾지 못했습니다: ${error}`),
+		query !== "" && result === undefined && error === undefined ? h("p", { className: "faint" }, t`찾는 중`) : null,
 		result === undefined ? null : h(Results, { result }),
 	);
 }
 
 function Results(props: { result: SearchResult }): ReactNode {
 	const { hits, total, missing } = props.result;
-	if (total === 0) return h("p", { className: "faint" }, "볼트에 없는 말입니다.");
+	if (total === 0) return h("p", { className: "faint" }, t`볼트에 없는 말입니다.`);
 	return h(
 		"section",
 		{ className: "section" },
-		h("h2", null, `찾은 글 ${total}개${total > hits.length ? ` 중 ${hits.length}개` : ""}`),
-		missing.length === 0 ? null : h("p", { className: "notice" }, `이 글들에 없는 낱말: ${missing.join(", ")}`),
+		h("h2", null, t`찾은 글 ${total}개${total > hits.length ? t` 중 ${hits.length}개` : ""}`),
+		missing.length === 0 ? null : h("p", { className: "notice" }, t`이 글들에 없는 낱말: ${missing.join(", ")}`),
 		...hits.map((hit) => h(HitView, { key: hit.path, hit })),
 	);
 }

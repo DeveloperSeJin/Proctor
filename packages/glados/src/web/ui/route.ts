@@ -9,7 +9,9 @@
 //   #/venues         학회
 //   #/new            새 프로젝트
 //   #/f/<볼트 안 경로>   볼트의 글 하나 읽기 (작업 기록, 찾은 파일)
+
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { say, t } from "../../language.ts";
 import { moveScreen, screenMove } from "./screen-move.ts";
 
 /** 프로젝트 탭. 실험 탭은 11-30에 뺐다 (docs/plan.md 4장 12번). */
@@ -182,26 +184,26 @@ const TAB_LABEL: Record<ProjectTab, string> = {
 
 /** 탭 이름 (화면 글). */
 export function tabLabel(tab: ProjectTab): string {
-	return TAB_LABEL[tab];
+	return say(TAB_LABEL[tab]);
 }
 
 /** 입력창 이름표의 "· <지금 화면>" 부분. */
 export function screenLabel(route: Route, projectTitle: string | undefined): string {
 	switch (route.kind) {
 		case "today":
-			return "오늘";
+			return t`오늘`;
 		case "project":
 			return `${projectTitle ?? route.name} · ${tabLabel(route.tab)}`;
 		case "search":
-			return "검색";
+			return t`검색`;
 		case "document":
 			return route.path.split("/").at(-1)?.replace(/\.md$/, "") ?? route.path;
 		case "settings":
-			return "설정";
+			return t`설정`;
 		case "venues":
-			return "학회";
+			return t`학회`;
 		case "new-project":
-			return "새 프로젝트";
+			return t`새 프로젝트`;
 	}
 }
 

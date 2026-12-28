@@ -6,8 +6,10 @@
 //   POST /api/agents/send    {id, text}, 새 세션이면 {place, tool, cwd, text}
 //   POST /api/agents/answer  {id, choice}  id = 허락 카드
 //   POST /api/agents/stop    {id}
+
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { t } from "../language.ts";
 import { fetchAgentSessions } from "../servers/agent-sessions.ts";
 import type { TurnTarget } from "../work/agent-turn.ts";
 import type { AgentTurns } from "../work/agent-turns.ts";
@@ -77,7 +79,7 @@ export async function handleAgents(
 				if (server !== undefined) {
 					const source = context.servers.find(({ alias }) => alias === server.alias);
 					const failure =
-						source === undefined ? `${server.alias}: 설정에 없는 서버입니다` : await fetchAgentSessions(source);
+						source === undefined ? t`${server.alias}: 설정에 없는 서버입니다` : await fetchAgentSessions(source);
 					if (failure !== undefined) throw new Error(failure);
 				}
 				return agent.isNew === true ? agent : await find();

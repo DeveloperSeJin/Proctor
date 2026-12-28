@@ -3,12 +3,13 @@
 // 새 노트 쓰기, 노트 열어 고치기(자동 저장)와 버리기. 그사이 Obsidian에서 바뀌었으면 저장하지 않고 알린다. 이미지를 붙여 넣으면 attachments/에 저장하고 ![[파일]]로 넣는다.
 
 import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { say, t } from "../../language.ts";
 import { occurrencesBetween } from "../../vault/calendar.ts";
 import type { Note, NoteSummary } from "../../vault/notes.ts";
 import type { ProjectView } from "../../vault/project-view.ts";
 import { createNote, deleteNote, fetchNote, imageUrl, saveNote, uploadImage } from "./api.ts";
 import { AutoSaver, type SaveState } from "./auto-save.ts";
-import { addMonths, dateTitle, monthCells, todayLocal } from "./dates.ts";
+import { addMonths, dateTitle, monthCells, monthTitle, todayLocal, weekdayNames } from "./dates.ts";
 import { EventList } from "./events.ts";
 import { hasLatex, imagesIn, renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 import { goBack, routeHash, useVisitDay } from "./route.ts";
@@ -65,7 +66,7 @@ export function NotesTab(props: {
 			"div",
 			{ className: "month-head" },
 			h("button", { type: "button", className: "secondary", onClick: () => setMonth(addMonths(month, -1)) }, "‹"),
-			h("span", { className: "month-title" }, `${month.slice(0, 4)}년 ${Number(month.slice(5))}월`),
+			h("span", { className: "month-title" }, monthTitle(month)),
 			h("button", { type: "button", className: "secondary", onClick: () => setMonth(addMonths(month, 1)) }, "›"),
 			h(
 				"button",
@@ -77,13 +78,13 @@ export function NotesTab(props: {
 						setSelected(today);
 					},
 				},
-				"오늘",
+				t`오늘`,
 			),
 		),
 		h(
 			Unfold,
 			{ className: "calendar", state: month },
-			...["일", "월", "화", "수", "목", "금", "토"].map((day) => h("div", { key: day, className: "weekday" }, day)),
+			...weekdayNames().map((day) => h("div", { key: day, className: "weekday" }, day)),
 			...monthCells(month).map((date, index) =>
 				date === undefined
 					? h("div", { key: `empty-${index}`, className: "day empty" })
@@ -115,16 +116,16 @@ export function NotesTab(props: {
 							className: "row link-row",
 							href: routeHash({ kind: "document", path: record.path }),
 						},
-						h("span", { className: "title" }, ...renderInline(record.title)),
+						h("span", { className: "title" }, ...renderInline(say(record.title))),
 					),
 				),
-			notesOn(selected).length === 0 ? h("p", { className: "faint small" }, "이 날의 연구노트가 없습니다.") : null,
+			notesOn(selected).length === 0 ? h("p", { className: "faint small" }, t`이 날의 연구노트가 없습니다.`) : null,
 			h(
 				"button",
 				{ type: "button", className: "secondary", onClick: () => setEditing({ kind: "new" }) },
-				"이 날짜에 연구노트 쓰기",
+				t`이 날짜에 연구노트 쓰기`,
 			),
-			h("h2", null, "일정"),
+			h("h2", null, t`일정`),
 			h(EventList, {
 				project: props.name,
 				events: occurrencesBetween(props.view.events, selected, selected),
@@ -190,16 +191,16 @@ export function NewNoteForm(props: {
 					.catch((reason: unknown) => setError(String(reason)));
 			},
 		},
-		h("h2", null, `${dateTitle(props.date)} · 새 연구노트`),
+		h("h2", null, t`${dateTitle(props.date)} · 새 연구노트`),
 		h("input", {
-			placeholder: "제목",
+			placeholder: t`제목`,
 			autoFocus: true,
 			value: title,
 			onChange: (event: { target: { value: string } }) => setTitle(event.target.value),
 		}),
 		h("textarea", {
 			rows: 12,
-			placeholder: "내용 (마크다운)",
+			placeholder: t`내용 (마크다운)`,
 			value: body,
 			onChange: (event: { target: { value: string } }) => setBody(event.target.value),
 		}),
@@ -207,8 +208,8 @@ export function NewNoteForm(props: {
 		h(
 			"div",
 			{ className: "buttons" },
-			h("button", { type: "button", className: "secondary", onClick: () => props.onDone(undefined) }, "취소"),
-			h("button", { type: "submit", className: "primary" }, "만들기"),
+			h("button", { type: "button", className: "secondary", onClick: () => props.onDone(undefined) }, t`취소`),
+			h("button", { type: "submit", className: "primary" }, t`만들기`),
 		),
 	);
 }
@@ -255,7 +256,7 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 	const load = () =>
 		fetchNote(name, file).then(
 			(note) => (note === undefined ? setMissing(true) : open(note)),
-			(reason: unknown) => setError(`읽지 못했습니다: ${String(reason)}`),
+			(reason: unknown) => setError(t`읽지 못했습니다: ${String(reason)}`),
 		);
 	// 볼트가 바뀔 때마다 view가 새로 온다. 고치던 글이 있으면 건드리지 않는다 (저장할 때 부딪힘을 안다)
 	useEffect(() => {
@@ -268,7 +269,7 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 				if (note.hash !== saver.current?.hash) open(note);
 			},
 			(reason: unknown) => {
-				if (current) setError(`읽지 못했습니다: ${String(reason)}`);
+				if (current) setError(t`읽지 못했습니다: ${String(reason)}`);
 			},
 		);
 		return () => {
@@ -301,7 +302,7 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 				// 올리는 동안 더 쓴 글이 있을 수 있어, 지금 칸의 글과 커서 자리에 넣는다
 				change(`${area.value.slice(0, area.selectionStart)}![[${saved}]]\n${area.value.slice(area.selectionEnd)}`);
 			},
-			(reason: unknown) => setError(`이미지를 붙이지 못했습니다: ${String(reason)}`),
+			(reason: unknown) => setError(t`이미지를 붙이지 못했습니다: ${String(reason)}`),
 		);
 	};
 	const close = async () => {
@@ -320,17 +321,17 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 		try {
 			const result = await deleteNote(name, file, saver.current.hash);
 			if (result.kind === "ok") props.onClose();
-			else setError("그사이 볼트에서 이 노트가 바뀌어 지우지 않았습니다. 바뀐 글을 확인하고 다시 눌러 주세요.");
+			else setError(t`그사이 볼트에서 이 노트가 바뀌어 지우지 않았습니다. 바뀐 글을 확인하고 다시 눌러 주세요.`);
 		} catch (reason) {
-			setError(`지우지 못했습니다: ${String(reason)}`);
+			setError(t`지우지 못했습니다: ${String(reason)}`);
 		}
 	};
 	if (missing)
 		return h(
 			"p",
 			{ className: "notice" },
-			"이 노트가 볼트에 없습니다.",
-			h("button", { type: "button", className: "link", onClick: props.onClose }, " 돌아가기"),
+			t`이 노트가 볼트에 없습니다.`,
+			h("button", { type: "button", className: "link", onClick: props.onClose }, t` 돌아가기`),
 		);
 	const stuck = state?.kind === "changed" || state?.kind === "failed";
 	return h(
@@ -342,11 +343,11 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 			{ className: "note-head" },
 			h("h2", null, ...renderInline(file.replace(/\.md$/, ""))),
 			editing && state !== undefined
-				? h("span", { className: "faint small", role: "status" }, SAVE_LABEL[state.kind])
+				? h("span", { className: "faint small", role: "status" }, say(SAVE_LABEL[state.kind]))
 				: null,
 			// 볼 때는 [수정], 고치는 중에는 같은 자리에 [저장]만 보인다
 			editing
-				? h("button", { type: "button", className: "secondary", onClick: () => void save() }, "저장")
+				? h("button", { type: "button", className: "secondary", onClick: () => void save() }, t`저장`)
 				: h(
 						"button",
 						{
@@ -355,12 +356,12 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 							disabled: state === undefined,
 							onClick: () => setEditing(true),
 						},
-						"수정",
+						t`수정`,
 					),
 			h(
 				"button",
 				{ type: "button", className: "secondary", disabled: state === undefined, onClick: () => setDeleting(true) },
-				"삭제",
+				t`삭제`,
 			),
 		),
 		deleting
@@ -370,17 +371,17 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 					h(
 						"span",
 						{ className: "small" },
-						"이 연구노트를 지울까요? 볼트의 .trash 폴더로 옮겨 되살릴 수 있습니다.",
+						t`이 연구노트를 지울까요? 볼트의 .trash 폴더로 옮겨 되살릴 수 있습니다.`,
 					),
-					h("button", { type: "button", className: "secondary", onClick: () => setDeleting(false) }, "취소"),
-					h("button", { type: "button", className: "decide", onClick: () => void remove() }, "지우기"),
+					h("button", { type: "button", className: "secondary", onClick: () => setDeleting(false) }, t`취소`),
+					h("button", { type: "button", className: "decide", onClick: () => void remove() }, t`지우기`),
 				)
 			: null,
 		editing
 			? h("textarea", {
 					rows: 16,
 					value: text,
-					"aria-label": "연구노트",
+					"aria-label": t`연구노트`,
 					onChange: (event: { target: { value: string } }) => change(event.target.value),
 					onPaste: paste,
 				})
@@ -390,30 +391,30 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 		editing && (hasLatex(text) || imagesIn(text).length > 0)
 			? h(
 					"div",
-					{ className: "note-preview md", "aria-label": "미리보기" },
-					h("p", { className: "faint small" }, "미리보기"),
+					{ className: "note-preview md", "aria-label": t`미리보기` },
+					h("p", { className: "faint small" }, t`미리보기`),
 					...renderMarkdown(noteBody(text), (image) => imageUrl(name, image)),
 				)
 			: null,
-		state?.kind === "failed" ? h("p", { className: "notice error" }, `저장하지 못했습니다: ${state.message}`) : null,
+		state?.kind === "failed" ? h("p", { className: "notice error" }, t`저장하지 못했습니다: ${state.message}`) : null,
 		state?.kind === "changed"
 			? h(
 					"p",
 					{ className: "notice warning" },
-					"그사이 볼트(Obsidian 등)에서 이 노트가 바뀌어 저장하지 않았습니다. 고친 글은 위 칸에 그대로 있습니다. ",
+					t`그사이 볼트(Obsidian 등)에서 이 노트가 바뀌어 저장하지 않았습니다. 고친 글은 위 칸에 그대로 있습니다. `,
 					h(
 						"button",
 						{ type: "button", className: "link", onClick: () => void load() },
-						"볼트 판 다시 읽기 (고친 글은 사라짐)",
+						t`볼트 판 다시 읽기 (고친 글은 사라짐)`,
 					),
 				)
 			: null,
 		h(
 			"div",
 			{ className: "note-foot" },
-			h("button", { type: "button", className: "secondary", onClick: () => void close() }, "닫기"),
+			h("button", { type: "button", className: "secondary", onClick: () => void close() }, t`닫기`),
 			stuck
-				? h("button", { type: "button", className: "link", onClick: props.onClose }, "저장하지 않고 닫기")
+				? h("button", { type: "button", className: "link", onClick: props.onClose }, t`저장하지 않고 닫기`)
 				: null,
 		),
 	);

@@ -1,8 +1,10 @@
 // 타겟 학회·저널: 40_Venues/<이름>.md의 앞머리(종류, 공식 주소, 날짜들). 형식은 Research PM과 같다 (docs/record.md 2장).
 // 프로젝트는 _project.md 앞머리의 target:에 파일 이름을 적어 묶는다. 날짜는 앞머리가 원본이고 본문의 표는 거기서 만든다.
+
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
+import { say } from "../language.ts";
 import type { CalendarEvent } from "./calendar.ts";
 import { isDate } from "./calendar-edit.ts";
 import { frontmatterEnd, keyLine } from "./frontmatter-list.ts";
@@ -113,7 +115,7 @@ export function venueEvents(venues: Venue[]): CalendarEvent[] {
 			start: date,
 			end: end ?? date,
 			time: undefined,
-			title: `${venue.name} · ${name}`,
+			title: `${venue.name} · ${say(name)}`,
 			tags: [],
 			raw: `${venue.name}/${name}/${date}`,
 			venue: venue.name,

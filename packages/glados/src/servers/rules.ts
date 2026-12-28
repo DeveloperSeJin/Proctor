@@ -1,7 +1,9 @@
 // 공유 서버 규칙 (docs/servers.md 3장 "늘 지키는 것"): 다른 사람이 걸린 일은 허락을 묻지 않고 막는다. Pi에 기대지 않는 순수 함수.
 // 이 컴퓨터에서 ssh로 가는 명령(blockedOnSharedServer)과, 서버 안에서 도는 에이전트의 도구(judgeOnServer)에 쓴다.
 // 명령 글만 본다. 애매하면 막는 쪽이다 (다른 사람 일이라). GPU 수·시간·메모리 규칙은 서버 상태를 알아야 해서 감시 에이전트와 함께 만든다.
+
 import { posix } from "node:path";
+import { say, t } from "../language.ts";
 
 /** 명령이 공유 서버에 닿는 자리. rest = 서버 이름 뒤의 글 (원격 명령). */
 export interface SharedServerCall {
@@ -86,7 +88,7 @@ export function blockedOnSharedServer(command: string, hosts: string[]): Blocked
 	const call = sharedServerCall(command, hosts);
 	if (call === undefined) return undefined;
 	const rule = RULES.find((candidate) => candidate.pattern.test(call.rest));
-	return rule === undefined ? undefined : { reason: rule.reason, advice: rule.advice };
+	return rule === undefined ? undefined : { reason: say(rule.reason), advice: rule.advice };
 }
 
 /** 서버 안에서 도는 에이전트가 쓰려는 도구. cwd는 그때의 폴더, homeDir는 연구원님의 홈. */
@@ -117,17 +119,17 @@ export function judgeOnServer(use: ServerToolUse): { block: BlockedRule } | { as
 		.filter((path) => typeof path === "string")
 		.map((path) => fullPath(path, cwd, homeDir));
 	if (paths.some((path) => isOthersFolder(path, homeDir))) return { block: OTHERS_FOLDER };
-	if (FILE_CHANGING_TOOLS.has(tool)) return { ask: "공유 서버의 파일을 바꿉니다" };
-	if (paths.some((path) => !isInside(path, homeDir))) return { ask: "연구원님 홈 밖을 읽습니다" };
+	if (FILE_CHANGING_TOOLS.has(tool)) return { ask: t`공유 서버의 파일을 바꿉니다` };
+	if (paths.some((path) => !isInside(path, homeDir))) return { ask: t`연구원님 홈 밖을 읽습니다` };
 	if (typeof input.command !== "string")
-		return HARMLESS_TOOLS.has(tool) ? undefined : { ask: "공유 서버에서 도구를 씁니다" };
+		return HARMLESS_TOOLS.has(tool) ? undefined : { ask: t`공유 서버에서 도구를 씁니다` };
 	// 에이전트는 연구원님 홈도 전체 경로로 쓴다. 그것만 ~로 바꾸면 남는 /home/은 다른 사람 것이다
 	const command = input.command.replace(new RegExp(`${escapeRegExp(homeDir)}(?=$|[/\\s'"\x60;&|:)])`, "g"), "~");
 	const rule = RULES.find((candidate) => (candidate.insidePattern ?? candidate.pattern).test(command));
-	if (rule !== undefined) return { block: { reason: rule.reason, advice: rule.advice } };
+	if (rule !== undefined) return { block: { reason: say(rule.reason), advice: rule.advice } };
 	const climbing = command.split(/[\s'"\x60;&|()<>=]+/).filter((part) => /(?:^|\/)\.\.(?:\/|$)/.test(part));
 	if (climbing.some((path) => isOthersFolder(fullPath(path, cwd, homeDir), homeDir))) return { block: OTHERS_FOLDER };
-	return isPlainRead(command) ? undefined : { ask: "공유 서버에서 명령을 실행합니다" };
+	return isPlainRead(command) ? undefined : { ask: t`공유 서버에서 명령을 실행합니다` };
 }
 
 function fullPath(path: string, cwd: string, homeDir: string): string {

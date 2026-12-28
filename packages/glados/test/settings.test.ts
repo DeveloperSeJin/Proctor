@@ -47,6 +47,7 @@ describe("settings from the web screen", () => {
 			agentServers: [],
 			webHosts: ["Lab.example.ts.net:8787"],
 			screensaverMinutes: 12,
+			language: "en",
 		};
 	});
 	after(async () => {
@@ -76,6 +77,7 @@ describe("settings from the web screen", () => {
 			[{ screensaverMinutes: -1 }, "screensaverMinutes"],
 			[{ screensaverMinutes: 1.5 }, "screensaverMinutes"],
 			[{ screensaverMinutes: null }, undefined],
+			[{ language: "fr" }, undefined],
 		];
 		for (const [part, field] of wrong) {
 			const { status, body } = await call("POST", "/api/settings", { ...settings, ...part });
@@ -93,7 +95,8 @@ describe("settings from the web screen", () => {
 		assert.deepEqual((await view()).localHosts, localHosts(port));
 		assert.equal((await view()).settings.screensaverMinutes, 12);
 		const page = await fetch(base, { headers: { cookie: `glados_token=${token}` } });
-		assert.match(await page.text(), /data-screensaver="12"/);
+		assert.match(await page.text(), /<html lang="en">.*data-screensaver="12"/);
+		assert.equal((await view()).settings.language, "en");
 		assert.doesNotMatch(await readFile(path, "utf8"), /token/i);
 	});
 
@@ -106,6 +109,8 @@ describe("settings from the web screen", () => {
 		assert.equal(parseServerOptions(argv, saved, true).engine?.model, "c/d");
 		assert.equal(parseServerOptions(["--no-daily"], saved, true).work?.daily, true);
 		assert.equal(parseServerOptions([], env).work?.daily, false);
+		assert.equal(parseServerOptions([], {}).language, "ko");
+		assert.equal(parseServerOptions([], env).language, "en");
 		assert.equal(parseServerOptions([], {}).screensaverMinutes, 5);
 		assert.equal(parseServerOptions([], { GLADOS_SCREENSAVER: "x" }).screensaverMinutes, 5);
 		assert.equal(parseServerOptions([], { GLADOS_SCREENSAVER: "0" }).screensaverMinutes, 0);

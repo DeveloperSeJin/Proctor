@@ -1,9 +1,11 @@
 // _project.md의 github: 저장소에서 최근 커밋과 PR을 읽어 이 컴퓨터에 둔다. 작업 기록과 화면은 둔 것만 읽는다.
 // 브랜치 끝이 그대로면 그 브랜치의 커밋은 다시 묻지 않는다: 바뀐 것이 없으면 요청 2번.
+
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { t } from "../language.ts";
 import { listProjects, readOptional } from "../vault/project.ts";
 import { localDate } from "../vault/today.ts";
 import { maskSecrets } from "../work/secrets.ts";
@@ -112,7 +114,7 @@ export async function fetchActivity(
 	const temp = `${activityPath(dir, repo)}.${randomUUID()}.tmp`;
 	await writeFile(temp, JSON.stringify(activity));
 	await rename(temp, activityPath(dir, repo));
-	return cut ? `브랜치나 커밋이 ${PER_PAGE * MAX_PAGES}개를 넘어 일부만 읽었습니다` : undefined;
+	return cut ? t`브랜치나 커밋이 ${PER_PAGE * MAX_PAGES}개를 넘어 일부만 읽었습니다` : undefined;
 }
 
 /** 볼트의 모든 프로젝트(또는 하나)의 저장소를 새로 읽는다. 문제마다 글 하나. 꺼져 있으면 아무것도 보내지 않는다. */
@@ -134,7 +136,7 @@ export async function fetchGitHub(options: {
 		try {
 			const problem =
 				repo === undefined
-					? "owner/이름 모양이 아닙니다"
+					? t`owner/이름 모양이 아닙니다`
 					: await fetchActivity(client, options.dir, repo, options.now);
 			if (problem !== undefined) problems.push(`GitHub ${text}: ${problem}`);
 		} catch (error) {

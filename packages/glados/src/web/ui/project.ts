@@ -2,6 +2,7 @@
 // 프로젝트 화면 (docs/design.md 8-2): 이름·태그 + 탭(개요 · 할 일 · 연구노트). 개요는 이 파일, 나머지 탭은 project-tasks.ts·project-notes.ts.
 
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
+import { say, t } from "../../language.ts";
 import { addDays, occurrencesBetween } from "../../vault/calendar.ts";
 import type { DayRecord, ProjectTask, ProjectView } from "../../vault/project-view.ts";
 import { AgentsSection } from "./agents-section.ts";
@@ -41,9 +42,9 @@ export function ProjectScreen(props: {
 		reload();
 	}, [reload, props.refreshKey]);
 
-	if (error !== undefined) return h("p", { className: "notice error" }, `프로젝트를 읽지 못했습니다: ${error}`);
-	if (view === undefined) return h("p", { className: "faint" }, "읽는 중");
-	if (view === "missing") return h("p", { className: "notice" }, `볼트에 "${props.name}" 프로젝트가 없습니다.`);
+	if (error !== undefined) return h("p", { className: "notice error" }, t`프로젝트를 읽지 못했습니다: ${error}`);
+	if (view === undefined) return h("p", { className: "faint" }, t`읽는 중`);
+	if (view === "missing") return h("p", { className: "notice" }, t`볼트에 "${props.name}" 프로젝트가 없습니다.`);
 	return h(
 		"div",
 		null,
@@ -91,7 +92,7 @@ export function ProjectScreen(props: {
 			: h(
 					"section",
 					{ className: "section" },
-					h("h2", null, "볼트에서 고칠 것"),
+					h("h2", null, t`볼트에서 고칠 것`),
 					...view.warnings.map((warning) => h("p", { key: warning, className: "faint small" }, warning)),
 				),
 	);
@@ -121,9 +122,9 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 		h(
 			"section",
 			{ className: "section" },
-			h("h2", null, "다가오는 일정"),
+			h("h2", null, t`다가오는 일정`),
 			upcoming.length === 0
-				? h("p", { className: "faint" }, `앞으로 ${UPCOMING_DAYS}일 동안 일정이 없습니다.`)
+				? h("p", { className: "faint" }, t`앞으로 ${UPCOMING_DAYS}일 동안 일정이 없습니다.`)
 				: null,
 			h(EventList, {
 				project: props.name,
@@ -136,8 +137,8 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 		h(
 			"section",
 			{ className: "section" },
-			h("h2", null, "진행"),
-			h("p", null, `할 일 ${counted.length}개 중 ${done}개 끝남`),
+			h("h2", null, t`진행`),
+			h("p", null, t`할 일 ${counted.length}개 중 ${done}개 끝남`),
 			h(
 				"div",
 				{ className: "bar" },
@@ -148,7 +149,7 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 				? h(
 						"a",
 						{ className: "link", href: routeHash({ kind: "project", name: props.name, tab: "tasks" }) },
-						`할 일 모두 보기 (${open.length})`,
+						t`할 일 모두 보기 (${open.length})`,
 					)
 				: null,
 		),
@@ -156,12 +157,12 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 		h(
 			"section",
 			{ className: "section" },
-			h("h2", null, "목표"),
+			h("h2", null, t`목표`),
 			view.goals === ""
 				? h(
 						"p",
 						{ className: "faint" },
-						"목표가 아직 없습니다. _project.md 본문에 연구 질문·가설·기여를 적어 주세요.",
+						t`목표가 아직 없습니다. _project.md 본문에 연구 질문·가설·기여를 적어 주세요.`,
 					)
 				: h(Goals, { text: withoutTitle(view.goals, view.project.title) }),
 			view.project.code.length === 0
@@ -169,15 +170,15 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 				: h(
 						"details",
 						{ className: "folders faint small" },
-						h("summary", null, `작업 폴더 ${view.project.code.length}개`),
+						h("summary", null, t`작업 폴더 ${view.project.code.length}개`),
 						...view.project.code.map((folder) => h("div", { key: folder, className: "path" }, folder)),
 					),
 		),
 		h(
 			"section",
 			{ className: "section" },
-			h("h2", null, "최근 연구노트"),
-			view.notes.length === 0 ? h("p", { className: "faint" }, "연구노트가 없습니다.") : null,
+			h("h2", null, t`최근 연구노트`),
+			view.notes.length === 0 ? h("p", { className: "faint" }, t`연구노트가 없습니다.`) : null,
 			...view.notes.slice(0, RECENT_NOTES).map((note) =>
 				h(
 					"a",
@@ -205,16 +206,16 @@ function RecordSection(props: { records: DayRecord[] }): ReactNode {
 	return h(
 		Unfold,
 		{ as: "section", className: "section", state: all },
-		h("h2", null, "작업 기록"),
+		h("h2", null, t`작업 기록`),
 		props.records.length === 0
-			? h("p", { className: "faint" }, "작업 기록이 없습니다. 오늘 화면에서 모을 수 있습니다.")
+			? h("p", { className: "faint" }, t`작업 기록이 없습니다. 오늘 화면에서 모을 수 있습니다.`)
 			: null,
 		...shown.map((record) => h(RecordLine, { key: record.path, record })),
 		props.records.length > RECENT_RECORDS && !all
 			? h(
 					"button",
 					{ type: "button", className: "link", onClick: () => setAll(true) },
-					`모두 보기 (${props.records.length})`,
+					t`모두 보기 (${props.records.length})`,
 				)
 			: null,
 	);
@@ -226,7 +227,7 @@ export function RecordLine(props: { record: DayRecord }): ReactNode {
 		"a",
 		{ className: "row link-row", href: routeHash({ kind: "document", path: props.record.path }) },
 		h("span", { className: "date mono" }, props.record.date.slice(5)),
-		h("span", { className: "title" }, ...renderInline(props.record.title)),
+		h("span", { className: "title" }, ...renderInline(say(props.record.title))),
 	);
 }
 
@@ -251,7 +252,7 @@ function Goals(props: { text: string }): ReactNode {
 			? h(
 					"button",
 					{ type: "button", className: "link", onClick: () => setAll(!all) },
-					all ? "접기" : `모두 보기 (${lines.length}줄)`,
+					all ? t`접기` : t`모두 보기 (${lines.length}줄)`,
 				)
 			: null,
 	);
@@ -270,7 +271,7 @@ function TaskLine(props: { task: ProjectTask }): ReactNode {
 			: h(
 					"span",
 					{ className: task.overdue ? "due overdue" : "due" },
-					task.overdue ? `${task.due.slice(5)} 지남` : task.due.slice(5),
+					task.overdue ? t`${task.due.slice(5)} 지남` : task.due.slice(5),
 				),
 	);
 }

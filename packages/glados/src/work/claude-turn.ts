@@ -1,19 +1,21 @@
 // 웹에서 적은 말을 Claude Code 세션에 보내고, 답·도구·허락 요청을 받는다 (12-28 결정, docs/plan.md 4장 21번).
 // 켜져 있는 세션에는 그 세션의 입력함(inbox socket, code.claude.com/docs/en/cross-session-messaging)에 넣는다. 답은 그 세션이 한다.
 // 꺼진 세션이면 `claude -p --resume`을 켜고 답이 끝나면 닫는다. 표준 입출력의 JSON 줄로 말한다 (Claude Agent SDK와 같은 방식).
+
 import { randomUUID } from "node:crypto";
+import { t } from "../language.ts";
 import { AgentTurn, isSlashCommand, marked, oneLine, SKIP, type TurnTarget } from "./agent-turn.ts";
-import { isRecord, parts, REPLY_HERE, saidText } from "./sessions.ts";
+import { isRecord, parts, replyHere, saidText } from "./sessions.ts";
 
 export class ClaudeTurn extends AgentTurn {
 	/** 매번 묻게 한 도구 호출과 그 까닭 */
 	private readonly alwaysAsk = new Map<string, string>();
 
 	protected serverNotice(alias: string): string {
-		if (this.target.isNew === true) return `공유 서버 ${alias}에 접속해 새 Claude 세션을 켭니다.`;
+		if (this.target.isNew === true) return t`공유 서버 ${alias}에 접속해 새 Claude 세션을 켭니다.`;
 		return this.target.state === "closed"
-			? `공유 서버 ${alias}에 접속해 이 세션을 다시 켭니다.`
-			: `공유 서버 ${alias}에 접속해, 켜져 있는 세션에 보냅니다. 그 뒤의 허락은 그 세션의 창에서 하고, GLaDOS의 서버 규칙은 걸리지 않습니다.`;
+			? t`공유 서버 ${alias}에 접속해 이 세션을 다시 켭니다.`
+			: t`공유 서버 ${alias}에 접속해, 켜져 있는 세션에 보냅니다. 그 뒤의 허락은 그 세션의 창에서 하고, GLaDOS의 서버 규칙은 걸리지 않습니다.`;
 	}
 
 	protected start(): void {
@@ -56,7 +58,7 @@ export class ClaudeTurn extends AgentTurn {
 				void this.end("done");
 			},
 		);
-		this.child?.stdin.end(deliverScript(`${marked(this.text)}\n\n${REPLY_HERE}`));
+		this.child?.stdin.end(deliverScript(`${marked(this.text)}\n\n${replyHere()}`));
 	}
 
 	protected interrupt(): void {
@@ -131,12 +133,12 @@ export class ClaudeTurn extends AgentTurn {
 		if (request.tool_name === "AskUserQuestion") return this.question(requestId, input);
 		if (request.tool_name === "ExitPlanMode") {
 			const plan = typeof input.plan === "string" ? input.plan : detailOf(input);
-			return (await this.ask(requestId, `이 계획대로 할까요?\n\n${plan}`, ["승인하지 않음", "승인"])) === "승인"
+			return (await this.ask(requestId, t`이 계획대로 할까요?\n\n${plan}`, ["승인하지 않음", "승인"])) === "승인"
 				? allow
 				: deny;
 		}
 		// Claude가 스스로 위험하다고 본 것도 "모두 허락"에 넣지 않는다
-		const risky = request.decision_reason_type === "safetyCheck" ? "Claude가 위험할 수 있다고 봅니다" : undefined;
+		const risky = request.decision_reason_type === "safetyCheck" ? t`Claude가 위험할 수 있다고 봅니다` : undefined;
 		const reason = this.alwaysAsk.get(String(request.tool_use_id)) ?? risky;
 		const detail = `${String(request.tool_name)}\n${detailOf(input)}`;
 		return (await this.allows(requestId, "Claude", detail, reason)) ? allow : deny;
@@ -165,16 +167,17 @@ export class ClaudeTurn extends AgentTurn {
 /** 켜져 있는 이 세션에 보낼 수 없는 까닭. */
 function undeliverable({ place, server }: TurnTarget, text: string): string | undefined {
 	if (isSlashCommand(text))
-		return "켜져 있는 세션에는 /로 시작하는 명령을 보낼 수 없습니다. 그 세션의 창에서 적어 주세요";
+		return t`켜져 있는 세션에는 /로 시작하는 명령을 보낼 수 없습니다. 그 세션의 창에서 적어 주세요`;
 	// Windows의 입력함은 세션의 비밀 키가 있어야 열린다. 그 파일은 읽지 않는다
 	return place === undefined && server === undefined && process.platform === "win32"
-		? "Windows에서 켜져 있는 세션에는 보낼 수 없습니다. 그 창에서 직접 적거나, 세션을 닫고 보내 주세요"
+		? t`Windows에서 켜져 있는 세션에는 보낼 수 없습니다. 그 창에서 직접 적거나, 세션을 닫고 보내 주세요`
 		: undefined;
 }
 
 /** 켜져 있는 세션을 찾아 입력함에 한 줄 넣는 Python. 표준 입력으로 보내므로 셸의 따옴표를 걱정하지 않는다. */
 function deliverScript(text: string): string {
 	const line = `${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`;
+	const notFound = t`이 세션의 입력함을 찾지 못했습니다. 세션이 꺼졌거나 Claude Code가 2.1.224보다 옛 버전입니다`;
 	return `
 import base64, glob, json, os, socket, sys
 # 이름이 숫자인 .json만 연다 (.key는 비밀)
@@ -192,7 +195,7 @@ for path in glob.glob(os.path.expanduser("~/.claude/sessions/[0-9]*.json")):
     inbox.sendall(base64.b64decode("${Buffer.from(line).toString("base64")}"))
     inbox.shutdown(socket.SHUT_WR)
     sys.exit(0)
-sys.exit("이 세션의 입력함을 찾지 못했습니다. 세션이 꺼졌거나 Claude Code가 2.1.224보다 옛 버전입니다")
+sys.exit(${JSON.stringify(notFound)})
 `;
 }
 

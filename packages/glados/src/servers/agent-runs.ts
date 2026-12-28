@@ -1,12 +1,14 @@
 // 공유 서버의 감시 에이전트 기록을 SSH로 가져와 이 컴퓨터에 둔다 (docs/servers.md 4장). 읽기만 하고, 설치나 켜기는 하지 않는다.
 // Research PM의 rpm-agent가 이미 도는 서버면 그 기록을 읽는다 (rpm-agent.ts).
 // 가져올 서버는 GLADOS_AGENT_SERVERS에 따로 적는다: 규칙만 켜려고 GLADOS_SHARED_SERVERS를 적었을 때는 접속하지 않게.
+
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { t } from "../language.ts";
 import { digestRuns, type RunDigest } from "../work/runs.ts";
 import { convertRpmEvent } from "./rpm-agent.ts";
 
@@ -70,7 +72,7 @@ export async function fetchAgentEvents(server: AgentServer, runSsh: RunSsh = ope
 		await writeFile(temp, `${lines.join("\n")}\n`);
 		await rename(temp, path);
 	}
-	return watching ? undefined : `${server.alias}: 감시가 꺼져 있어 새 실행은 기록되지 않습니다`;
+	return watching ? undefined : t`${server.alias}: 감시가 꺼져 있어 새 실행은 기록되지 않습니다`;
 }
 
 /** 서버에서 돌릴 명령: 있는 감시의 기록을 모두 표준 출력으로. 서버에는 아무것도 쓰지 않는다. last는 DAY 모양. */
@@ -122,11 +124,11 @@ export const openSsh: RunSsh = async (args) => {
 export function explain(error: unknown, alias: string): string {
 	const text = String((error as { stderr?: unknown }).stderr || error);
 	if (/host key verification failed/i.test(text))
-		return `서버 키를 모릅니다. 터미널에서 ssh ${alias}를 한 번 해 주세요`;
-	if (/permission denied/i.test(text)) return "키 로그인이 안 됩니다. ssh-add나 IdentityFile을 확인해 주세요";
-	if (/timed out|could not resolve|no route|refused/i.test(text)) return "연결되지 않습니다. VPN을 확인해 주세요";
-	if (/no such file|can't open file|not found/i.test(text)) return "서버에 감시 에이전트가 없습니다";
-	return text.trim().split("\n").at(-1) ?? "알 수 없는 오류";
+		return t`서버 키를 모릅니다. 터미널에서 ssh ${alias}를 한 번 해 주세요`;
+	if (/permission denied/i.test(text)) return t`키 로그인이 안 됩니다. ssh-add나 IdentityFile을 확인해 주세요`;
+	if (/timed out|could not resolve|no route|refused/i.test(text)) return t`연결되지 않습니다. VPN을 확인해 주세요`;
+	if (/no such file|can't open file|not found/i.test(text)) return t`서버에 감시 에이전트가 없습니다`;
+	return text.trim().split("\n").at(-1) ?? t`알 수 없는 오류`;
 }
 
 function parseLine(line: string): Record<string, unknown> | undefined {

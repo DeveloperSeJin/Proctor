@@ -1,7 +1,9 @@
 // 웹 프로젝트 화면(개요·할 일·연구노트)에 보낼 데이터를 볼트에서 모은다 (docs/design.md 8-2).
+
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
+import { t } from "../language.ts";
 import { type CalendarEvent, parseCalendar } from "./calendar.ts";
 import { listNotes, type NoteSummary } from "./notes.ts";
 import {
@@ -76,7 +78,7 @@ export async function buildProjectView(
 			exists: (await readOptional(join(dir, FINDINGS_FILE))) !== undefined,
 		},
 		records: await listRecords(vaultRoot, name),
-		warnings: calendar.unparsed.map((line) => `일정에서 알아보지 못한 줄: ${line}`),
+		warnings: calendar.unparsed.map((line) => t`일정에서 알아보지 못한 줄: ${line}`),
 	};
 }
 

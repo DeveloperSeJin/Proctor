@@ -2,6 +2,7 @@
 // 에이전트 옆의 +: 서버 » 프로그램 » 세션(또는 새 세션 » 폴더)을 옆으로 차례로 열어 고르고, 고른 세션에 말을 보낸다.
 
 import { createElement as h, type ReactNode, useEffect, useRef, useState } from "react";
+import { say, t } from "../../language.ts";
 import type { AgentChoices, AgentPlace, AgentStatus, NewSession } from "../../work/agents.ts";
 import { SendForm, SessionId } from "./agent-turn.ts";
 import { ago, noAnswer, placeParts, STATE_LABEL } from "./agents-section.ts";
@@ -48,8 +49,8 @@ export function AgentPicker(props: {
 				{
 					type: "button",
 					className: "plus",
-					"aria-label": "세션을 골라 말 보내기",
-					title: "세션을 골라 말 보내기",
+					"aria-label": t`세션을 골라 말 보내기`,
+					title: t`세션을 골라 말 보내기`,
 					"aria-expanded": isOpen,
 					onClick: () => setOpen(!isOpen),
 				},
@@ -116,7 +117,7 @@ function PickerMenu(props: {
 		h(
 			"div",
 			{ className: "picker-column" },
-			h("div", { className: "menu-label" }, "서버"),
+			h("div", { className: "menu-label" }, t`서버`),
 			...(places ?? []).map(({ key, label }) =>
 				h(Item, { key, isChosen: place === key, opens: true, onClick: () => setPlace(key) }, label),
 			),
@@ -126,7 +127,7 @@ function PickerMenu(props: {
 			: h(
 					"div",
 					{ className: "picker-column" },
-					h("div", { className: "menu-label" }, "프로그램"),
+					h("div", { className: "menu-label" }, t`프로그램`),
 					...TOOLS.map((name) =>
 						h(Item, { key: name, isChosen: tool === name, opens: true, onClick: () => setTool(name) }, name),
 					),
@@ -136,11 +137,11 @@ function PickerMenu(props: {
 			: h(
 					"div",
 					{ className: "picker-column wide" },
-					h("div", { className: "menu-label" }, "세션"),
-					choices === undefined && error === undefined ? h("p", { className: "faint small" }, "읽는 중") : null,
+					h("div", { className: "menu-label" }, t`세션`),
+					choices === undefined && error === undefined ? h("p", { className: "faint small" }, t`읽는 중`) : null,
 					choices === undefined
 						? null
-						: h(Item, { isChosen: isNew, opens: true, onClick: () => setNew(!isNew) }, "+ 새 세션"),
+						: h(Item, { isChosen: isNew, opens: true, onClick: () => setNew(!isNew) }, t`+ 새 세션`),
 					...ownFirst(choices?.sessions ?? []).map((agent) =>
 						h(
 							Item,
@@ -154,7 +155,7 @@ function PickerMenu(props: {
 							h(
 								"span",
 								{ className: "faint small" },
-								[titleOf(agent.project), STATE_LABEL[agent.state], ago(agent.at)]
+								[titleOf(agent.project), say(STATE_LABEL[agent.state]), ago(agent.at)]
 									.filter((part) => part !== undefined)
 									.join(" · "),
 							),
@@ -162,14 +163,14 @@ function PickerMenu(props: {
 						),
 					),
 					choices?.sessions.length === 0
-						? h("p", { className: "faint small" }, "한 달 안에 쓴 세션이 없습니다.")
+						? h("p", { className: "faint small" }, t`한 달 안에 쓴 세션이 없습니다.`)
 						: null,
 				),
 		isNew && choices !== undefined && place !== undefined && tool !== undefined
 			? h(
 					"div",
 					{ className: "picker-column wide" },
-					h("div", { className: "menu-label" }, "폴더"),
+					h("div", { className: "menu-label" }, t`폴더`),
 					h(FolderInput, {
 						onEnter: (cwd: string) => props.onPick({ kind: "new", place, folder: folderAt(place, tool, cwd) }),
 					}),
@@ -189,11 +190,11 @@ function PickerMenu(props: {
 						),
 					),
 					choices.folders.length === 0
-						? h("p", { className: "faint small" }, "이곳에서 일한 폴더가 없습니다. 위에 경로를 적어 주세요.")
+						? h("p", { className: "faint small" }, t`이곳에서 일한 폴더가 없습니다. 위에 경로를 적어 주세요.`)
 						: null,
 				)
 			: null,
-		error === undefined ? null : h("p", { className: "notice error" }, `읽지 못했습니다: ${error}`),
+		error === undefined ? null : h("p", { className: "notice error" }, t`읽지 못했습니다: ${error}`),
 	);
 }
 
@@ -213,8 +214,8 @@ function FolderInput(props: { onEnter: (cwd: string) => void }): ReactNode {
 			type: "text",
 			autoFocus: true,
 			spellCheck: false,
-			"aria-label": "새 세션의 폴더 경로",
-			placeholder: "경로 적고 Enter",
+			"aria-label": t`새 세션의 폴더 경로`,
+			placeholder: t`경로 적고 Enter`,
 			value: path,
 			onChange: (event: { target: { value: string } }) => setPath(event.target.value),
 		}),
@@ -269,9 +270,9 @@ export function PickedAgent(props: { picked: Picked; onClose: () => void; onSent
 			h(
 				"span",
 				{ className: "title clip" },
-				...(picked.kind === "session" ? renderFirstLine(picked.agent.title) : ["새 세션"]),
+				...(picked.kind === "session" ? renderFirstLine(picked.agent.title) : [t`새 세션`]),
 			),
-			h("button", { type: "button", className: "link", onClick: onClose }, "닫기"),
+			h("button", { type: "button", className: "link", onClick: onClose }, t`닫기`),
 		),
 		h("p", { className: "faint small" }, ...renderInline(placeParts(agent).join(" · "))),
 		picked.kind === "session"

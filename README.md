@@ -21,7 +21,7 @@ You run the experiments with Claude Code and Codex. GLaDOS reads what those agen
 
 ![A tour of GLaDOS: today, a project, its tasks, a new note with an equation, the agents and the venues](packages/glados/media/tour.gif)
 
-<div align="center"><sub>Recorded from the real app with made-up example data. The interface is in Korean.</sub></div>
+<div align="center"><sub>Recorded from the real app with made-up example data. The interface is in English and Korean.</sub></div>
 
 ## What it does
 
@@ -61,7 +61,9 @@ npm run build
 
 On Windows, use `.\glados` for the last line.
 
-Your browser opens by itself. Go to **설정** (Settings) at the bottom left and choose your vault folder. The model, WSL folders and servers are set on the same page.
+Your browser opens by itself. It starts in Korean: open **설정** (Settings) at the bottom left, set **언어 · Language** to English and press **저장** (Save). Then choose your vault folder. The model, WSL folders and servers are set on the same page.
+
+The daily work logs that GLaDOS writes to the vault are in Korean in both languages.
 
 > [!NOTE]
 > On start, GLaDOS writes work logs for the last 30 days into the vault you chose. To start without that, run `./glados --no-daily`.

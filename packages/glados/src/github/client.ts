@@ -1,3 +1,4 @@
+import { t } from "../language.ts";
 // GitHub REST API를 읽기만 한다 (GET만, api.github.com에만). 켜는 법은 환경 변수 GLADOS_GITHUB_TOKEN 하나이고, 기본은 꺼짐.
 // 토큰은 파일·화면·오류 글에 남기지 않는다.
 
@@ -29,7 +30,7 @@ export class GitHubClient {
 	async get(path: string): Promise<unknown> {
 		if (this.token !== undefined && !TOKEN.test(this.token))
 			throw new GitHubError(
-				"GLADOS_GITHUB_TOKEN이 GitHub 토큰이 아니라 보내지 않았습니다. github_pat_로 시작하는 값을 넣어 주세요",
+				t`GLADOS_GITHUB_TOKEN이 GitHub 토큰이 아니라 보내지 않았습니다. github_pat_로 시작하는 값을 넣어 주세요`,
 			);
 		this.sent++;
 		let response: Response;
@@ -44,7 +45,7 @@ export class GitHubClient {
 				signal: AbortSignal.timeout(TIMEOUT_MS),
 			});
 		} catch {
-			throw new GitHubError("연결되지 않습니다. 인터넷을 확인해 주세요");
+			throw new GitHubError(t`연결되지 않습니다. 인터넷을 확인해 주세요`);
 		}
 		if (!response.ok) throw new GitHubError(explain(response));
 		return response.json();
@@ -52,16 +53,16 @@ export class GitHubClient {
 }
 
 function explain(response: Response): string {
-	if (response.status === 401) return "토큰이 틀렸거나 기한이 지났습니다. GLADOS_GITHUB_TOKEN을 확인해 주세요";
+	if (response.status === 401) return t`토큰이 틀렸거나 기한이 지났습니다. GLADOS_GITHUB_TOKEN을 확인해 주세요`;
 	if (response.headers.get("x-ratelimit-remaining") === "0" || response.status === 429)
-		return "GitHub의 시간당 요청 수를 다 썼습니다. 한 시간 안에 풀립니다";
+		return t`GitHub의 시간당 요청 수를 다 썼습니다. 한 시간 안에 풀립니다`;
 	if (response.status === 403) {
 		// GitHub가 이 요청에 필요한 권한을 알려 준다 ("contents=read")
 		const needed = response.headers.get("x-accepted-github-permissions") ?? "contents=read, pull_requests=read";
-		return `토큰에 권한이 없습니다 (필요: ${needed}). GitHub의 토큰 설정에서 켜 주세요`;
+		return t`토큰에 권한이 없습니다 (필요: ${needed}). GitHub의 토큰 설정에서 켜 주세요`;
 	}
-	if (response.status === 404) return "저장소가 보이지 않습니다. 이름과, 토큰에 이 저장소를 넣었는지 확인해 주세요";
-	return `GitHub 오류 ${response.status}`;
+	if (response.status === 404) return t`저장소가 보이지 않습니다. 이름과, 토큰에 이 저장소를 넣었는지 확인해 주세요`;
+	return t`GitHub 오류 ${response.status}`;
 }
 
 /** GLADOS_GITHUB_TOKEN이 있으면 연결, 없으면 undefined (꺼짐). */

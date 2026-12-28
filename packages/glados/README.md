@@ -81,6 +81,7 @@ cd packages/glados && npm test
 | `src/web/engine.ts` | 서버 안의 Pi 세션 하나 + GLaDOS 확장. 답·도구·허락 요청을 화면 사건으로 |
 | `src/web/settings.ts` | 설정 화면 데이터 (보기만) |
 | `src/web/ui/` | 화면 (React, JSX 없이 `createElement`). `app.ts` 뼈대·대화, `today-screen.ts` 오늘, `project*.ts` 프로젝트 탭, `search-screen.ts` 검색, `document-screen.ts` 볼트의 글 읽기, `settings-screen.ts` 설정, `auto-save.ts` 연구노트 자동 저장, `screen-move.ts` 화면이 넘어가는 움직임, `unfold.ts` 칸이 열리고 닫히는 움직임, `route.ts` 주소(`#/p/<프로젝트>/<탭>`, `#/s/<검색어>`, `#/f/<글>`, `#/settings`), `markdown.ts` 답의 마크다운을 요소로만, `math.ts` 수식(`$…$`, `$$…$$`)을 Temml로 읽어 MathML로. 서버가 켤 때 esbuild로 묶음 |
+| `src/language.ts`, `src/english.ts` | 화면 글의 언어. 코드에는 한국어를 적고 t`…`로 감싸면 영어를 고른 때 `english.ts`의 글로 바뀜. 빠진 글은 `test/language.test.ts`가 찾음 |
 | `src/web/ui/sidebar-toggle.ts` | 왼쪽 메뉴 접고 펴기 (단추, Ctrl+B). 접은 것은 브라우저가 기억함 |
 | `src/web/ui/screensaver.ts`, `eye.ts` | 화면 보호기: 처음 열 때 잠깐, 그리고 설정한 시간(기본 5분, 0 = 끔) 동안 아무것도 하지 않으면 GLaDOS의 눈을 보임. 여기저기를 보고 깜박이며, GLaDOS가 일할 때는 고리가 빨리 돎 |
 | `src/web/ui/markdown.ts`, `math.ts`, `latex.ts` | 화면의 모든 글에 적용: 마크다운, 수식(`$…$`, `\(…\)`, `\[…\]`, `equation` 등, `$` 없이 적은 `\lambda=0`), LaTeX 표(`table`·`tabular`). 읽지 못하면 쓰인 그대로 보임 |
@@ -97,9 +98,9 @@ cd packages/glados && npm test
 # 뒤에 붙일 수 있는 것: --port, --model, --thinking, --no-engine(대화 없이 화면만), --no-daily(작업을 모으지 않음)
 ```
 
-처음 켜면 **설정** 화면에서 볼트 폴더를 정한다. 모델, WSL 등 더 읽을 홈 폴더, 매일 모으기, 서버, 접속 주소도 여기서 바꾸고, 저장하면 다시 켜지 않아도 적용된다. `~/.glados/settings.json`에 저장되고 터미널 대화도 같은 것을 쓴다.
+처음 켜면 **설정** 화면에서 볼트 폴더를 정한다. 화면 글의 언어(한국어·English), 모델, WSL 등 더 읽을 홈 폴더, 매일 모으기, 서버, 접속 주소도 여기서 바꾸고, 저장하면 다시 켜지 않아도 적용된다. `~/.glados/settings.json`에 저장되고 터미널 대화도 같은 것을 쓴다.
 
-환경 변수(`GLADOS_VAULT`, `GLADOS_MODEL`, `GLADOS_OTHER_HOMES`, `GLADOS_DAILY=off`, `GLADOS_VENUE_CHECK=off`, `GLADOS_AGENT_SERVERS`, `GLADOS_SHARED_SERVERS`, `GLADOS_WEB_HOSTS`, `GLADOS_SCREENSAVER`)로 정해 둘 수도 있다. 화면에서 한 번 저장하면 저장한 것이 먼저다. GitHub 토큰은 파일에 두지 않으므로 환경 변수 `GLADOS_GITHUB_TOKEN`에만 넣는다.
+환경 변수(`GLADOS_VAULT`, `GLADOS_MODEL`, `GLADOS_OTHER_HOMES`, `GLADOS_DAILY=off`, `GLADOS_VENUE_CHECK=off`, `GLADOS_AGENT_SERVERS`, `GLADOS_SHARED_SERVERS`, `GLADOS_WEB_HOSTS`, `GLADOS_SCREENSAVER`, `GLADOS_LANGUAGE=en`)로 정해 둘 수도 있다. 화면에서 한 번 저장하면 저장한 것이 먼저다. GitHub 토큰은 파일에 두지 않으므로 환경 변수 `GLADOS_GITHUB_TOKEN`에만 넣는다.
 
 서버를 켜면 지난 30일 작업을 볼트에 기록한다. 기록하지 않고 켜려면 `--no-daily`
 

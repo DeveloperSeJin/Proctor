@@ -52,7 +52,7 @@ export class Unfold extends Component<UnfoldProps> {
 		for (const gone of this.leaving) gone.remove();
 		this.running = [];
 		this.leaving = [];
-		this.box.current?.classList.remove("unfolding", "leaving");
+		this.box.current?.classList.remove("unfolding", "with-leaving");
 	}
 
 	play(before: Before, after: Before): void {
@@ -94,7 +94,7 @@ export class Unfold extends Component<UnfoldProps> {
 			margin: "0",
 			pointerEvents: "none",
 		});
-		box.classList.add("leaving");
+		box.classList.add("with-leaving");
 		box.append(child);
 		this.leaving.push(child);
 		this.running.push(child.animate({ opacity: [1, 0] }, { duration: LEAVE_MS, fill: "forwards" }));

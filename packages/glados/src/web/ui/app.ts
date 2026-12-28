@@ -1,7 +1,9 @@
 /// <reference lib="dom" />
 // 화면 v4의 뼈대 (docs/design.md 8장): 왼쪽 메뉴 + 가운데 한 열(오늘·프로젝트) + 아래 입력창 하나 + 위로 열리는 대화 패널.
 // JSX 없이 React.createElement(h)로 쓴다 (저장소의 루트 검사가 JSX를 받지 않음).
+
 import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type Language, language, setLanguage, t } from "../../language.ts";
 import type { CodeEvent } from "../code-watch.ts";
 import { type EngineStatus, fetchToday, followEvents, sendAnswer, sendChat, type TodayResponse } from "./api.ts";
 import { AskCard } from "./ask-card.ts";
@@ -23,6 +25,7 @@ import { VenuesScreen } from "./venues.ts";
 /** 화면 전체. */
 export function App(props: { screensaverMinutes: number }): ReactNode {
 	const [saverMinutes, setSaverMinutes] = useState(props.screensaverMinutes);
+	const [, setShownLanguage] = useState(language());
 	const [saverPreview, setSaverPreview] = useState(0);
 	const [today, setToday] = useState<TodayResponse | undefined>(undefined);
 	const [loadError, setLoadError] = useState<string | undefined>(undefined);
@@ -67,7 +70,12 @@ export function App(props: { screensaverMinutes: number }): ReactNode {
 				}
 				if (event.type === "ask") setChatOpen(true);
 				if (event.type === "code") setCode(event);
-				if (event.type === "screensaver") setSaverMinutes(event.minutes);
+				if (event.type === "screen-settings") {
+					setSaverMinutes(event.screensaverMinutes);
+					// 언어는 그릴 때마다 읽으므로, 상태를 바꿔 다시 그리기만 하면 된다
+					applyLanguage(event.language);
+					setShownLanguage(event.language);
+				}
 			}, setConnected),
 		[reload],
 	);
@@ -94,7 +102,7 @@ export function App(props: { screensaverMinutes: number }): ReactNode {
 			{ className: "column" },
 			loadError === undefined
 				? null
-				: h("p", { className: "notice error" }, `오늘 화면을 읽지 못했습니다: ${loadError}`),
+				: h("p", { className: "notice error" }, t`오늘 화면을 읽지 못했습니다: ${loadError}`),
 			h(Screen, {
 				route,
 				today,
@@ -170,7 +178,7 @@ function Screen(props: {
 		case "new-project":
 			return h(NewProjectScreen, { onCreated: props.onVaultChanged });
 		case "today":
-			return today === undefined ? h("p", { className: "faint" }, "읽는 중") : h(TodayView, { data: today });
+			return today === undefined ? h("p", { className: "faint" }, t`읽는 중`) : h(TodayView, { data: today });
 	}
 }
 
@@ -183,7 +191,7 @@ function Sidebar(props: { projects: { name: string; title: string }[]; route: Ro
 		h(
 			"a",
 			{ className: route.kind === "today" ? "menu active" : "menu", href: routeHash({ kind: "today" }) },
-			"오늘",
+			t`오늘`,
 		),
 		h(
 			"a",
@@ -191,14 +199,14 @@ function Sidebar(props: { projects: { name: string; title: string }[]; route: Ro
 				className: route.kind === "search" ? "menu active" : "menu",
 				href: routeHash({ kind: "search", query: "", project: undefined }),
 			},
-			"검색",
+			t`검색`,
 		),
 		h(
 			"a",
 			{ className: route.kind === "venues" ? "menu active" : "menu", href: routeHash({ kind: "venues" }) },
-			"학회",
+			t`학회`,
 		),
-		h("div", { className: "menu-label" }, "프로젝트"),
+		h("div", { className: "menu-label" }, t`프로젝트`),
 		h(
 			"div",
 			{ className: "projects" },
@@ -221,13 +229,13 @@ function Sidebar(props: { projects: { name: string; title: string }[]; route: Ro
 				className: route.kind === "new-project" ? "menu project add active" : "menu project add",
 				href: routeHash({ kind: "new-project" }),
 			},
-			"+ 새 프로젝트",
+			t`+ 새 프로젝트`,
 		),
 		h("div", { className: "spacer" }),
 		h(
 			"a",
 			{ className: route.kind === "settings" ? "menu active" : "menu", href: routeHash({ kind: "settings" }) },
-			"설정",
+			t`설정`,
 		),
 	);
 }
@@ -250,18 +258,18 @@ function ChatPanel(props: {
 		h(
 			"header",
 			{ className: "chat-head" },
-			h("span", null, ...renderInline(`GLaDOS와 대화 · ${props.screen}`)),
-			h("button", { type: "button", className: "link", onClick: props.onClose }, "접기"),
+			h("span", null, ...renderInline(t`GLaDOS와 대화 · ${props.screen}`)),
+			h("button", { type: "button", className: "link", onClick: props.onClose }, t`접기`),
 		),
 		h(
 			"div",
 			{ className: "chat-body" },
 			props.chat.entries.length + props.chat.asks.length === 0
-				? h("p", { className: "faint small" }, "이 화면을 연 뒤로 나눈 대화가 없습니다.")
+				? h("p", { className: "faint small" }, t`이 화면을 연 뒤로 나눈 대화가 없습니다.`)
 				: null,
 			...props.chat.entries.map((entry, index) => h(EntryView, { key: index, entry })),
 			...props.chat.asks.map((ask) => h(AskCard, { key: ask.id, ask, onAnswer: props.onAnswer })),
-			props.chat.busy ? h("p", { className: "faint small" }, "GLaDOS가 일하는 중") : null,
+			props.chat.busy ? h("p", { className: "faint small" }, t`GLaDOS가 일하는 중`) : null,
 			h("div", { ref: bottom }),
 		),
 	);
@@ -274,7 +282,7 @@ function EntryView(props: { entry: ChatEntry }): ReactNode {
 			return h(
 				"div",
 				{ className: "msg" },
-				h("div", { className: "who faint" }, "연구원님"),
+				h("div", { className: "who faint" }, t`연구원님`),
 				h("div", { className: "md" }, ...renderMarkdown(entry.text)),
 			);
 		case "glados":
@@ -309,7 +317,7 @@ function InputBar(props: {
 	const [text, setText] = useState("");
 	const ready = props.chat.engine.state === "ready";
 	// 답이 흘러오는 줄이 끊기면 보낸 말의 답이 화면에 오지 않는다. 말은 보낼 수 있게 두고 끊김을 알린다
-	const status = !props.connected ? "응답 연결 끊김 · 다시 붙는 중" : ready ? "" : engineLabel(props.chat);
+	const status = !props.connected ? t`응답 연결 끊김 · 다시 붙는 중` : ready ? "" : engineLabel(props.chat);
 	const submit = () => {
 		const trimmed = text.trim();
 		if (trimmed === "" || !ready) return;
@@ -331,7 +339,7 @@ function InputBar(props: {
 			h(
 				"label",
 				{ className: "faint", htmlFor: "say" },
-				...renderInline(`GLaDOS에게 말하기 · ${props.screen}${status === "" ? "" : ` (${status})`}`),
+				...renderInline(t`GLaDOS에게 말하기 · ${props.screen}${status === "" ? "" : ` (${status})`}`),
 			),
 			h("span", { className: "grow" }),
 			props.onOpen === undefined
@@ -364,26 +372,32 @@ function InputBar(props: {
 function NewNoteButton(props: { href: string }): ReactNode {
 	return h(
 		"a",
-		{ className: "new-note", href: props.href, "aria-label": "오늘 연구노트 쓰기", title: "오늘 연구노트 쓰기" },
+		{ className: "new-note", href: props.href, "aria-label": t`오늘 연구노트 쓰기`, title: t`오늘 연구노트 쓰기` },
 		h("svg", { viewBox: "0 0 24 24", "aria-hidden": true }, h("path", { d: "M12 5.5v13M5.5 12h13" })),
 	);
 }
 
 /** 접은 동안 놓치지 않게 기다리는 허락과 일하는 중을 함께 적는다. */
 function openLabel(chat: ChatState): string {
-	if (chat.asks.length > 0) return "펴기 · 허락 기다리는 중";
-	return chat.busy ? "펴기 · 일하는 중" : "펴기";
+	if (chat.asks.length > 0) return t`펴기 · 허락 기다리는 중`;
+	return chat.busy ? t`펴기 · 일하는 중` : t`펴기`;
 }
 
 function engineLabel(chat: ChatState): string {
 	switch (chat.engine.state) {
 		case "starting":
-			return "엔진을 켜는 중";
+			return t`엔진을 켜는 중`;
 		case "off":
-			return "엔진 꺼짐";
+			return t`엔진 꺼짐`;
 		case "failed":
-			return `엔진을 켜지 못함: ${chat.engine.message ?? ""}`;
+			return t`엔진을 켜지 못함: ${chat.engine.message ?? ""}`;
 		case "ready":
 			return "";
 	}
+}
+
+/** 화면의 언어를 바꾼다. 화면 읽기 프로그램도 알게 <html lang>도 함께. */
+function applyLanguage(next: Language): void {
+	setLanguage(next);
+	document.documentElement.lang = next;
 }

@@ -1,7 +1,9 @@
 // AI 세션 기록을 읽어 그날 한 일을 뽑는다: Claude Code(~/.claude/projects/*/*.jsonl), Codex(codex.ts), GLaDOS·Pi(~/.glados/agent/sessions/*/*.jsonl).
 // 모델 없이 코드로만 뽑는다 (docs/plan.md 4장 13번). 줄마다 바깥에서 온 JSON이라 모양을 믿지 않고 하나씩 확인한다.
+
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { type Language, language } from "../language.ts";
 import { localDate } from "../vault/today.ts";
 import { type CodexSession, readCodexSessions } from "./codex.ts";
 import { pathInHome, type WorkHome } from "./homes.ts";
@@ -180,18 +182,30 @@ export function digestClaude(text: string, file: string, date: string): SessionD
 }
 
 /** GLaDOS 웹에서 보낸 말의 앞머리. Claude Code에서 대화를 열었을 때 어디서 보낸 말인지 보이게. */
-export const SENT_MARK = "[GLaDOS에서 보냄]";
+const SENT_MARKS: Record<Language, string> = { ko: "[GLaDOS에서 보냄]", en: "[Sent from GLaDOS]" };
+
+/** 지금 언어의 앞머리. */
+export function sentMark(): string {
+	return SENT_MARKS[language()];
+}
 
 /** 앞머리를 뺀 글. 앞머리는 그 프로그램의 화면에서만 필요하다. */
 export function withoutMark(text: string): string {
-	return text.startsWith(SENT_MARK) ? text.slice(SENT_MARK.length).trim() : text;
+	// 언어를 바꾸기 전에 보낸 말도 있어 모든 언어의 것을 본다
+	const mark = Object.values(SENT_MARKS).find((known) => text.startsWith(known));
+	return mark === undefined ? text : text.slice(mark.length).trim();
 }
 
 // 안내 글을 고쳐도 전에 보낸 말에서 뺄 수 있게, 이 머리로 찾는다
-const REPLY_START = "(GLaDOS 웹 화면이";
+const REPLY_STARTS: Record<Language, string> = { ko: "(GLaDOS 웹 화면이", en: "(The GLaDOS web screen" };
 
 /** 켜져 있는 Claude 세션에 보낸 말의 끝. "다른 세션이 보낸 말"로 보여서, 적지 않으면 SendMessage로 답하려다 실패한다. */
-export const REPLY_HERE = `${REPLY_START} 이 대화를 읽습니다. SendMessage로 보내지 말고 이 대화에 글로 답해 주세요. 하던 일이 있으면 먼저 짧게 답한 뒤 이어서 해 주세요.)`;
+export function replyHere(): string {
+	const start = REPLY_STARTS[language()];
+	return language() === "en"
+		? `${start} reads this conversation. Do not use SendMessage; answer in text right here. If you are in the middle of something, reply briefly first, then carry on.)`
+		: `${start} 이 대화를 읽습니다. SendMessage로 보내지 말고 이 대화에 글로 답해 주세요. 하던 일이 있으면 먼저 짧게 답한 뒤 이어서 해 주세요.)`;
+}
 
 /**
  * Claude Code의 assistant 줄에서 content 조각 하나가 연구원님께 한 말이면 그 글.
@@ -212,12 +226,13 @@ function replyToWeb(part: Record<string, unknown>): string | undefined {
 
 /** 열린 세션에 보낸 말은 "다른 세션이 보낸 말"로 남는다. GLaDOS 웹에서 연구원님이 적은 것이면 그 글만. */
 function sentFromWeb(text: string | undefined): string | undefined {
-	const start = text?.indexOf(`${SENT_MARK}\n`) ?? -1;
-	if (text === undefined || start === -1) return undefined;
+	const mark = Object.values(SENT_MARKS).find((known) => text?.includes(`${known}\n`));
+	if (text === undefined || mark === undefined) return undefined;
 	// 뒤에는 Claude Code가 붙인 안내가 온다
 	const sent = text
-		.slice(start + SENT_MARK.length + 1)
-		.split(`\n\n${REPLY_START}`)[0]
+		.slice(text.indexOf(`${mark}\n`) + mark.length + 1)
+		.split(`\n\n${REPLY_STARTS.ko}`)[0]
+		.split(`\n\n${REPLY_STARTS.en}`)[0]
 		.split("\n\nThis came from another Claude session")[0];
 	return typedText(sent.trim());
 }

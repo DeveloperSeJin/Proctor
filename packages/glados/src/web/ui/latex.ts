@@ -1,6 +1,8 @@
 // 논문에서 붙여 넣은 LaTeX 글을 화면 요소로: 표(table·tabular)와 글 꾸밈(\textbf 등). 수식은 math.ts.
 // 모르는 명령은 지우지 않고 쓰인 그대로 보인다. HTML 글을 만들지 않고 React 요소로만 옮긴다.
+
 import { createElement as h, type ReactNode } from "react";
+import { t } from "../../language.ts";
 import { renderMath } from "./math.ts";
 
 const TABULAR = "tabular\\*?|tabularx|tabulary|longtable";
@@ -75,9 +77,9 @@ export function renderTable(tex: string, key: number): ReactNode {
 export function tableLabel(tex: string): string {
 	const source = withoutComments(tex);
 	const caption = captionOf(source);
-	if (caption !== undefined) return `표: ${caption}`;
+	if (caption !== undefined) return t`표: ${caption}`;
 	const names = readRows(source)[0]?.cells.map((cell) => cell.text.trim()) ?? [];
-	return names.length === 0 ? "LaTeX 표" : `표: ${names.filter((name) => name !== "").join(", ")}`;
+	return names.length === 0 ? t`LaTeX 표` : t`표: ${names.filter((name) => name !== "").join(", ")}`;
 }
 
 // 한 줄로 눌러 적은 표에서는 %가 어디까지인지 알 수 없어 그대로 둔다

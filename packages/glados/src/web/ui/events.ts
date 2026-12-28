@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 // 일정 넣기와 지우기 (볼트의 calendar.md 한 줄). 개요와 연구노트 달력이 같이 쓴다.
+
 import { createElement as h, type ReactNode, useState } from "react";
+import { t } from "../../language.ts";
 import type { Occurrence } from "../../vault/calendar.ts";
 import { addEvent, deleteEvent, type SaveResult } from "./api.ts";
 import { todayLocal, weekdayName } from "./dates.ts";
@@ -23,7 +25,7 @@ export function EventList(props: {
 			(result) => {
 				setMessage(
 					result.kind === "changed"
-						? "그사이 볼트에서 calendar.md가 바뀌어 쓰지 않았습니다. 다시 읽었습니다."
+						? t`그사이 볼트에서 calendar.md가 바뀌어 쓰지 않았습니다. 다시 읽었습니다.`
 						: undefined,
 				);
 				if (result.kind === "ok") onDone();
@@ -54,7 +56,7 @@ export function EventList(props: {
 			: h(
 					"div",
 					{ className: "buttons" },
-					h("button", { type: "button", className: "secondary", onClick: () => setAdding(true) }, "일정 추가"),
+					h("button", { type: "button", className: "secondary", onClick: () => setAdding(true) }, t`일정 추가`),
 				),
 	);
 }
@@ -67,34 +69,34 @@ function EventRow(props: { event: Occurrence; showDate: boolean; onDelete: () =>
 		Unfold,
 		{ className: "row", state: asking },
 		props.showDate
-			? h("span", { className: "date" }, `${event.date === todayLocal() ? "오늘" : event.date.slice(5)}${end}`)
+			? h("span", { className: "date" }, `${event.date === todayLocal() ? t`오늘` : event.date.slice(5)}${end}`)
 			: null,
 		event.time === undefined ? null : h("span", { className: "time faint" }, event.time),
 		h("span", { className: "title" }, ...renderInline(event.title)),
 		...event.tags.map((tag) => h("span", { key: tag, className: "tag" }, `#${tag}`)),
-		event.weekly ? h("span", { className: "faint small" }, "매주") : null,
+		event.weekly ? h("span", { className: "faint small" }, t`매주`) : null,
 		h("span", { className: "grow" }),
 		...(event.venue !== undefined
-			? [h("a", { key: "venue", className: "link small", href: routeHash({ kind: "venues" }) }, "학회")]
+			? [h("a", { key: "venue", className: "link small", href: routeHash({ kind: "venues" }) }, t`학회`)]
 			: asking
 				? [
 						h(
 							"span",
 							{ key: "ask", className: "small" },
-							event.weekly ? "매주 일정을 모두 지울까요?" : "이 일정을 지울까요?",
+							event.weekly ? t`매주 일정을 모두 지울까요?` : t`이 일정을 지울까요?`,
 						),
-						h("button", { key: "yes", type: "button", className: "link", onClick: props.onDelete }, "지우기"),
+						h("button", { key: "yes", type: "button", className: "link", onClick: props.onDelete }, t`지우기`),
 						h(
 							"button",
 							{ key: "no", type: "button", className: "link", onClick: () => setAsking(false) },
-							"취소",
+							t`취소`,
 						),
 					]
 				: [
 						h(
 							"button",
 							{ key: "delete", type: "button", className: "link", onClick: () => setAsking(true) },
-							"삭제",
+							t`삭제`,
 						),
 					]),
 	);
@@ -131,16 +133,16 @@ function EventForm(props: { date: string; onAdd: (event: NewEvent) => void; onCa
 		},
 		h("input", {
 			className: "event-title",
-			placeholder: "일정 이름 (#태그도 됩니다)",
-			"aria-label": "일정 이름",
+			placeholder: t`일정 이름 (#태그도 됩니다)`,
+			"aria-label": t`일정 이름`,
 			required: true,
 			autoFocus: true,
 			value: title,
 			onChange: (event: { target: { value: string } }) => setTitle(event.target.value),
 		}),
-		field("날짜", "date", date, setDate, { required: true }),
-		field("시각 (선택)", "time", time, setTime),
-		field(weekly ? "마지막 날 (선택)" : "끝나는 날 (선택)", "date", end, setEnd, { min: date }),
+		field(t`날짜`, "date", date, setDate, { required: true }),
+		field(t`시각 (선택)`, "time", time, setTime),
+		field(weekly ? t`마지막 날 (선택)` : t`끝나는 날 (선택)`, "date", end, setEnd, { min: date }),
 		h(
 			"label",
 			{ className: "faint small check" },
@@ -149,13 +151,13 @@ function EventForm(props: { date: string; onAdd: (event: NewEvent) => void; onCa
 				checked: weekly,
 				onChange: (event: { target: { checked: boolean } }) => setWeekly(event.target.checked),
 			}),
-			date === "" ? "매주" : `매주 ${weekdayName(date)}요일`,
+			date === "" ? t`매주` : t`매주 ${weekdayName(date)}요일`,
 		),
 		h(
 			"div",
 			{ className: "buttons" },
-			h("button", { type: "button", className: "secondary", onClick: props.onCancel }, "취소"),
-			h("button", { type: "submit", className: "primary" }, "추가"),
+			h("button", { type: "button", className: "secondary", onClick: props.onCancel }, t`취소`),
+			h("button", { type: "submit", className: "primary" }, t`추가`),
 		),
 	);
 }

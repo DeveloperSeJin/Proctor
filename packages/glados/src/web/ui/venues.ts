@@ -2,6 +2,7 @@
 // 학회 화면(모든 학회·저널)과 프로젝트 개요의 "타겟 학회" 칸. 날짜는 볼트 40_Venues/의 앞머리에 적힌다.
 
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
+import { say, t } from "../../language.ts";
 import { presetFor, VENUE_PRESETS } from "../../vault/venue-presets.ts";
 import type { Venue, VenueDate } from "../../vault/venues.ts";
 import type { VenueCheck } from "../venue-checks.ts";
@@ -29,7 +30,7 @@ function useVenues(refreshKey: unknown): {
 		change.then((result) => {
 			setMessage(
 				result.kind === "changed"
-					? "쓰지 않았습니다. 같은 것이 이미 있거나 그사이 볼트에서 바뀌었습니다. 다시 읽었습니다."
+					? t`쓰지 않았습니다. 같은 것이 이미 있거나 그사이 볼트에서 바뀌었습니다. 다시 읽었습니다.`
 					: undefined,
 			);
 			if (result.kind === "ok") onDone?.();
@@ -43,18 +44,18 @@ function useVenues(refreshKey: unknown): {
 export function VenuesScreen(props: { refreshKey: number }): ReactNode {
 	const { view, message, run } = useVenues(props.refreshKey);
 	const [adding, setAdding] = useState(false);
-	if (view === undefined) return h("p", { className: "faint" }, message ?? "읽는 중");
+	if (view === undefined) return h("p", { className: "faint" }, message ?? t`읽는 중`);
 	return h(
 		Unfold,
 		{ state: `${adding} ${view.venues.map((venue) => venue.name).join("\n")}` },
-		h("h1", null, "학회"),
+		h("h1", null, t`학회`),
 		h(
 			"p",
 			{ className: "summary" },
-			"노리는 학회와 저널의 날짜입니다. 프로젝트에 묶으면 그 프로젝트의 일정에도 보입니다.",
+			t`노리는 학회와 저널의 날짜입니다. 프로젝트에 묶으면 그 프로젝트의 일정에도 보입니다.`,
 		),
 		message === undefined ? null : h("p", { className: "notice warning" }, message),
-		view.venues.length === 0 ? h("p", { className: "faint" }, "아직 적은 학회가 없습니다.") : null,
+		view.venues.length === 0 ? h("p", { className: "faint" }, t`아직 적은 학회가 없습니다.`) : null,
 		...view.venues.map((venue) =>
 			h(VenueCard, {
 				key: venue.name,
@@ -68,9 +69,9 @@ export function VenuesScreen(props: { refreshKey: number }): ReactNode {
 			? h(
 					"section",
 					{ className: "section" },
-					h("h2", null, "학회 추가"),
+					h("h2", null, t`학회 추가`),
 					h(PresetPicker, { venues: view.venues, run }),
-					h("h3", null, "목록에 없는 곳"),
+					h("h3", null, t`목록에 없는 곳`),
 					h(VenueForm, {
 						onCancel: () => setAdding(false),
 						// 주소를 적었으면 날짜도 바로 읽어 온다
@@ -88,7 +89,7 @@ export function VenuesScreen(props: { refreshKey: number }): ReactNode {
 			: h(
 					"div",
 					{ className: "buttons" },
-					h("button", { type: "button", className: "secondary", onClick: () => setAdding(true) }, "학회 추가"),
+					h("button", { type: "button", className: "secondary", onClick: () => setAdding(true) }, t`학회 추가`),
 				),
 	);
 }
@@ -112,8 +113,8 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 	return h(
 		Unfold,
 		{ as: "section", className: "section", state: targets.join("\n") },
-		h("h2", null, "타겟 학회"),
-		targets.length === 0 ? h("p", { className: "faint" }, "묶은 학회가 없습니다.") : null,
+		h("h2", null, t`타겟 학회`),
+		targets.length === 0 ? h("p", { className: "faint" }, t`묶은 학회가 없습니다.`) : null,
 		...targets.map((name) => {
 			const venue = view?.venues.find((candidate) => candidate.name === name);
 			return h(
@@ -125,7 +126,7 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 					h("span", { className: "title" }, ...renderInline(name)),
 					venue === undefined ? null : h(OfficialLink, { venue }),
 					h("span", { className: "grow" }),
-					h("button", { type: "button", className: "link", onClick: () => change("DELETE", name) }, "빼기"),
+					h("button", { type: "button", className: "link", onClick: () => change("DELETE", name) }, t`빼기`),
 				),
 				view !== undefined && venue === undefined
 					? h(MissingVenue, {
@@ -163,13 +164,13 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 						{
 							className: "pick",
 							value: "",
-							"aria-label": "이 프로젝트에 묶을 학회",
+							"aria-label": t`이 프로젝트에 묶을 학회`,
 							onChange: (event: { target: { value: string } }) => pick(event.target.value),
 						},
-						h("option", { value: "", disabled: true }, "학회 묶기"),
+						h("option", { value: "", disabled: true }, t`학회 묶기`),
 						...[...others, ...presets].map(({ name }) => h("option", { key: name, value: name }, name)),
 					),
-			h("a", { className: "link", href: routeHash({ kind: "venues" }) }, "학회 날짜 고치기"),
+			h("a", { className: "link", href: routeHash({ kind: "venues" }) }, t`학회 날짜 고치기`),
 		),
 	);
 }
@@ -211,8 +212,8 @@ function MissingVenue(props: {
 			"span",
 			{ className: "faint small" },
 			same === undefined
-				? "볼트의 40_Venues에 이 학회 파일이 없습니다."
-				: `이 이름의 파일은 없고, 같은 학회가 ${same.name}(으)로 있습니다.`,
+				? t`볼트의 40_Venues에 이 학회 파일이 없습니다.`
+				: t`이 이름의 파일은 없고, 같은 학회가 ${same.name}(으)로 있습니다.`,
 		),
 		h(
 			"button",
@@ -222,7 +223,7 @@ function MissingVenue(props: {
 				disabled: busy,
 				onClick: () => start(same === undefined ? create() : rename(same.name)),
 			},
-			busy ? "만드는 중" : same === undefined ? "학회 파일 만들기" : `${same.name}(으)로 바꾸기`,
+			busy ? t`만드는 중` : same === undefined ? t`학회 파일 만들기` : t`${same.name}(으)로 바꾸기`,
 		),
 	);
 }
@@ -245,7 +246,7 @@ function VenueCard(props: {
 			"div",
 			{ className: "row venue-head" },
 			h("span", { className: "title venue-name" }, ...renderInline(venue.name)),
-			h("span", { className: "tag" }, venue.kind === "journal" ? "저널" : "학회"),
+			h("span", { className: "tag" }, kindLabel(venue.kind)),
 			h(OfficialLink, { venue }),
 		),
 		h(DateList, {
@@ -258,7 +259,7 @@ function VenueCard(props: {
 			: h(
 					"div",
 					{ className: "venue-projects small" },
-					h("span", { className: "faint" }, "프로젝트"),
+					h("span", { className: "faint" }, t`프로젝트`),
 					...projects.map((project) => {
 						const isTarget = project.targets.includes(venue.name);
 						return h(
@@ -290,16 +291,16 @@ function VenueCard(props: {
 						h(
 							"span",
 							{ className: "small" },
-							"이 학회를 지울까요? 묶은 프로젝트에서도 빠집니다. 파일은 볼트의 .trash 폴더로 옮겨 되살릴 수 있습니다.",
+							t`이 학회를 지울까요? 묶은 프로젝트에서도 빠집니다. 파일은 볼트의 .trash 폴더로 옮겨 되살릴 수 있습니다.`,
 						),
-						button("취소", () => setDeleting(false)),
-						button("지우기", () => run(changeVenue("DELETE", venue.name)), "decide"),
+						button(t`취소`, () => setDeleting(false)),
+						button(t`지우기`, () => run(changeVenue("DELETE", venue.name)), "decide"),
 					)
 				: h(
 						"div",
 						{ className: "buttons" },
-						button("날짜 추가", () => setAdding(true)),
-						button("학회 삭제", () => setDeleting(true), "link"),
+						button(t`날짜 추가`, () => setAdding(true)),
+						button(t`학회 삭제`, () => setDeleting(true), "link"),
 					),
 	);
 }
@@ -307,7 +308,7 @@ function VenueCard(props: {
 function OfficialLink(props: { venue: Venue }): ReactNode {
 	const { url } = props.venue;
 	if (url === undefined) return null;
-	return h("a", { className: "link small", href: url, target: "_blank", rel: "noreferrer" }, "공식 사이트");
+	return h("a", { className: "link small", href: url, target: "_blank", rel: "noreferrer" }, t`공식 사이트`);
 }
 
 /** 남은 날짜는 모두, 지난 날짜는 접어서. onDelete가 있으면 줄마다 [삭제]. */
@@ -327,15 +328,15 @@ function DateList(props: { venue: Venue; onDelete?: (date: VenueDate) => void })
 					"p",
 					{ className: "faint small" },
 					past.length > 0
-						? "앞으로 남은 날짜가 없습니다. 적힌 날짜는 모두 지났습니다."
+						? t`앞으로 남은 날짜가 없습니다. 적힌 날짜는 모두 지났습니다.`
 						: props.venue.kind === "journal"
-							? "적힌 날짜가 없습니다."
-							: "날짜 확인 전입니다. [날짜 추가]로 적을 수 있습니다.",
+							? t`적힌 날짜가 없습니다.`
+							: t`날짜 확인 전입니다. [날짜 추가]로 적을 수 있습니다.`,
 				),
 		...coming.map(line),
 		past.length === 0
 			? null
-			: h("details", { className: "past" }, h("summary", null, `지난 날짜 ${past.length}`), ...past.map(line)),
+			: h("details", { className: "past" }, h("summary", null, t`지난 날짜 ${past.length}`), ...past.map(line)),
 	);
 }
 
@@ -348,19 +349,21 @@ function DateLine(props: { date: VenueDate; today: string; onDelete?: (date: Ven
 		Unfold,
 		{ className: "row", state: asking },
 		h("span", { className: "date" }, date.end === undefined ? date.date : `${date.date} ~ ${date.end}`),
-		h("span", { className: "title" }, ...renderInline(date.name)),
+		h("span", { className: "title" }, ...renderInline(say(date.name))),
 		h("span", { className: "pill" }, countdown(date, today)),
-		date.note === undefined ? null : h("span", { className: "faint small venue-note" }, ...renderInline(date.note)),
+		date.note === undefined
+			? null
+			: h("span", { className: "faint small venue-note" }, ...renderInline(say(date.note))),
 		h("span", { className: "grow" }),
 		...(onDelete === undefined
 			? []
 			: asking
 				? [
-						h("span", { key: "ask", className: "small" }, "이 날짜를 지울까요?"),
-						link("지우기", () => onDelete(date)),
-						link("취소", () => setAsking(false)),
+						h("span", { key: "ask", className: "small" }, t`이 날짜를 지울까요?`),
+						link(t`지우기`, () => onDelete(date)),
+						link(t`취소`, () => setAsking(false)),
 					]
-				: [link("삭제", () => setAsking(true))]),
+				: [link(t`삭제`, () => setAsking(true))]),
 	);
 }
 
@@ -368,8 +371,8 @@ function DateLine(props: { date: VenueDate; today: string; onDelete?: (date: Ven
 function countdown({ date, end }: VenueDate, today: string): string {
 	const days = daysUntil(today, date);
 	if (days > 0) return `D-${days}`;
-	if ((end ?? date) < today) return "지남";
-	return days === 0 ? "오늘" : "하는 중";
+	if ((end ?? date) < today) return t`지남`;
+	return days === 0 ? t`오늘` : t`하는 중`;
 }
 
 type NewVenue = Parameters<typeof createVenue>[0];
@@ -381,12 +384,12 @@ function PresetPicker(props: { venues: Venue[]; run: Run }): ReactNode {
 	return h(
 		"div",
 		null,
-		h("p", { className: "faint small" }, "누르면 공식 사이트에서 확인한 날짜까지 들어갑니다."),
+		h("p", { className: "faint small" }, t`누르면 공식 사이트에서 확인한 날짜까지 들어갑니다.`),
 		...fields.map((field) =>
 			h(
 				"div",
 				{ key: field, className: "preset-field" },
-				h("h3", null, field),
+				h("h3", null, say(field)),
 				h(
 					"div",
 					{ className: "presets" },
@@ -402,7 +405,7 @@ function PresetPicker(props: { venues: Venue[]; run: Run }): ReactNode {
 								onClick: () => props.run(createPresetVenue(preset.name)),
 							},
 							h("span", null, preset.name),
-							h("span", { className: "faint small" }, added ? "추가됨" : nextDate(preset, today)),
+							h("span", { className: "faint small" }, added ? t`추가됨` : nextDate(preset, today)),
 						);
 					}),
 				),
@@ -415,7 +418,7 @@ function PresetPicker(props: { venues: Venue[]; run: Run }): ReactNode {
 function nextDate(preset: Venue, today: string): string {
 	if (preset.kind === "journal") return "";
 	const next = preset.dates.find(({ date, end }) => (end ?? date) >= today);
-	return next === undefined ? "날짜 확인 전" : `${next.name} ${countdown(next, today)}`;
+	return next === undefined ? t`날짜 확인 전` : `${say(next.name)} ${countdown(next, today)}`;
 }
 
 /** 공식 사이트를 마지막으로 확인한 결과와 [공식 사이트에서 확인]. */
@@ -444,30 +447,40 @@ function CheckLine(props: {
 		...(check?.changes ?? []).flatMap(({ name, from, to, at }) =>
 			from === undefined
 				? []
-				: [h("p", { key: `${name}-${at}` }, `${localDay(at)} 바뀜: ${name} ${spanText(from)} → ${spanText(to)}`)],
+				: [
+						h(
+							"p",
+							{ key: `${name}-${at}` },
+							t`${localDay(at)} 바뀜: ${say(name)} ${spanText(from)} → ${spanText(to)}`,
+						),
+					],
 		),
 		...(check?.differs ?? []).map((differ) =>
 			h(
 				"p",
 				{ key: `differ-${differ.name}`, className: "notice warning" },
-				`공식 사이트에는 ${differ.name}이 ${spanText(differ.to)}로 적혀 있습니다. 직접 적으신 날짜라 바꾸지 않았습니다.`,
+				t`공식 사이트에는 ${say(differ.name)}이 ${spanText(differ.to)}로 적혀 있습니다. 직접 적으신 날짜라 바꾸지 않았습니다.`,
 			),
 		),
 		h(
 			"div",
 			{ className: "buttons" },
-			h("button", { type: "button", className: "link", disabled: busy, onClick: look }, "공식 사이트에서 확인"),
-			h("span", { className: "faint" }, busy ? "읽는 중" : checkText(check)),
+			h("button", { type: "button", className: "link", disabled: busy, onClick: look }, t`공식 사이트에서 확인`),
+			h("span", { className: "faint" }, busy ? t`읽는 중` : checkText(check)),
 		),
 	);
 }
 
+function kindLabel(kind: Venue["kind"]): string {
+	return say(kind === "journal" ? "저널" : "학회", "kind");
+}
+
 function checkText(check: VenueCheck | undefined): string {
-	if (check === undefined) return "아직 확인하지 않음";
+	if (check === undefined) return t`아직 확인하지 않음`;
 	const when = localDay(check.at);
-	if (check.status === "ok") return `${when} 확인`;
-	if (check.status === "nothing") return `${when} 확인 · 페이지에서 날짜를 찾지 못했습니다`;
-	return `${when} 사이트를 읽지 못했습니다 (${check.detail ?? ""})`;
+	if (check.status === "ok") return t`${when} 확인`;
+	if (check.status === "nothing") return t`${when} 확인 · 페이지에서 날짜를 찾지 못했습니다`;
+	return t`${when} 사이트를 읽지 못했습니다 (${check.detail ?? ""})`;
 }
 
 function localDay(at: string): string {
@@ -491,12 +504,12 @@ function VenueForm(props: { onAdd: (venue: NewVenue) => void; onCancel: () => vo
 				props.onAdd({ name, url, kind });
 			},
 		},
-		h(TextInput, { label: "이름 (예: ACL2027)", value: name, onChange: setName, required: true, autoFocus: true }),
-		h(TextInput, { label: "공식 사이트 주소 (선택)", value: url, onChange: setUrl, type: "url" }),
+		h(TextInput, { label: t`이름 (예: ACL2027)`, value: name, onChange: setName, required: true, autoFocus: true }),
+		h(TextInput, { label: t`공식 사이트 주소 (선택)`, value: url, onChange: setUrl, type: "url" }),
 		h(
 			"label",
 			{ className: "field small faint" },
-			"종류",
+			t`종류`,
 			h(
 				"select",
 				{
@@ -505,8 +518,8 @@ function VenueForm(props: { onAdd: (venue: NewVenue) => void; onCancel: () => vo
 					onChange: (event: { target: { value: string } }) =>
 						setKind(event.target.value === "journal" ? "journal" : "conference"),
 				},
-				h("option", { value: "conference" }, "학회"),
-				h("option", { value: "journal" }, "저널"),
+				h("option", { value: "conference" }, kindLabel("conference")),
+				h("option", { value: "journal" }, t`저널`),
 			),
 		),
 		h(FormButtons, { onCancel: props.onCancel }),
@@ -527,10 +540,10 @@ function DateForm(props: { onAdd: (date: VenueDate) => void; onCancel: () => voi
 				props.onAdd({ name, date, end: end || undefined, note: note || undefined });
 			},
 		},
-		h(TextInput, { label: "이름 (예: 논문 마감)", value: name, onChange: setName, required: true, autoFocus: true }),
-		h(TextInput, { label: "날짜", value: date, onChange: setDate, required: true, type: "date" }),
-		h(TextInput, { label: "끝나는 날 (선택)", value: end, onChange: setEnd, type: "date", min: date }),
-		h(TextInput, { label: "메모 (선택, 예: AoE)", value: note, onChange: setNote }),
+		h(TextInput, { label: t`이름 (예: 논문 마감)`, value: name, onChange: setName, required: true, autoFocus: true }),
+		h(TextInput, { label: t`날짜`, value: date, onChange: setDate, required: true, type: "date" }),
+		h(TextInput, { label: t`끝나는 날 (선택)`, value: end, onChange: setEnd, type: "date", min: date }),
+		h(TextInput, { label: t`메모 (선택, 예: AoE)`, value: note, onChange: setNote }),
 		h(FormButtons, { onCancel: props.onCancel }),
 	);
 }
@@ -557,7 +570,7 @@ function FormButtons(props: { onCancel: () => void }): ReactNode {
 	return h(
 		"div",
 		{ className: "buttons" },
-		h("button", { type: "button", className: "secondary", onClick: props.onCancel }, "취소"),
-		h("button", { type: "submit", className: "primary" }, "추가"),
+		h("button", { type: "button", className: "secondary", onClick: props.onCancel }, t`취소`),
+		h("button", { type: "submit", className: "primary" }, t`추가`),
 	);
 }

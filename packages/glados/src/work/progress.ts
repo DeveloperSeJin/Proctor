@@ -3,8 +3,10 @@
 // 결과 한 장과 달리 모델이 글을 쓴다. 그래서 문장마다 근거 조각 하나를 대게 하고, 그 조각에 없는 숫자가 든 문장은 코드가 버린다.
 // 답 전체를 근거로 주면 작은 모델이 여러 내용을 섞어, 숫자는 맞아도 뜻이 틀렸다 (12-28, qwen3.5:4b, 3문장 중 2). 원문도 함께 보인다.
 // 언제든 다시 쓸 수 있는 글이라 볼트가 아니라 결과를 정리해 둔 곳에 둔다.
+
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { language, t } from "../language.ts";
 import { addDays } from "../vault/calendar.ts";
 import { listNotes, readNote } from "../vault/notes.ts";
 import { contentHash, readCurrent } from "../vault/tracked-write.ts";
@@ -69,7 +71,7 @@ export async function updateProgress(options: {
 	const answers = progressSources(options.findings);
 	const notes = noteSources(options.notes);
 	if (answers.length + notes.length === 0) return;
-	const source = contentHash(JSON.stringify([answers, notes])).slice(0, 12);
+	const source = contentHash(JSON.stringify([answers, notes, ...(language() === "en" ? ["en"] : [])])).slice(0, 12);
 	if ((await readProgress(options.ledgerPath, options.project))?.source === source) return;
 	// 따로 묻는다: 한꺼번에 주면 작은 모델이 긴 답만 고르고 노트를 빠뜨릴 수 있다
 	const summarize = async (sources: ProgressSource[], from: string, count: number) =>
@@ -79,7 +81,7 @@ export async function updateProgress(options: {
 	const fromNotes = await summarize(notes, "the researcher's own notes", MAX_NOTE_ITEMS);
 	const fromAnswers = await summarize(answers, "what AI agents reported to the researcher", MAX_ANSWER_ITEMS);
 	const items = [...fromNotes, ...fromAnswers].sort((a, b) => b.at.slice(0, 10).localeCompare(a.at.slice(0, 10)));
-	if (items.length === 0) throw new Error("모델이 쓴 요약에 쓸 수 있는 문장이 없습니다");
+	if (items.length === 0) throw new Error(t`모델이 쓴 요약에 쓸 수 있는 문장이 없습니다`);
 	const path = progressPath(options.ledgerPath, options.project);
 	const progress: Progress = { written: options.now.toISOString(), source, items };
 	await mkdir(dirname(path), { recursive: true });
@@ -153,10 +155,11 @@ export function progressPrompt(project: string, sources: ProgressSource[], from:
 		const isSame = previous?.at === at && previous.note === note;
 		return `${isSame ? "" : `\n${at.slice(0, 10)} ${note === undefined ? "Request" : "Note"}: ${request}\n`}[${index + 1}] ${text}`;
 	});
+	const sentence = language() === "en" ? "plain English sentence" : "plain Korean sentence (polite form, -습니다)";
 	return `Below are numbered excerpts from ${from} on the project "${project}", newest first.
 ${excerpts.join("\n")}
 
-Write a progress summary for the researcher in Korean. Choose up to ${count} excerpts that matter most for the project: findings, finished work, open problems. For each, write one plain Korean sentence (polite form, -습니다) that says the same as that excerpt, shorter. Use only that one excerpt: do not combine excerpts, and keep what each number belongs to. Copy numbers and names exactly.
+Write a progress summary for the researcher in ${language() === "en" ? "English" : "Korean"}. Choose up to ${count} excerpts that matter most for the project: findings, finished work, open problems. For each, write one ${sentence} that says the same as that excerpt, shorter. Use only that one excerpt: do not combine excerpts, and keep what each number belongs to. Copy numbers and names exactly.
 Reply with JSON only: {"items": [{"source": excerpt number, "text": "sentence"}]}`;
 }
 

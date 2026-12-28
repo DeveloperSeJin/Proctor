@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 // 화면 보호기: 가운데의 GLaDOS 눈(eye.ts). 화면을 처음 열 때 한 번, 그리고 설정한 시간 동안 아무것도 하지 않으면 뜬다.
+
 import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { t } from "../../language.ts";
 import { CLOSE_MS, drawEye } from "./eye.ts";
 
 /** 처음 열 때는 스스로 걷히고, 가만히 있어 뜬 것은 마우스만 움직여도 걷힌다. */
@@ -117,7 +119,7 @@ function EyeScreen(props: { mode: Mode; working: boolean; asking: boolean; onClo
 		{
 			className: leaving ? "screensaver leaving" : "screensaver",
 			role: "img",
-			"aria-label": "GLaDOS 화면 보호기. 아무 키나 누르면 걷힙니다",
+			"aria-label": t`GLaDOS 화면 보호기. 아무 키나 누르면 걷힙니다`,
 			onClick: () => setLeaving(true),
 			onWheel: () => setLeaving(true),
 		},

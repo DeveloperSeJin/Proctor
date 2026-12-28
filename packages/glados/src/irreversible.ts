@@ -1,5 +1,6 @@
 // 셸 명령이 되돌릴 수 없는 일(영구 삭제, 밖으로 보내기, 공유 서버 실행 시작)인지 가린다. Pi에 기대지 않는 순수 함수.
 // 첫 판이라 평가 사례로 다듬을 것 (docs/lessons.md 2장: 실패 사례를 평가로 만들어 재고, 구조로 고친다).
+import { say, t } from "./language.ts";
 import { sharedServerCall } from "./servers/rules.ts";
 
 /** 연구원님 허락이 필요한 까닭의 종류. */
@@ -53,7 +54,7 @@ export function sharedServersFromEnv(env: NodeJS.ProcessEnv): string[] {
 export function classifyCommand(command: string, sharedServers: string[]): IrreversibleCommand | undefined {
 	const shared = sharedServerCall(command, sharedServers);
 	if (shared !== undefined)
-		return { kind: "shared-server-run", reason: `공유 서버 ${shared.host}에 명령이나 파일을 보냅니다` };
+		return { kind: "shared-server-run", reason: t`공유 서버 ${shared.host}에 명령이나 파일을 보냅니다` };
 	const rule = RULES.find((candidate) => candidate.pattern.test(command));
-	return rule === undefined ? undefined : { kind: rule.kind, reason: rule.reason };
+	return rule === undefined ? undefined : { kind: rule.kind, reason: say(rule.reason) };
 }

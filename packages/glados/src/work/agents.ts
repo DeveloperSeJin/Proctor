@@ -3,8 +3,10 @@
 // 켜진 목록은 Claude Code가 남기는 ~/.claude/sessions/<pid>.json에서, 한 말은 세션 기록에서 읽는다.
 // Codex는 켜진 목록을 남기지 않아, 세션 기록에서 답하는 중인지만 안다. 서버의 것은 마지막으로 가져온 때의 모습이다.
 // 같은 폴더의 .key 파일은 세션끼리 쓰는 비밀이라 열지 않는다.
+
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { t } from "../language.ts";
 import type { AgentServer } from "../servers/agent-runs.ts";
 import { serverHomes, serverState } from "../servers/agent-sessions.ts";
 import { listProjects, type Project } from "../vault/project.ts";
@@ -134,7 +136,7 @@ export function agentPlaces(homes: WorkHome[], servers: AgentServer[]): AgentPla
 	const places = [
 		...homes.map((home) => ({
 			key: homePlace(home),
-			label: home.wslDistro === undefined ? "이 컴퓨터" : `WSL (${home.wslDistro})`,
+			label: home.wslDistro === undefined ? t`이 컴퓨터` : `WSL (${home.wslDistro})`,
 		})),
 		...servers.map(({ alias }) => ({ key: `server:${alias}`, label: alias })),
 	];

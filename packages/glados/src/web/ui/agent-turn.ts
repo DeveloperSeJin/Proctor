@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 // 에이전트에게 말 보내기: 입력 칸, 도는 모습, 허락 카드, 멈춤.
+
 import { createElement as h, type ReactNode, useState } from "react";
+import { t } from "../../language.ts";
 import type { TurnAsk, TurnView } from "../../work/agent-turn.ts";
 import type { AgentStatus } from "../../work/agents.ts";
 import { answerAgent, type SendTo, sendToAgent, stopAgent } from "./api.ts";
@@ -21,17 +23,17 @@ export function TurnStatus(props: { turn: TurnView; onChanged: () => void }): Re
 	// 끝난 답은 "마지막 답"에 있다
 	if (turn.state === "done" && !turn.onlyHere && !turn.delivered) return null;
 	const label = {
-		running: turn.asks.length > 0 ? "허락을 기다리는 중" : "일하는 중",
+		running: turn.asks.length > 0 ? t`허락을 기다리는 중` : t`일하는 중`,
 		done: turn.delivered
-			? "켜져 있는 세션에 보냈습니다. 답은 위에 나타납니다. 오래 나타나지 않으면 그 세션의 창에서 허락을 기다리는 것일 수 있습니다"
-			: "끝났습니다. 서버에서 다시 가져오지 못해 여기에만 보입니다",
-		stopped: "멈췄습니다",
-		failed: `끝내지 못했습니다: ${turn.error ?? ""}`,
+			? t`켜져 있는 세션에 보냈습니다. 답은 위에 나타납니다. 오래 나타나지 않으면 그 세션의 창에서 허락을 기다리는 것일 수 있습니다`
+			: t`끝났습니다. 서버에서 다시 가져오지 못해 여기에만 보입니다`,
+		stopped: t`멈췄습니다`,
+		failed: t`끝내지 못했습니다: ${turn.error ?? ""}`,
 	}[turn.state];
 	return h(
 		"div",
 		{ className: "agent-turn" },
-		h("div", { className: "who faint" }, "보낸 말"),
+		h("div", { className: "who faint" }, t`보낸 말`),
 		h("div", { className: "md" }, ...renderMarkdown(turn.request)),
 		h(
 			"div",
@@ -53,7 +55,7 @@ export function TurnStatus(props: { turn: TurnView; onChanged: () => void }): Re
 				? h(
 						"button",
 						{ type: "button", className: "secondary", onClick: () => run(stopAgent(turn.agentId)) },
-						"멈추기",
+						t`멈추기`,
 					)
 				: null,
 		),
@@ -80,11 +82,11 @@ export function OpenCommand(props: { agent: AgentStatus }): ReactNode {
 	const folder = `'${cwd.replaceAll("'", isWindows ? "''" : "'\\''")}'`;
 	const command = `cd ${folder}${isWindows ? ";" : " &&"} ${isCodex ? "codex resume" : "claude --resume"} ${id}`;
 	const where =
-		server !== undefined ? `서버 ${server.alias} 터미널` : place === undefined ? "터미널" : `WSL(${place}) 터미널`;
+		server !== undefined ? t`서버 ${server.alias} 터미널` : place === undefined ? t`터미널` : t`WSL(${place}) 터미널`;
 	return h(
 		"div",
 		{ className: "open-command small" },
-		h("span", { className: "faint" }, `${where}에서 이 대화 열기`),
+		h("span", { className: "faint" }, t`${where}에서 이 대화 열기`),
 		h("code", { className: "path" }, command),
 		h(
 			"button",
@@ -97,7 +99,7 @@ export function OpenCommand(props: { agent: AgentStatus }): ReactNode {
 						() => {},
 					),
 			},
-			copied ? "복사함" : "복사",
+			copied ? t`복사함` : t`복사`,
 		),
 	);
 }
@@ -108,7 +110,7 @@ export function SessionId(props: { id: string }): ReactNode {
 	return h(
 		"div",
 		{ className: "open-command small" },
-		h("span", { className: "faint" }, "세션 ID"),
+		h("span", { className: "faint" }, t`세션 ID`),
 		h("code", { className: "path" }, props.id),
 		h(
 			"button",
@@ -121,7 +123,7 @@ export function SessionId(props: { id: string }): ReactNode {
 						() => {},
 					),
 			},
-			copied ? "복사함" : "복사",
+			copied ? t`복사함` : t`복사`,
 		),
 	);
 }
@@ -167,8 +169,8 @@ export function SendForm(props: {
 		h("textarea", {
 			rows: 2,
 			autoFocus: props.autoFocus,
-			"aria-label": `${name}에게 보낼 말`,
-			placeholder: `${isNew ? `새 ${name} 세션에 시킬 일` : `이 ${name} 세션에 보낼 말`} (Enter 보내기, Shift+Enter 줄 바꿈)`,
+			"aria-label": t`${name}에게 보낼 말`,
+			placeholder: t`${isNew ? t`새 ${name} 세션에 시킬 일` : t`이 ${name} 세션에 보낼 말`} (Enter 보내기, Shift+Enter 줄 바꿈)`,
 			value: text,
 			onChange: (event: { target: { value: string } }) => setText(event.target.value),
 			onKeyDown: (event: {
@@ -189,13 +191,13 @@ export function SendForm(props: {
 			: h(
 					"p",
 					{ className: "faint small" },
-					'켜져 있는 이 세션에 바로 보냅니다. Claude에게는 "다른 세션이 보낸 말"로 보이고, 허락은 그 세션의 창에서 해야 합니다.',
+					t`켜져 있는 이 세션에 바로 보냅니다. Claude에게는 "다른 세션이 보낸 말"로 보이고, 허락은 그 세션의 창에서 해야 합니다.`,
 				),
 		agent.tool === "Codex" && !isNew
 			? h(
 					"p",
 					{ className: "faint small" },
-					"이 세션이 다른 창(Codex 앱, 터미널)에 열려 있으면 그 창의 대기 줄에 넣습니다. 그때는 허락을 그 창에서 해야 합니다.",
+					t`이 세션이 다른 창(Codex 앱, 터미널)에 열려 있으면 그 창의 대기 줄에 넣습니다. 그때는 허락을 그 창에서 해야 합니다.`,
 				)
 			: null,
 		agent.server === undefined || (agent.tool !== "Codex" && agent.state !== "closed")
@@ -203,13 +205,13 @@ export function SendForm(props: {
 			: h(
 					"p",
 					{ className: "faint small" },
-					"공유 서버의 세션입니다. 보내기 전과, 읽기가 아닌 명령마다 승인을 묻습니다. 긴 실험은 tmux로 돌리라고 적어 주세요.",
+					t`공유 서버의 세션입니다. 보내기 전과, 읽기가 아닌 명령마다 승인을 묻습니다. 긴 실험은 tmux로 돌리라고 적어 주세요.`,
 				),
 		error === undefined ? null : h("p", { className: "notice error" }, error),
 		h(
 			"div",
 			{ className: "buttons" },
-			h("button", { type: "submit", className: "secondary", disabled: busy || text.trim() === "" }, "보내기"),
+			h("button", { type: "submit", className: "secondary", disabled: busy || text.trim() === "" }, t`보내기`),
 		),
 	);
 }

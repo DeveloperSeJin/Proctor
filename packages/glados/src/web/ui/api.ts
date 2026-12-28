@@ -2,6 +2,7 @@
 // 화면이 서버와 주고받는 것: 오늘·프로젝트 데이터, 할 일·연구노트 쓰기, 대화 보내기, 허락 답, 엔진 사건 줄(SSE).
 // 서버는 ../server.ts, ../project-routes.ts.
 
+import { say, t } from "../../language.ts";
 import type { SearchResult } from "../../search/search.ts";
 import type { VaultDocument } from "../../search/vault-files.ts";
 import type { Settings } from "../../settings-file.ts";
@@ -18,7 +19,7 @@ import type { CodeEvent } from "../code-watch.ts";
 import type { EngineEvent } from "../engine.ts";
 import type { FindingsView } from "../findings-routes.ts";
 import type { GitHubView } from "../github-routes.ts";
-import type { ScreensaverEvent } from "../server.ts";
+import type { ScreenSettingsEvent } from "../server.ts";
 import type { SettingsView } from "../settings.ts";
 import type { VenueCheck } from "../venue-checks.ts";
 import type { VenuesView } from "../venue-routes.ts";
@@ -40,7 +41,7 @@ export type StreamEvent =
 	| ({ type: "engine" } & EngineStatus)
 	| { type: "vault" }
 	| CodeEvent
-	| ScreensaverEvent;
+	| ScreenSettingsEvent;
 
 /** 오늘 데이터를 받는다. */
 export async function fetchToday(): Promise<TodayResponse> {
@@ -105,7 +106,7 @@ export async function createProject(project: { name: string; code: string[]; git
 	const response = await fetch("/api/projects", jsonRequest("POST", project));
 	const body = (await response.json()) as { name?: string; error?: string; detail?: string };
 	if (response.ok && body.name !== undefined) return body.name;
-	const message = CREATE_ERRORS[body.error ?? ""] ?? body.error ?? `${response.status}`;
+	const message = say(CREATE_ERRORS[body.error ?? ""] ?? body.error ?? "") || `${response.status}`;
 	throw new Error(body.detail === undefined ? message : `${message}: ${body.detail}`);
 }
 
@@ -123,7 +124,7 @@ export async function editTask(name: string, seen: SeenTask, change: TaskChange)
 		return await write("PUT", `${projectUrl(name)}/tasks`, { seen: seenPart(seen), ...change });
 	} catch (error) {
 		if (error instanceof Error && error.message === "bad task")
-			throw new Error("제목을 적고, 제목에는 📅 같은 표시를 넣지 말아 주세요. 마감은 마감 칸에 적습니다.");
+			throw new Error(t`제목을 적고, 제목에는 📅 같은 표시를 넣지 말아 주세요. 마감은 마감 칸에 적습니다.`);
 		throw error;
 	}
 }
@@ -146,7 +147,7 @@ export async function addEvent(
 		return await write("POST", `${projectUrl(name)}/events`, event);
 	} catch (error) {
 		if (error instanceof Error && error.message === "bad event")
-			throw new Error("일정 이름을 적고, 끝나는 날이 날짜보다 앞서지 않게 해 주세요.");
+			throw new Error(t`일정 이름을 적고, 끝나는 날이 날짜보다 앞서지 않게 해 주세요.`);
 		throw error;
 	}
 }
@@ -172,7 +173,7 @@ async function writeVenue(method: string, url: string, body: object): Promise<Sa
 	try {
 		return await write(method, url, body);
 	} catch (error) {
-		throw new Error(error instanceof Error ? (VENUE_ERRORS[error.message] ?? error.message) : String(error));
+		throw new Error(error instanceof Error ? say(VENUE_ERRORS[error.message] ?? error.message) : String(error));
 	}
 }
 
@@ -282,7 +283,7 @@ export async function saveSettings(settings: Settings): Promise<void> {
 	});
 	if (response.ok) return;
 	const { error, field, value } = (await response.json()) as { error?: string; field?: string; value?: string };
-	throw new Error(field === undefined ? `저장하지 못했습니다: ${error}` : `${SETTING_NAME[field]}: ${value}`);
+	throw new Error(field === undefined ? t`저장하지 못했습니다: ${error}` : `${say(SETTING_NAME[field])}: ${value}`);
 }
 
 /** 이미지를 프로젝트의 attachments/에 저장하고 파일 이름을 돌려준다. */
@@ -347,7 +348,7 @@ async function postAgent(path: string, body: object): Promise<void> {
 	const response = await fetch(`/api/agents/${path}`, jsonRequest("POST", body));
 	if (response.ok) return;
 	const { error } = (await response.json()) as { error?: string };
-	throw new Error(SEND_ERRORS[error ?? ""] ?? error ?? "이미 끝난 일입니다.");
+	throw new Error(say(SEND_ERRORS[error ?? ""] ?? error ?? "") || t`이미 끝난 일입니다.`);
 }
 
 /** 말을 보낼 세션: 있는 것이면 id, 새로 켤 것이면 곳·프로그램·폴더. */
@@ -392,7 +393,7 @@ export async function fetchGitHub(name: string, refresh: boolean): Promise<GitHu
 /** 진행 사항과 에이전트 결과 정리의 상태. start면 정리를 시작하고 받는다. */
 export async function fetchFindings(name: string, start = false): Promise<FindingsView> {
 	const response = await fetch(`/api/findings/${encodeURIComponent(name)}`, { method: start ? "POST" : "GET" });
-	if (response.status === 503) throw new Error("모델이 켜져 있지 않습니다");
+	if (response.status === 503) throw new Error(t`모델이 켜져 있지 않습니다`);
 	if (!response.ok) throw new Error(`findings: ${response.status}`);
 	return (await response.json()) as FindingsView;
 }

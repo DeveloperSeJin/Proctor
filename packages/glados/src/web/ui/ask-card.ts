@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 // 허락 카드 (코발트 테두리): GLaDOS와의 대화와 에이전트 칸이 같이 쓴다.
 import { createElement as h, type ReactNode } from "react";
+import { say } from "../../language.ts";
 import type { PendingAsk } from "./chat.ts";
 
 // 카드가 뜬 직후 잘못 누르지 않게 누름을 받지 않는 시간 (docs/design.md 7장)
@@ -26,10 +27,14 @@ export function AskCard(props: { ask: PendingAsk; onAnswer: (ask: PendingAsk, ch
 				: h(
 						"button",
 						{ type: "button", className: "secondary", autoFocus: true, onClick: () => choose(first) },
-						first,
+						say(first),
 					),
 			...rest.map((option) =>
-				h("button", { key: option, type: "button", className: "decide", onClick: () => choose(option) }, option),
+				h(
+					"button",
+					{ key: option, type: "button", className: "decide", onClick: () => choose(option) },
+					say(option),
+				),
 			),
 		),
 	);

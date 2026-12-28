@@ -2,6 +2,7 @@
 // 에이전트 칸: 연구원님이 켜 둔 AI 에이전트마다 한 줄 (연구원님 차례가 먼저). 누르면 시킨 일과 마지막 답을 모두 보이고, 말을 보낼 수 있다.
 
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
+import { say, t } from "../../language.ts";
 import type { TurnView } from "../../work/agent-turn.ts";
 import type { AgentList, AgentState, AgentStatus, Doing } from "../../work/agents.ts";
 import { AgentPicker, type Picked, PickedAgent } from "./agent-picker.ts";
@@ -87,7 +88,7 @@ export function AgentsSection(props: {
 		h(
 			"div",
 			{ className: "agents-head" },
-			h("h2", null, "에이전트"),
+			h("h2", null, t`에이전트`),
 			h(AgentPicker, { project: props.project, projects: props.projects, onPick: setPicked }),
 		),
 		picked === undefined
@@ -109,7 +110,7 @@ export function AgentsSection(props: {
 					"p",
 					{ className: "faint small" },
 					...renderInline(
-						[turn.target.isNew === true ? "새 세션" : undefined, ...placeParts(turn.target)]
+						[turn.target.isNew === true ? t`새 세션` : undefined, ...placeParts(turn.target)]
 							.filter((part) => part !== undefined)
 							.join(" · "),
 					),
@@ -118,12 +119,12 @@ export function AgentsSection(props: {
 				h(TurnStatus, { turn, onChanged: loadTurns }),
 			),
 		),
-		error === undefined ? null : h("p", { className: "notice error" }, `에이전트를 읽지 못했습니다: ${error}`),
+		error === undefined ? null : h("p", { className: "notice error" }, t`에이전트를 읽지 못했습니다: ${error}`),
 		list !== undefined && agents.length === 0
 			? h(
 					"p",
 					{ className: "faint" },
-					"켜 둔 에이전트가 없습니다. 작업 폴더에서 Claude Code나 Codex를 켜면 여기에 보입니다.",
+					t`켜 둔 에이전트가 없습니다. 작업 폴더에서 Claude Code나 Codex를 켜면 여기에 보입니다.`,
 				)
 			: null,
 		...agents.map((agent) =>
@@ -136,18 +137,18 @@ export function AgentsSection(props: {
 				project:
 					props.project !== undefined
 						? undefined
-						: (props.projects.find((project) => project.name === agent.project)?.title ?? "프로젝트 없음"),
+						: (props.projects.find((project) => project.name === agent.project)?.title ?? t`프로젝트 없음`),
 			}),
 		),
 		...(list?.servers ?? []).map(({ alias, checked }) =>
 			h(
 				"p",
 				{ key: alias, className: "faint small" },
-				`${alias} 서버: ${checked === undefined ? "아직 확인하지 못함" : `${ago(checked)} 확인`}`,
+				t`${alias} 서버: ${checked === undefined ? t`아직 확인하지 못함` : t`${ago(checked)} 확인`}`,
 			),
 		),
 		...(list?.unreachable ?? []).map((root) =>
-			h("p", { key: root, className: "faint small" }, `읽지 못해 빠졌을 수 있습니다: ${root}`),
+			h("p", { key: root, className: "faint small" }, t`읽지 못해 빠졌을 수 있습니다: ${root}`),
 		),
 	);
 }
@@ -174,7 +175,7 @@ function AgentLine(props: {
 		agent.branch,
 		ago(agent.at),
 		// 서버는 보고 있을 때 1분마다 본다. 그사이 바뀌었을 수 있다
-		agent.server === undefined ? undefined : `${ago(agent.server.checked)} 확인`,
+		agent.server === undefined ? undefined : t`${ago(agent.server.checked)} 확인`,
 	];
 	const details = h(
 		"details",
@@ -186,7 +187,7 @@ function AgentLine(props: {
 				"span",
 				{ className: "row" },
 				h("span", { className: "title clip" }, ...renderFirstLine(agent.title)),
-				h("span", { className: state === "asking" ? "pill turn" : "faint small" }, STATE_LABEL[state]),
+				h("span", { className: state === "asking" ? "pill turn" : "faint small" }, say(STATE_LABEL[state])),
 				h("span", { className: "grow" }),
 				h(
 					"span",
@@ -203,18 +204,18 @@ function AgentLine(props: {
 			"div",
 			{ className: "agent-talk" },
 			h(SessionId, { id: agent.id }),
-			h("p", { className: "faint small" }, "최근에 시킨 일"),
+			h("p", { className: "faint small" }, t`최근에 시킨 일`),
 			...agent.requests.map((request, index) =>
 				h("div", { key: index, className: "md" }, ...renderMarkdown(request)),
 			),
-			h("p", { className: "faint small" }, agent.state === "asking" ? "물어본 것" : "마지막 답"),
+			h("p", { className: "faint small" }, agent.state === "asking" ? t`물어본 것` : t`마지막 답`),
 			h("div", { className: "md" }, ...renderMarkdown(agent.answer ?? noAnswer(agent.state))),
 			agent.doing === undefined
 				? null
 				: h(
 						"div",
 						null,
-						h("p", { className: "faint small" }, `${doingLabel(agent.doing)}. 끝나야 새로 보낸 말을 읽습니다`),
+						h("p", { className: "faint small" }, t`${doingLabel(agent.doing)}. 끝나야 새로 보낸 말을 읽습니다`),
 						h("pre", { className: "doing-command small" }, agent.doing.text),
 					),
 			isRunning ? null : h(OpenCommand, { agent }),
@@ -229,29 +230,29 @@ function doingLabel({ tool, since }: Doing): string {
 	const minutes = Math.floor((Date.now() - Date.parse(since)) / 60_000);
 	const time =
 		minutes < 1
-			? "방금 시작"
+			? t`방금 시작`
 			: minutes < 60
-				? `${minutes}분째`
-				: `${Math.floor(minutes / 60)}시간 ${minutes % 60}분째`;
-	return `${tool === "Bash" || tool === "PowerShell" ? "명령" : tool} 도는 중 · ${time}`;
+				? t`${minutes}분째`
+				: t`${Math.floor(minutes / 60)}시간 ${minutes % 60}분째`;
+	return t`${tool === "Bash" || tool === "PowerShell" ? t`명령` : tool} 도는 중 · ${time}`;
 }
 
 /** 답이 없을 때의 글. 도는 중이면 보낸 말은 하던 명령이 끝난 뒤에야 읽힌다. */
 export function noAnswer(state: AgentState): string {
 	return state === "working"
-		? "아직 답이 없습니다. 도는 중이라, 하던 명령이 끝난 뒤에 답할 수 있습니다"
-		: "아직 답이 없습니다";
+		? t`아직 답이 없습니다. 도는 중이라, 하던 명령이 끝난 뒤에 답할 수 있습니다`
+		: t`아직 답이 없습니다`;
 }
 
 /** 프로그램, 도는 곳, 폴더 이름. */
 export function placeParts(agent: Pick<AgentStatus, "tool" | "server" | "place" | "cwd">): string[] {
-	const where = agent.server?.alias ?? (agent.place === undefined ? "이 컴퓨터" : "WSL");
+	const where = agent.server?.alias ?? (agent.place === undefined ? t`이 컴퓨터` : "WSL");
 	return [agent.tool, where, agent.cwd.split(/[\\/]/).findLast((part) => part !== "") ?? agent.cwd];
 }
 
 export function ago(at: string): string {
 	const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 60_000));
-	if (minutes < 1) return "방금";
-	if (minutes < 60) return `${minutes}분 전`;
-	return minutes < 24 * 60 ? `${Math.floor(minutes / 60)}시간 전` : `${Math.floor(minutes / (24 * 60))}일 전`;
+	if (minutes < 1) return t`방금`;
+	if (minutes < 60) return t`${minutes}분 전`;
+	return minutes < 24 * 60 ? t`${Math.floor(minutes / 60)}시간 전` : t`${Math.floor(minutes / (24 * 60))}일 전`;
 }

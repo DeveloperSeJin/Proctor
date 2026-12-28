@@ -1,7 +1,9 @@
 // /exp 명령: 볼트에 있는 실험들과 각 실험의 진행(끝난 단계 수, 다음 단계)을 보여 준다.
+
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { t } from "../language.ts";
 import { EXPERIMENTS_DIR, PROJECTS_DIR, vaultRootFromEnv } from "../vault/paths.ts";
 import { nextStep, type Plan, parsePlan } from "./plan-file.ts";
 
@@ -30,30 +32,30 @@ export async function listExperiments(vaultRoot: string): Promise<ExperimentEntr
 
 /** 실험 하나를 한 줄로: "EXP-08 (감성 분석 모델) · 4/7 끝남 · 다음: 05 실행 (GLaDOS)". */
 export function describeExperiment(entry: ExperimentEntry): string {
-	if (entry.kind === "error") return `${entry.folder} (${entry.project}) · 읽지 못함: ${entry.message}`;
+	if (entry.kind === "error") return t`${entry.folder} (${entry.project}) · 읽지 못함: ${entry.message}`;
 	const done = entry.plan.steps.filter((step) => step.status === "done").length;
 	const next = nextStep(entry.plan);
 	const nextText =
-		next === undefined ? "모두 끝남" : `다음: ${next.stage} (${next.actor === "glados" ? "GLaDOS" : "연구원님"})`;
-	return `${entry.plan.exp} (${entry.project}) · ${done}/${entry.plan.steps.length} 끝남 · ${nextText}`;
+		next === undefined ? t`모두 끝남` : t`다음: ${next.stage} (${next.actor === "glados" ? "GLaDOS" : t`연구원님`})`;
+	return t`${entry.plan.exp} (${entry.project}) · ${done}/${entry.plan.steps.length} 끝남 · ${nextText}`;
 }
 
 /** /exp 명령을 등록한다. 볼트 위치는 환경 변수 GLADOS_VAULT. */
 export function registerExperimentCommands(pi: ExtensionAPI): void {
 	pi.registerCommand("exp", {
-		description: "볼트의 실험 목록과 진행 상태",
+		description: t`볼트의 실험 목록과 진행 상태`,
 		handler: async (_args, ctx) => {
 			const vaultRoot = vaultRootFromEnv(process.env);
 			if (vaultRoot === undefined) {
 				ctx.ui.notify(
-					"볼트 위치를 모릅니다. 환경 변수 GLADOS_VAULT에 Obsidian 볼트 폴더를 넣어 주세요.",
+					t`볼트 위치를 모릅니다. 환경 변수 GLADOS_VAULT에 Obsidian 볼트 폴더를 넣어 주세요.`,
 					"warning",
 				);
 				return;
 			}
 			const entries = await listExperiments(vaultRoot);
 			const text =
-				entries.length === 0 ? `실험이 없습니다 (${vaultRoot})` : entries.map(describeExperiment).join("\n");
+				entries.length === 0 ? t`실험이 없습니다 (${vaultRoot})` : entries.map(describeExperiment).join("\n");
 			ctx.ui.notify(text, "info");
 		},
 	});

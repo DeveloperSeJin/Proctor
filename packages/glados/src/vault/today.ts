@@ -1,5 +1,7 @@
 // "오늘" 요약: 모든 프로젝트의 끝나지 않은 할 일(마감 순)과 앞으로 며칠의 일정. 웹 오늘 화면(docs/design.md 8-2)과 vault 도구가 같이 쓴다.
+
 import { join } from "node:path";
+import { t } from "../language.ts";
 import { addDays, type Occurrence, occurrencesBetween, parseCalendar } from "./calendar.ts";
 import { CALENDAR_FILE, projectDir, TASKS_FILE } from "./paths.ts";
 import { listProjects, type Project, readOptional } from "./project.ts";
@@ -54,7 +56,7 @@ export async function buildToday(vaultRoot: string, today: string): Promise<Toda
 	const events: TodayEvent[] = [];
 	for (const { project, path } of calendars) {
 		const parsed = parseCalendar((await readOptional(path)) ?? "");
-		for (const line of parsed.unparsed) warnings.push(`${project ?? "볼트"} 일정에서 알아보지 못한 줄: ${line}`);
+		for (const line of parsed.unparsed) warnings.push(t`${project ?? t`볼트`} 일정에서 알아보지 못한 줄: ${line}`);
 		const between = occurrencesBetween(parsed.events, today, addDays(today, EVENT_DAYS - 1));
 		events.push(...between.map((occurrence) => ({ ...occurrence, project })));
 	}
