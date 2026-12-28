@@ -12,6 +12,7 @@ import { type Route, routeHash, screenForModel, screenLabel, useRoute, useScroll
 import { SearchScreen } from "./search-screen.ts";
 import { SettingsScreen } from "./settings-screen.ts";
 import { TodayView } from "./today-screen.ts";
+import { VenuesScreen } from "./venues.ts";
 
 /** 화면 전체. */
 export function App(): ReactNode {
@@ -100,21 +101,13 @@ export function App(): ReactNode {
 						chat,
 						connected,
 						screen,
+						newNoteHref:
+							route.kind === "project" && route.tab === "overview"
+								? routeHash({ kind: "project", name: route.name, tab: "notes", newNote: true })
+								: undefined,
 						onSend: send,
 						onOpen: chatOpen ? undefined : () => setChatOpen(true),
 					}),
-			route.kind === "project" && route.tab === "overview"
-				? h(
-						"a",
-						{
-							className: "new-note",
-							href: routeHash({ kind: "project", name: route.name, tab: "notes", newNote: true }),
-							"aria-label": "오늘 연구노트 쓰기",
-							title: "오늘 연구노트 쓰기",
-						},
-						"+",
-					)
-				: null,
 		),
 	);
 }
@@ -150,6 +143,8 @@ function Screen(props: {
 			return h(DocumentScreen, { path: route.path, refreshKey });
 		case "settings":
 			return h(SettingsScreen, { engine: props.engine });
+		case "venues":
+			return h(VenuesScreen, { refreshKey });
 		case "new-project":
 			return h(NewProjectScreen, { onCreated: props.onVaultChanged });
 		case "today":
@@ -175,6 +170,11 @@ function Sidebar(props: { projects: { name: string; title: string }[]; route: Ro
 				href: routeHash({ kind: "search", query: "", project: undefined }),
 			},
 			"검색",
+		),
+		h(
+			"a",
+			{ className: route.kind === "venues" ? "menu active" : "menu", href: routeHash({ kind: "venues" }) },
+			"학회",
 		),
 		h("div", { className: "menu-label" }, "프로젝트"),
 		h(
@@ -310,6 +310,8 @@ function InputBar(props: {
 	chat: ChatState;
 	connected: boolean;
 	screen: string;
+	/** 오늘 연구노트 쓰기 (프로젝트 개요에서만) */
+	newNoteHref: string | undefined;
 	onSend: (text: string) => void;
 	/** 대화 패널 펴기. 이미 펴져 있으면 없다 */
 	onOpen: (() => void) | undefined;
@@ -341,9 +343,11 @@ function InputBar(props: {
 				{ className: "faint", htmlFor: "say" },
 				...renderInline(`GLaDOS에게 말하기 · ${props.screen}${status === "" ? "" : ` (${status})`}`),
 			),
+			h("span", { className: "grow" }),
 			props.onOpen === undefined
 				? null
 				: h("button", { type: "button", className: "link", onClick: props.onOpen }, openLabel(props.chat)),
+			props.newNoteHref === undefined ? null : h(NewNoteButton, { href: props.newNoteHref }),
 		),
 		h("textarea", {
 			id: "say",
@@ -364,6 +368,14 @@ function InputBar(props: {
 				}
 			},
 		}),
+	);
+}
+
+function NewNoteButton(props: { href: string }): ReactNode {
+	return h(
+		"a",
+		{ className: "new-note", href: props.href, "aria-label": "오늘 연구노트 쓰기", title: "오늘 연구노트 쓰기" },
+		h("svg", { viewBox: "0 0 24 24", "aria-hidden": true }, h("path", { d: "M12 5.5v13M5.5 12h13" })),
 	);
 }
 

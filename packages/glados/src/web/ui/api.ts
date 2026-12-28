@@ -16,6 +16,7 @@ import type { EngineEvent } from "../engine.ts";
 import type { FindingsView } from "../findings-routes.ts";
 import type { GitHubView } from "../github-routes.ts";
 import type { SettingsView } from "../settings.ts";
+import type { VenuesView } from "../venue-routes.ts";
 
 /** 엔진 상태. */
 export interface EngineStatus {
@@ -123,6 +124,41 @@ export async function addEvent(
 /** 일정 한 줄을 지운다. raw는 화면이 읽은 그 줄 (그사이 바뀌었으면 changed). */
 export function deleteEvent(name: string, raw: string): Promise<SaveResult> {
 	return write("DELETE", `${projectUrl(name)}/events`, { raw });
+}
+
+/** 학회 화면 데이터. */
+export async function fetchVenues(): Promise<VenuesView> {
+	const response = await fetch("/api/venues");
+	if (!response.ok) throw new Error(`venues: ${response.status}`);
+	return (await response.json()) as VenuesView;
+}
+
+const VENUE_ERRORS: Record<string, string> = {
+	"bad venue": '이름에는 \\ / : * ? " < > | # ^ [ ] 를 쓸 수 없고, 주소는 http로 시작해야 합니다.',
+	"bad date": "이름을 적고, 끝나는 날이 날짜보다 앞서지 않게 해 주세요.",
+};
+
+async function writeVenue(method: string, url: string, body: object): Promise<SaveResult> {
+	try {
+		return await write(method, url, body);
+	} catch (error) {
+		throw new Error(error instanceof Error ? (VENUE_ERRORS[error.message] ?? error.message) : String(error));
+	}
+}
+
+/** 새 학회 파일. */
+export function createVenue(venue: { name: string; kind: "conference" | "journal"; url: string }): Promise<SaveResult> {
+	return writeVenue("POST", "/api/venues", venue);
+}
+
+/** 학회의 날짜나 프로젝트를 더하고 뺀다. part가 없으면 학회 자체 (DELETE = .trash로). */
+export function changeVenue(
+	method: "POST" | "DELETE",
+	venue: string,
+	part?: "dates" | "projects",
+	body: object = {},
+): Promise<SaveResult> {
+	return writeVenue(method, `/api/venues/${encodeURIComponent(venue)}${part === undefined ? "" : `/${part}`}`, body);
 }
 
 /** 할 일 한 줄의 상태를 바꾼다. line·raw는 화면이 읽은 그 줄 (그사이 바뀌었으면 changed). */

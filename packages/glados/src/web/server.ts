@@ -29,6 +29,7 @@ import { openBrowser } from "./open-browser.ts";
 import { handleProjectApi } from "./project-routes.ts";
 import { type AccessConfig, checkAccess, localHosts, newToken, tokenCookie } from "./security.ts";
 import { buildSettings, postSettings } from "./settings.ts";
+import { handleVenues } from "./venue-routes.ts";
 import {
 	postCollect,
 	ServerWatch,
@@ -290,6 +291,10 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 				const project = decodeURIComponent(path.slice("/api/findings/".length));
 				if (!isSafeProjectName(project)) return sendJson(response, 400, { error: "bad project name" });
 				return handleFindings(request.method, response, project, state.findings, state.engine);
+			}
+			if (/^\/api\/venues(?:\/|$)/.test(path) && state.options.vaultRoot !== undefined) {
+				const { vaultRoot, ledgerPath } = state.options;
+				return handleVenues(request, response, path, { vaultRoot, ledgerPath });
 			}
 			if (/^\/api\/projects(?:\/|$)/.test(path) && state.options.vaultRoot !== undefined) {
 				await handleProjectApi(request, response, path, {

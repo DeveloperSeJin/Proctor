@@ -4,6 +4,7 @@ import { addDays, type Occurrence, occurrencesBetween, parseCalendar } from "./c
 import { CALENDAR_FILE, projectDir, TASKS_FILE } from "./paths.ts";
 import { listProjects, type Project, readOptional } from "./project.ts";
 import { isOpen, parseTasks, type Task, type TaskPriority, type TaskStatus } from "./tasks.ts";
+import { listVenues, venueEvents } from "./venues.ts";
 
 /** 오늘 화면의 할 일 한 줄. */
 export interface TodayTask {
@@ -57,6 +58,15 @@ export async function buildToday(vaultRoot: string, today: string): Promise<Toda
 		const between = occurrencesBetween(parsed.events, today, addDays(today, EVENT_DAYS - 1));
 		events.push(...between.map((occurrence) => ({ ...occurrence, project })));
 	}
+	// 어느 프로젝트든 노리는 학회의 날짜
+	const targets = new Set(projects.flatMap((project) => project.targets));
+	const venues = (await listVenues(vaultRoot)).filter((venue) => targets.has(venue.name));
+	events.push(
+		...occurrencesBetween(venueEvents(venues), today, addDays(today, EVENT_DAYS - 1)).map((occurrence) => ({
+			...occurrence,
+			project: undefined,
+		})),
+	);
 	return {
 		date: today,
 		projects: projects.map((project) => ({ name: project.name, title: project.title })),

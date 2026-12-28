@@ -5,6 +5,7 @@ import type { Occurrence } from "../../vault/calendar.ts";
 import { addEvent, deleteEvent, type SaveResult } from "./api.ts";
 import { todayLocal, weekdayName } from "./dates.ts";
 import { renderInline } from "./markdown.ts";
+import { routeHash } from "./route.ts";
 
 /** 일정 줄들과 [일정 추가]. date는 새 일정의 처음 날짜, showDate면 줄마다 날짜를 적는다. */
 export function EventList(props: {
@@ -72,17 +73,29 @@ function EventRow(props: { event: Occurrence; showDate: boolean; onDelete: () =>
 		...event.tags.map((tag) => h("span", { key: tag, className: "tag" }, `#${tag}`)),
 		event.weekly ? h("span", { className: "faint small" }, "매주") : null,
 		h("span", { className: "grow" }),
-		...(asking
-			? [
-					h(
-						"span",
-						{ key: "ask", className: "small" },
-						event.weekly ? "매주 일정을 모두 지울까요?" : "이 일정을 지울까요?",
-					),
-					h("button", { key: "yes", type: "button", className: "link", onClick: props.onDelete }, "지우기"),
-					h("button", { key: "no", type: "button", className: "link", onClick: () => setAsking(false) }, "취소"),
-				]
-			: [h("button", { key: "delete", type: "button", className: "link", onClick: () => setAsking(true) }, "삭제")]),
+		...(event.venue !== undefined
+			? [h("a", { key: "venue", className: "link small", href: routeHash({ kind: "venues" }) }, "학회")]
+			: asking
+				? [
+						h(
+							"span",
+							{ key: "ask", className: "small" },
+							event.weekly ? "매주 일정을 모두 지울까요?" : "이 일정을 지울까요?",
+						),
+						h("button", { key: "yes", type: "button", className: "link", onClick: props.onDelete }, "지우기"),
+						h(
+							"button",
+							{ key: "no", type: "button", className: "link", onClick: () => setAsking(false) },
+							"취소",
+						),
+					]
+				: [
+						h(
+							"button",
+							{ key: "delete", type: "button", className: "link", onClick: () => setAsking(true) },
+							"삭제",
+						),
+					]),
 	);
 }
 

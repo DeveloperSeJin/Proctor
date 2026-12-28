@@ -153,7 +153,11 @@ function EventSection(props: {
 				h("span", { className: "title" }, ...renderInline(event.title)),
 				event.end === undefined ? null : h("span", { className: "faint small" }, `~ ${event.end.slice(5)}`),
 				h("span", { className: "grow" }),
-				h("span", { className: "faint small" }, ...renderInline(titleOf(event.project))),
+				h(
+					"span",
+					{ className: "faint small" },
+					...renderInline(event.venue === undefined ? titleOf(event.project) : "학회"),
+				),
 			),
 		),
 	);

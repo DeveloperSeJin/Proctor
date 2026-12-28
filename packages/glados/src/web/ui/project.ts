@@ -14,6 +14,7 @@ import { NewNoteForm, NotesTab } from "./project-notes.ts";
 import { TasksTab } from "./project-tasks.ts";
 import { goBack, type ProjectTab, replaceRoute, routeHash, tabLabel } from "./route.ts";
 import { byDue, STATUS_ICON } from "./task-display.ts";
+import { TargetSection } from "./venues.ts";
 
 /** 프로젝트 화면. refreshKey가 바뀌면(GLaDOS 답이 끝남 등) 볼트를 다시 읽는다. */
 export function ProjectScreen(props: {
@@ -188,6 +189,7 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 					)
 				: null,
 		),
+		h(TargetSection, { project: props.name, targets: view.project.targets, onChanged: props.onChanged }),
 		h(AgentsSection, { project: props.name, projects: [] }),
 		h(GitHubSection, { project: props.name }),
 		h(RecordSection, { records: view.records }),

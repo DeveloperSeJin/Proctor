@@ -306,7 +306,7 @@ async function addCode(
 }
 
 /** 쓰기 결과를 응답으로. 그사이 볼트에서 바뀐 것은 409: 화면이 다시 읽고 연구원님께 알린다. */
-function sendWriteResult(response: ServerResponse, result: WriteResult, okStatus: number): void {
+export function sendWriteResult(response: ServerResponse, result: WriteResult, okStatus: number): void {
 	const [status, body] = writeResponse(result, okStatus);
 	sendJson(response, status, body);
 }

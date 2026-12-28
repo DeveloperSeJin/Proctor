@@ -5,7 +5,11 @@
 // "~until"의 정확한 원래 표기는 Research PM 코드에서 확인 전이다 (README "알아 둘 것").
 
 /** 일정 하나. raw는 그 줄 그대로 (지울 때 그 줄을 가리킨다). */
-export type CalendarEvent = { raw: string } & (
+export type CalendarEvent = {
+	raw: string;
+	/** 학회 날짜면 그 학회 (venues.ts). calendar.md의 줄이 아니라 여기서 지우지 못한다 */
+	venue?: string;
+} & (
 	| { kind: "once"; start: string; end: string; time: string | undefined; title: string; tags: string[] }
 	| {
 			kind: "weekly";
@@ -29,6 +33,7 @@ export interface Occurrence {
 	weekly: boolean;
 	/** calendar.md의 그 줄 */
 	raw: string;
+	venue?: string;
 }
 
 /** 읽은 일정과, 일정 줄처럼 보이지만 알아보지 못한 줄. */
@@ -96,12 +101,12 @@ export function occurrencesBetween(events: CalendarEvent[], from: string, to: st
 }
 
 function occurrencesOf(event: CalendarEvent, from: string, to: string): Occurrence[] {
-	const { time, title, tags, raw } = event;
+	const { time, title, tags, raw, venue } = event;
 	if (event.kind === "once") {
 		if (event.end < from || event.start > to) return [];
 		const date = event.start < from ? from : event.start;
 		const end = event.end === event.start ? undefined : event.end;
-		return [{ date, time, title, tags, end, weekly: false, raw }];
+		return [{ date, time, title, tags, end, weekly: false, raw, venue }];
 	}
 	const last = event.until !== undefined && event.until < to ? event.until : to;
 	return datesBetween(from, last)

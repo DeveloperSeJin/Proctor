@@ -40,7 +40,8 @@ export function removeEvent(text: string, raw: string): string | undefined {
 	return lines.toSpliced(at, 1).join("\n");
 }
 
-function isDate(text: string): boolean {
+/** 달력에 있는 날짜(YYYY-MM-DD)인가. */
+export function isDate(text: string): boolean {
 	const day = new Date(`${text}T00:00:00Z`);
 	return !Number.isNaN(day.getTime()) && toDate(day) === text;
 }

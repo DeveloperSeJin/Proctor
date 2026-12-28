@@ -25,8 +25,11 @@ export const LOG_DIR = "log";
 /** 에이전트들의 결과를 모은 한 장 (work/findings.ts). */
 export const FINDINGS_FILE = "에이전트 결과.md";
 
+/** 학회·저널 하나에 파일 하나 (venues.ts). */
+export const VENUES_DIR = "40_Venues";
+
 /** 볼트 맨 위 폴더 (Research PM 구조). */
-export const VAULT_FOLDERS = [PROJECTS_DIR, "20_Reports", "30_Daily", "40_Venues", "90_Templates", "99_Archive"];
+export const VAULT_FOLDERS = [PROJECTS_DIR, "20_Reports", "30_Daily", VENUES_DIR, "90_Templates", "99_Archive"];
 
 /** 프로젝트 안 폴더 (Research PM 구조). */
 export const PROJECT_FOLDERS = [

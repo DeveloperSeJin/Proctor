@@ -15,6 +15,7 @@ import {
 } from "./paths.ts";
 import { type Project, readOptional, readProject } from "./project.ts";
 import { parseTasks, type Task } from "./tasks.ts";
+import { listVenues, venueEvents } from "./venues.ts";
 
 /** 프로젝트 화면의 할 일 (줄 번호·원문을 함께 보내 상태를 바꿀 때 그 줄을 가리킨다). */
 export interface ProjectTask extends Task {
@@ -35,7 +36,7 @@ export interface ProjectView {
 	/** _project.md 본문 (목표: 연구 질문·가설·기여) */
 	goals: string;
 	tasks: ProjectTask[];
-	/** 펴지 않은 일정. 화면이 달력 기간에 맞춰 편다 (calendar.ts는 브라우저에서도 돈다) */
+	/** 펴지 않은 일정 (calendar.md와 묶은 학회의 날짜). 화면이 달력 기간에 맞춰 편다 (calendar.ts는 브라우저에서도 돈다) */
 	events: CalendarEvent[];
 	notes: NoteSummary[];
 	/** 에이전트 결과 한 장 (work/findings.ts)의 볼트 안 경로와, 이미 있는가 */
@@ -59,14 +60,16 @@ export async function buildProjectView(
 	if (!isSafeProjectName(name) || !(await isFolder(projectDir(vaultRoot, name)))) return undefined;
 	const dir = projectDir(vaultRoot, name);
 	const calendar = parseCalendar((await readOptional(join(dir, CALENDAR_FILE))) ?? "");
+	const project = await readProject(vaultRoot, name);
+	const venues = (await listVenues(vaultRoot)).filter((venue) => project.targets.includes(venue.name));
 	return {
-		project: await readProject(vaultRoot, name),
+		project,
 		goals: goalsOf((await readOptional(join(dir, PROJECT_FILE))) ?? ""),
 		tasks: parseTasks((await readOptional(join(dir, TASKS_FILE))) ?? "").map((task) => ({
 			...task,
 			overdue: task.due !== undefined && task.due < today && task.status !== "done" && task.status !== "cancelled",
 		})),
-		events: calendar.events,
+		events: [...calendar.events, ...venueEvents(venues)],
 		notes: await listNotes(vaultRoot, name),
 		findings: {
 			path: `${PROJECTS_DIR}/${name}/${FINDINGS_FILE}`,

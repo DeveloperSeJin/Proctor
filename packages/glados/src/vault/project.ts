@@ -2,6 +2,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
+import { addListItem, type FrontmatterList, removeListItem } from "./frontmatter-list.ts";
 import { PROJECT_FILE, PROJECTS_DIR, projectDir } from "./paths.ts";
 
 /** 프로젝트 하나. name은 폴더 이름, title은 _project.md의 title 또는 name (없으면 폴더 이름). */
@@ -14,6 +15,8 @@ export interface Project {
 	code: string[];
 	/** GitHub 저장소 (앞머리 github:, "owner/name" 하나나 목록) */
 	github: string[];
+	/** 노리는 학회·저널 (앞머리 target:, 40_Venues의 파일 이름) */
+	targets: string[];
 }
 
 /** <볼트>/10_Projects/ 아래 폴더를 이름 순으로 읽는다. _project.md가 없거나 깨진 폴더도 이름만으로 넣는다. */
@@ -40,6 +43,7 @@ export function projectFromFrontmatter(name: string, frontmatter: Record<string,
 		github: stringList(frontmatter.github)
 			.flatMap((text) => text.split(/[\s,]+/))
 			.filter((text) => text !== ""),
+		targets: targetList(frontmatter.target),
 	};
 }
 
@@ -95,45 +99,41 @@ async function subfolders(path: string): Promise<string[]> {
 	}
 }
 
-/**
- * _project.md 앞머리의 code:에 폴더 하나를 더한 글. code:가 없으면 앞머리 끝에 한 줄을 넣고, 있으면 그 목록에 더한다.
- * 다른 줄은 한 글자도 바꾸지 않는다 (YAML을 다시 쓰면 연구원님이 쓴 순서·주석이 바뀐다).
- * 앞머리가 없거나, 이미 있는 폴더거나, 안전하게 더할 수 없는 모양이면 undefined.
- */
+/** _project.md 앞머리의 code:에 폴더 하나를 더한 글. 이미 있거나 안전하게 더할 수 없으면 undefined. */
 export function addCodeFolder(text: string, folder: string): string | undefined {
-	const lines = text.split("\n");
-	if (lines[0]?.trim() !== "---") return undefined;
-	const end = lines.findIndex((line, index) => index > 0 && line.trim() === "---");
-	if (end < 0) return undefined;
-	const before = codeFolders(text);
-	if (before === undefined || before.includes(folder)) return undefined;
-	const added = [...lines];
-	const at = lines.findIndex((line, index) => index > 0 && index < end && /^code\s*:/.test(line));
-	const item = /^[~/][\p{L}\p{N}/_.-]*$/u.test(folder) ? folder : JSON.stringify(folder);
-	if (at < 0) added.splice(end, 0, `code: ${item}`);
-	else {
-		const value = lines[at].replace(/^code\s*:/, "").trim();
-		if (value.startsWith("[") && value.endsWith("]")) {
-			const inner = value.slice(1, -1).trim();
-			added[at] = `code: [${inner === "" ? item : `${inner}, ${item}`}]`;
-		} else if (value !== "") added[at] = `code: [${value}, ${item}]`;
-		else if (before.length === 0) added[at] = `code: ${item}`;
-		else {
-			// 아래로 이어진 "- 폴더" 목록: 마지막 줄 다음에 같은 들여쓰기로
-			let last = at;
-			while (last + 1 < end && /^\s*-\s/.test(lines[last + 1])) last++;
-			added.splice(last + 1, 0, `${/^\s*/.exec(lines[last])?.[0] ?? ""}- ${item}`);
-		}
-	}
-	// 고친 글을 다시 읽어 앞 목록 + 새 폴더가 맞을 때만 쓴다 (주석·따옴표 등 예상 못 한 모양 대비)
-	const result = added.join("\n");
-	return JSON.stringify(codeFolders(result)) === JSON.stringify([...before, folder]) ? result : undefined;
+	return addListItem(text, CODE, folder);
 }
 
-/** 앞머리의 code: 목록. 앞머리를 읽을 수 없으면 undefined. */
-function codeFolders(text: string): string[] | undefined {
+/** 앞머리의 target:에 학회 하나를 더한 글. */
+export function addTarget(text: string, venue: string): string | undefined {
+	return addListItem(text, TARGET, venue);
+}
+
+/** 앞머리의 target:에서 학회 하나를 뺀 글. */
+export function removeTarget(text: string, venue: string): string | undefined {
+	return removeListItem(text, TARGET, venue);
+}
+
+const CODE: FrontmatterList = {
+	key: "code",
+	read: (text) => listIn(text, (values) => folderList(values.code)),
+	write: (item) => (/^[~/][\p{L}\p{N}/_.-]*$/u.test(item) ? item : JSON.stringify(item)),
+};
+
+const TARGET: FrontmatterList = {
+	key: "target",
+	read: (text) => listIn(text, (values) => targetList(values.target)),
+	write: (item) => (/^\p{L}+\p{N}+$/u.test(item) ? item : JSON.stringify(item)),
+};
+
+/** 학회 파일 이름들. Obsidian 링크([[ACL2027]])로 적어도 이름만 본다. */
+function targetList(value: unknown): string[] {
+	return stringList(value).map((text) => text.replace(/^\[\[(.+)\]\]$/, "$1"));
+}
+
+function listIn(text: string, read: (values: Record<string, unknown>) => string[]): string[] | undefined {
 	try {
-		return folderList(parseFrontmatter(text).frontmatter.code);
+		return read(parseFrontmatter(text).frontmatter);
 	} catch {
 		return undefined;
 	}

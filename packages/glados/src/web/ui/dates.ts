@@ -14,6 +14,11 @@ export function dateTitle(date: string): string {
 	return `${month}월 ${day}일 ${weekdayName(date)}요일`;
 }
 
+/** from부터 to까지 며칠. */
+export function daysUntil(from: string, to: string): number {
+	return Math.round((Date.parse(to) - Date.parse(from)) / (24 * 60 * 60 * 1000));
+}
+
 /** "화". */
 export function weekdayName(date: string): string {
 	return WEEKDAYS[weekdayOf(date)];
