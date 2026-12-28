@@ -7,7 +7,7 @@ export function normalizeFolder(path: string): string {
 	return unified.replace(/\/+$/, "");
 }
 
-/** _project.md에 적은 폴더를 이 컴퓨터의 경로로 (~는 홈 폴더). "temp:~/x" 같은 서버 폴더면 undefined. */
+/** _project.md에 적은 폴더를 이 컴퓨터의 경로로 (~는 홈 폴더). "gpu1:~/x" 같은 서버 폴더면 undefined. */
 export function localFolder(folder: string, homeDir: string): string | undefined {
 	if (folder === "~" || folder.startsWith("~/")) return normalizeFolder(homeDir) + normalizeFolder(folder.slice(1));
 	return /^(?:\/|[A-Za-z]:[\\/])/.test(folder) ? normalizeFolder(folder) : undefined;

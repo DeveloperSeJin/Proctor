@@ -183,7 +183,7 @@ describe("addCodeFolder", () => {
 		const add = (code: string, folder = "~/y") => addCodeFolder(`---\n${code}\ntags: [a] # 메모\n---\n`, folder);
 		const wrap = (code: string) => `---\n${code}\ntags: [a] # 메모\n---\n`;
 		assert.equal(add("code: ~/x"), wrap("code: [~/x, ~/y]"));
-		assert.equal(add("code: [~/x, temp:~/z]"), wrap("code: [~/x, temp:~/z, ~/y]"));
+		assert.equal(add("code: [~/x, gpu1:~/z]"), wrap("code: [~/x, gpu1:~/z, ~/y]"));
 		assert.equal(add("code:\n  - ~/x\n  - ~/z"), wrap("code:\n  - ~/x\n  - ~/z\n  - ~/y"));
 		assert.equal(add("code:"), wrap("code: ~/y"));
 		assert.equal(add("code: ~/x", "~/a, b"), wrap('code: [~/x, "~/a, b"]'));
@@ -200,7 +200,7 @@ describe("work folders", () => {
 		assert.equal(localFolder("~/code/eeg", home), "C:/Users/me/code/eeg");
 		assert.equal(localFolder("d:\\code\\eeg\\", home), "D:/code/eeg");
 		assert.equal(localFolder("~/code/eeg/", "/home/r"), "/home/r/code/eeg");
-		assert.equal(localFolder("temp:~/eeg", home), undefined);
+		assert.equal(localFolder("gpu1:~/eeg", home), undefined);
 		assert.equal(isInside("d:\\code\\eeg\\src", "D:/code/eeg"), true);
 		assert.equal(isInside("D:\\code\\eeg2", "D:/code/eeg"), false);
 		assert.equal(vaultFolder("C:\\Users\\me\\code\\eeg", home), "~/code/eeg");
@@ -236,7 +236,7 @@ describe("collectWork", () => {
 		await mkdir(join(vault, "10_Projects", "Idle"), { recursive: true });
 		await writeFile(
 			join(vault, "10_Projects", "EEG", "_project.md"),
-			"---\nname: EEG 감정\ncode: [~/code/eeg, temp:~/eeg]\n---\n",
+			"---\nname: EEG 감정\ncode: [~/code/eeg, gpu1:~/eeg]\n---\n",
 		);
 		for (const [dir, text] of [
 			["claude/-home-r-code-eeg", CLAUDE],

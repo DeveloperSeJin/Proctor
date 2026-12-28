@@ -168,7 +168,7 @@ approved: 2026-11-28 14:02   # 계획 승인 시각, 비어 있으면 아직
 ## 04 테스트
 - [x] (GLaDOS) 답을 아는 경우로 먼저: lr = 0, 데이터 16개 과적합 → test.json
 ## 05 실행
-- [/] (GLaDOS) ⚠ temp GPU 1에서 9개 실행 → results.tsv
+- [/] (GLaDOS) ⚠ gpu1 GPU 1에서 9개 실행 → results.tsv
 ## 06 분석
 - [ ] (GLaDOS) lr별 dev acc 평균 ± 표준편차, 이상한 값 확인 → analysis.json
 ## 07 결론

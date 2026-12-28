@@ -157,7 +157,7 @@ export function ranIn(run: RunDigest, folder: string): boolean {
 	return path !== undefined && isInside(run.cwd, path);
 }
 
-/** _project.md의 code: 중 이 컴퓨터 폴더만, ~는 홈 폴더로. "temp:~/x" 같은 서버 폴더는 뺀다. */
+/** _project.md의 code: 중 이 컴퓨터 폴더만, ~는 홈 폴더로. "gpu1:~/x" 같은 서버 폴더는 뺀다. */
 export function localFolders(project: Project, homeDir: string): string[] {
 	return project.code.map((folder) => localFolder(folder, homeDir)).filter((folder) => folder !== undefined);
 }

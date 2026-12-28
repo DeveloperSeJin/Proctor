@@ -35,7 +35,7 @@
 | `plan.md` | 무엇을·왜, 철학, 정한 것(1~10), 아직 정할 것, 단계(0~6), 공개 체크리스트, 버린 것, 따로 할 관계 에이전트 연구 |
 | `experiment.md` | 실험 기록·재현(볼트 안 실험 폴더, 아직 씀), 통계 보고 규칙, 기준선 결과(6-1). 7단계·AUTO/PILOT·평가 사례로 GLaDOS 재기는 11-30에 버림 |
 | `record.md` | 연구 기록 (Research PM에서): 볼트·할 일·연구노트 달력·검색·논문 자동 읽기·학회 일정·인사이트·GitHub, GLaDOS 안의 자리, 부딪히는 것과 정리 |
-| `servers.md` | 공유 GPU 서버(temp, affctiv) 규칙, 감시 에이전트(rpm-agent → glados-agent), v0 원격 실행·감시 |
+| `servers.md` | 공유 GPU 서버(gpu1, gpu2) 규칙, 감시 에이전트(rpm-agent → glados-agent), v0 원격 실행·감시 |
 | `design.md` | 브랜드(로고·색·서체·컴포넌트), 웹 화면 v4, TUI, 웹 보안, 말투(SYSTEM.md 영어 초안 포함), 음성 |
 | `setup.md` | 장비·모델·OS·Ollama 설정, Pi 코드 읽기, Research PM 코드 읽기, Pi 그대로 써 보기(시나리오 13개) |
 | `lessons.md` | 배운 것: v0~M9(작은 모델, 고치는 방식, 맥락, 안전, 실험, Windows, TUI, 개발 방식) + Research PM |

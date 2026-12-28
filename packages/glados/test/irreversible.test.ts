@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { classifyCommand, sharedServersFromEnv } from "../src/irreversible.ts";
 
-const SHARED = ["temp", "gpu.lab"];
+const SHARED = ["gpu1", "gpu.lab"];
 const kindOf = (command: string) => classifyCommand(command, SHARED)?.kind;
 
 describe("classifyCommand", () => {
@@ -27,8 +27,8 @@ describe("classifyCommand", () => {
 	});
 
 	it("asks before running something on a shared server", () => {
-		assert.equal(kindOf("ssh temp python train.py"), "shared-server-run");
-		assert.equal(kindOf("ssh -p 2222 me@temp 'tmux new -d -s run bash run.sh'"), "shared-server-run");
+		assert.equal(kindOf("ssh gpu1 python train.py"), "shared-server-run");
+		assert.equal(kindOf("ssh -p 2222 me@gpu1 'tmux new -d -s run bash run.sh'"), "shared-server-run");
 		assert.equal(kindOf("ssh gpu.lab nvidia-smi"), "shared-server-run");
 	});
 
@@ -40,7 +40,7 @@ describe("classifyCommand", () => {
 			"git status && git diff",
 			"curl https://example.com",
 			"cat model.py",
-			"ssh temp",
+			"ssh gpu1",
 			"ssh other python train.py",
 		]) {
 			assert.equal(kindOf(command), undefined, command);
@@ -50,7 +50,7 @@ describe("classifyCommand", () => {
 
 describe("sharedServersFromEnv", () => {
 	it("reads a comma separated list and ignores blanks", () => {
-		assert.deepEqual(sharedServersFromEnv({ GLADOS_SHARED_SERVERS: " temp, ,affctiv " }), ["temp", "affctiv"]);
+		assert.deepEqual(sharedServersFromEnv({ GLADOS_SHARED_SERVERS: " gpu1, ,gpu2 " }), ["gpu1", "gpu2"]);
 		assert.deepEqual(sharedServersFromEnv({}), []);
 	});
 });

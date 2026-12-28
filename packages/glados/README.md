@@ -7,7 +7,7 @@ GLaDOS 확장 패키지. Pi에 GLaDOS 기능을 붙이는 곳이다 (`docs/plan.
 ```bash
 # 저장소 맨 위에서. 처음 한 번: npm install --ignore-scripts && npm run build (모델 데이터)
 export GLADOS_VAULT=~/research-vault            # Obsidian 볼트 폴더 (/exp가 읽음)
-export GLADOS_SHARED_SERVERS=temp,affctiv       # 공유 서버 별칭 (ssh로 명령을 보내면 묻는다)
+export GLADOS_SHARED_SERVERS=gpu1,gpu2       # 공유 서버 별칭 (ssh로 명령을 보내면 묻는다)
 ./pi-test.sh -e packages/glados
 
 # 시험 (node:test, 의존성 없음)

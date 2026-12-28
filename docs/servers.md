@@ -6,7 +6,7 @@
 ## 1. 서버
 
 - 여러 명이 같이 쓰는 GPU 서버, 팀 규칙 없음 → GLaDOS 기본값을 지킨다
-- 서버: **temp, affctiv** (v0 설정 `C:\Users\User\code\.glados\servers.toml`). 접속 정보는 `~/.ssh/config` 그대로, 키는 ssh-agent에만. GLaDOS는 비밀번호를 치지 않는다 (Research PM도 BatchMode로 비밀번호를 묻지 않음)
+- 서버: **gpu1, gpu2** (문서에서만 쓰는 이름. 진짜 별칭은 `~/.ssh/config`와 환경 변수에) (v0 설정 `C:\Users\User\code\.glados\servers.toml`). 접속 정보는 `~/.ssh/config` 그대로, 키는 ssh-agent에만. GLaDOS는 비밀번호를 치지 않는다 (Research PM도 BatchMode로 비밀번호를 묻지 않음)
 - 연구실 밖에서는 VPN이 필요할 수 있음. 서버에 공개 키 등록이 필요했음 (11-11: 키 로그인 실패 → ssh-keygen → authorized_keys → ssh-agent)
 - 서버마다 `<작업 폴더>`와 프로젝트 폴더 `<작업 폴더>/code/` (v0 `projects = "code"`)
 - 작업 이름 규칙을 동료에게 미리 알림
@@ -69,7 +69,7 @@
   - 됨: 내 uid 프로세스에서 실험 찾기, 시작(cwd·로그·git diff)·끝(로그 끝·걸린 시간) 기록, `run` 도우미 종료 코드, 비밀 가리기, 감시가 꺼진 동안 끝난 실행 따라잡기, 같은 PC·WSL 기록을 하루 작업 기록에 넣기
   - 딸린 프로세스까지 모두 끝나야 끝으로 봄. 종료 코드를 모르면 로그로 추측하지 않고 모른다고 적음
   - 임시로 정함: 폴더 `~/.glados-agent` (GLaDOS 설정 `~/.glados`와 안 섞이게, `GLADOS_AGENT_HOME`으로 바꿈)
-  - SSH로 가져오기: `GLADOS_AGENT_SERVERS`에 적은 서버만, 작업을 모을 때마다(켤 때·23:50·버튼·말로)와 10분마다. `GLADOS_SHARED_SERVERS`(규칙)만 적으면 접속하지 않음. `_project.md`의 `code: [temp:~/폴더]`로 프로젝트에 묶음. **가짜 ssh로만 시험**
+  - SSH로 가져오기: `GLADOS_AGENT_SERVERS`에 적은 서버만, 작업을 모을 때마다(켤 때·23:50·버튼·말로)와 10분마다. `GLADOS_SHARED_SERVERS`(규칙)만 적으면 접속하지 않음. `_project.md`의 `code: [gpu1:~/폴더]`로 프로젝트에 묶음. **가짜 ssh로만 시험**
   - 스냅샷: `snapshot <폴더>`를 부르면 `auto/<브랜치>`에 커밋. 5MB 넘는 것·바이너리·로그·체크포인트에 더해 `.env`·키가 든 파일도 뺌. push는 만들지 않음. `watch --snapshot-at 23:30 --snapshot <폴더>`로 켜면 매일, 적어 준 저장소에만 (기본 꺼짐)
   - 지표: 끝날 때 로그에서 `이름=숫자`를 코드로 모두 찾아 마지막 값·범위·횟수를 적음 (로그 끝 16MB, 마지막에 나온 12개). 무엇이 진짜 지표인지·높을수록 좋은지는 정하지 않음. 긴 로그에만 씀
   - 12-25 진짜 실험에서 본 것 (WSL, RTX 4090): 실험 찾기·GPU·git·로그 끝은 맞음. 지표는 틀렸음: `train loss 3.7097, dev top-1 0.4127`처럼 =나 :가 없는 꼴을 놓치고, 경고문의 `...cpp:838`을 지표로 적음 → 규칙을 고쳐 진짜 로그 8개로 확인. 표로 찍는 점수는 이름이 줄 머리에 따로 있어 틀림 (`BLEU-1 +0.60`이 점수가 아니라 차이값)
@@ -78,8 +78,8 @@
   - 오늘 화면 "돌고 있는 것"에 끝나지 않은 실행을 보임. 진행 막대는 없음
   - **12-27: WSL에서 켬** (연구원님 결정). `~/.glados-agent/glados_agent.py`에 복사해 `watch`로 돌림, 스냅샷 없음. WSL의 crontab `@reboot`로 자동으로 켬. cron의 PATH에는 WSL의 `nvidia-smi`(`/usr/lib/wsl/lib`)가 없어 GPU가 조용히 빠지므로 그 줄에 PATH를 적음. 저장소의 에이전트를 고치면 다시 복사하고 껐다 켜야 함
   - 아직: 공유 서버 설치, 꺼진 감시 켜기, 스냅샷 push
-- **12-27: affctiv의 옛 기록을 읽음** (연구원님 결정: 서버는 그대로, 설치 없음). 옛 감시 rpm-agent 2.0.0이 `crontab @reboot`로 지금도 돌고 있어서, GLaDOS가 SSH로 `~/.rpm/events/*.jsonl`을 읽어 같은 모양으로 바꿈 (`packages/glados/src/servers/rpm-agent.ts`)
-  - 12-27에 켬 (Windows 사용자 환경 변수와 볼트). 켜는 법: `GLADOS_AGENT_SERVERS=affctiv`(기록 읽기), `GLADOS_SHARED_SERVERS=affctiv`(규칙), `_project.md`의 `code:`에 `affctiv:~/폴더`
+- **12-27: gpu2의 옛 기록을 읽음** (연구원님 결정: 서버는 그대로, 설치 없음). 옛 감시 rpm-agent 2.0.0이 `crontab @reboot`로 지금도 돌고 있어서, GLaDOS가 SSH로 `~/.rpm/events/*.jsonl`을 읽어 같은 모양으로 바꿈 (`packages/glados/src/servers/rpm-agent.ts`)
+  - 12-27에 켬 (Windows 사용자 환경 변수와 볼트). 켜는 법: `GLADOS_AGENT_SERVERS=gpu2`(기록 읽기), `GLADOS_SHARED_SERVERS=gpu2`(규칙), `_project.md`의 `code:`에 `gpu2:~/폴더`
   - 진짜 기록으로 확인: 11-03~12-23의 실행 388개를 0.5초에 읽음. GPU는 193개, git 커밋은 341개에 있음
   - 옮기지 않는 것: 종료 코드(387개 모두 로그로 짐작한 값, 60%에서 끊긴 학습도 0으로 적힘)와 지표(이름이 잘림). 대신 로그 끝 25줄을 글자 그대로, 이어진 진행 막대는 마지막 것만
   - 두 감시를 같은 서버에서 함께 켜면 같은 실험이 두 번 적힘. 새 감시로 바꿀 때는 옛 것을 끄고 바꿈

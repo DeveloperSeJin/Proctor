@@ -12,7 +12,7 @@
 | LG 그램 2in1 | Windows | 없음 | 코드 작성 | 직접 안 돌림 |
 | 아이패드 | iPadOS | — | VS Code Remote Tunnel로 실험 서버 작업 (Research PM 대화에서) | — |
 
-- 공유 GPU 서버 temp, affctiv (`servers.md`)
+- 공유 GPU 서버 gpu1, gpu2 (`servers.md`)
 - **항상 켜 둘 컴퓨터:** 볼트 동기화·실험 기록 가져오기·하루 기록 같은 백그라운드 일은 GLaDOS가 켜져 있는 동안 돈다. 늘 돌게 하려면 항상 켜진 컴퓨터(예: Spark, 연구실 리눅스)에 GLaDOS를 두고 다른 기기는 웹(Tailscale)이나 TUI(SSH)로 붙음. 꺼진 동안 놓친 것은 다시 켜면 따라잡음
 
 ## 2. 모델
@@ -82,7 +82,7 @@
 - 12-25: 개발 저장소는 연구원님 PC의 Windows `D:\workspace\code\GLaDOS` (연구원님 결정). 11-28~12-25에는 WSL(Ubuntu-24.04) `~/workspace/code/GLaDOS`에서 개발했음
   - Node.js 22.24.0을 winget으로 설치 (`OpenJS.NodeJS.22`). `npm ci --ignore-scripts` → `npm run build` → `npm run check`
   - `npm run build`는 그날의 모델 목록을 새로 받는다 (`packages/ai/src/providers/data/`, git에 없음). 12-25 목록에는 옛 모델이 빠져 Pi 시험의 타입 검사가 깨져서, 11-28 목록을 WSL 저장소에서 가져옴. 목록을 새로 받지 않으려면 `packages/ai`에서 `npm run build:offline`
-- 공유 서버 별칭은 저장소에 박지 않고 환경 변수 `GLADOS_SHARED_SERVERS`(쉼표로 구분, 예: `temp,affctiv`)로
+- 공유 서버 별칭은 저장소에 박지 않고 환경 변수 `GLADOS_SHARED_SERVERS`(쉼표로 구분, 예: `gpu1,gpu2`)로
 - 리눅스 서버 배포 때 겪은 것 (Spark): NVIDIA AI Workbench apt 저장소 서명 키 만료로 `apt-get update` 실패 → 그 소스 파일을 `.disabled`로
 
 ## 5. 밖으로 나가는 것 (나중 확장)
@@ -270,7 +270,7 @@ code .
 ### 먼저 알아 둘 것
 - **Pi는 도구를 쓸 때 묻지 않는다.** 연구원님 계정 권한으로 무엇이든 실행한다. 써 보기는 **전용 폴더에서만**, 지우기·밖으로 보내기 요청은 하지 않는다
 - `/share`는 세션을 인터넷에 올린다 (GitHub gist 등). 써 보기에서는 쓰지 않는다
-- 공유 GPU 서버(temp, affctiv)에는 연결하지 않는다 (서버 규칙 확장을 만들기 전)
+- 공유 GPU 서버(gpu1, gpu2)에는 연결하지 않는다 (서버 규칙 확장을 만들기 전)
 - Windows 단축키는 다른 OS와 몇 개가 다르다: 뒤에 붙이기 `Ctrl+Q`, 되돌리기 `Alt+Q`, 이전 모델 `Alt+P`
 - 각 시나리오에서 본 것은 `notes.md`에 적는다: 요청, 걸린 시간, 도구 몇 번, 맞았나/틀렸나, 이상했던 점
 
@@ -454,7 +454,7 @@ pi
 6. **화면 바꾸기** `pi -e EX\status-line.ts -e EX\custom-header.ts` → 바닥글 상태·머리글이 바뀌는지 (`/builtin-header`로 되돌리기)
 7. **알림** `pi -e EX\notify.ts` → 일이 끝나면 알림이 뜨는지 (Windows Terminal 네이티브는 확인 필요)
 8. (고급) 하위 에이전트 `EX\subagent`: README대로 agents 파일을 `~\.pi\agent\agents\`에 두되 각 파일의 `model:`을 `qwen3.5:4b`로 바꿔야 함 (예시는 Claude 모델로 적혀 있음)
-9. **하지 말 것:** `ssh.ts`(도구를 원격 서버에서 실행) — 공유 서버 규칙이 없는 상태라 temp·affctiv에 쓰지 않는다
+9. **하지 말 것:** `ssh.ts`(도구를 원격 서버에서 실행) — 공유 서버 규칙이 없는 상태라 gpu1·gpu2에 쓰지 않는다
 
 볼 것: 확장 하나가 몇 줄인지 파일을 열어 같이 보기 (`setup.md` 6장 4단계와 이어짐)
 
