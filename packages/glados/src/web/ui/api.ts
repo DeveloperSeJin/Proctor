@@ -80,6 +80,23 @@ export async function fetchProject(name: string): Promise<ProjectView | undefine
 	return (await response.json()) as ProjectView;
 }
 
+const CREATE_ERRORS: Record<string, string> = {
+	"already exists": "같은 이름의 프로젝트가 이미 있습니다.",
+	"bad project name":
+		'쓸 수 없는 이름입니다. \\ / : * ? " < > | # ^ [ ] 를 빼고, 점이나 밑줄로 시작하지 않게 적어 주세요.',
+	"bad folder": "폴더 경로가 아닙니다. ~/폴더, D:/폴더, 서버별칭:~/폴더 모양으로 적어 주세요",
+	"bad repository": "GitHub 저장소는 계정/저장소 모양으로 적어 주세요.",
+};
+
+/** 새 프로젝트를 만들고 이름을 돌려준다. 만들지 못하면 화면에 보일 글로 던진다. */
+export async function createProject(project: { name: string; code: string[]; github: string }): Promise<string> {
+	const response = await fetch("/api/projects", jsonRequest("POST", project));
+	const body = (await response.json()) as { name?: string; error?: string; detail?: string };
+	if (response.ok && body.name !== undefined) return body.name;
+	const message = CREATE_ERRORS[body.error ?? ""] ?? body.error ?? `${response.status}`;
+	throw new Error(body.detail === undefined ? message : `${message}: ${body.detail}`);
+}
+
 /** 할 일을 붙인다. */
 export function addTask(
 	name: string,

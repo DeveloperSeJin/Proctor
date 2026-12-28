@@ -1,5 +1,6 @@
 // 작업 모으기 시험: 비밀 가리기, 세션 두 형식 읽기, git 출력, 기록 글, 볼트에 쓰기(연구원님이 고친 기록은 그대로), code: 더하기.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +8,7 @@ import { after, before, describe, it } from "node:test";
 import { addCodeFolder } from "../src/vault/project.ts";
 import { collectWork } from "../src/work/collect.ts";
 import { isInside, localFolder, vaultFolder } from "../src/work/folder.ts";
-import { parseLog } from "../src/work/git.ts";
+import { commitsOn, parseLog } from "../src/work/git.ts";
 import { pathInHome, workHome } from "../src/work/homes.ts";
 import { runningRuns } from "../src/work/running.ts";
 import { digestRuns } from "../src/work/runs.ts";
@@ -173,6 +174,28 @@ describe("parseLog", () => {
 			{ hash: "abc1234", time: "2026-12-01T10:00:00+09:00", subject: "Fix filter", files: ["src/filter.py"] },
 			{ hash: "def5678", time: "2026-12-01T11:00:00+09:00", subject: "token=[가림] note", files: [] },
 		]);
+	});
+});
+
+describe("commitsOn", () => {
+	it("marks commits a fork merged from its upstream", async () => {
+		const repo = await mkdtemp(join(tmpdir(), "glados-fork-"));
+		const git = (...args: string[]) =>
+			execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+				env: { ...process.env, GIT_AUTHOR_DATE: at(12), GIT_COMMITTER_DATE: at(12) },
+			});
+		git("init", "-q");
+		git("commit", "-q", "--allow-empty", "-m", "theirs");
+		git("update-ref", "refs/remotes/upstream/main", "HEAD");
+		git("commit", "-q", "--allow-empty", "-m", "ours");
+		const commits = await commitsOn(repo, DAY);
+		assert.deepEqual(commits.map((commit) => [commit.subject, commit.fromUpstream === true]).sort(), [
+			["ours", false],
+			["theirs", true],
+		]);
+		git("update-ref", "-d", "refs/remotes/upstream/main");
+		assert.ok((await commitsOn(repo, DAY)).every((commit) => commit.fromUpstream === undefined));
+		await rm(repo, { recursive: true, force: true });
 	});
 });
 
@@ -410,6 +433,34 @@ describe("collectWork", () => {
 		// 다음 시험을 위해 세션 하나짜리 기록으로 되돌린다
 		await rm(path);
 		assert.equal((await collectWork(options)).projects[0].outcome, "written");
+	});
+
+	it("takes a session out of the log only when its folder moved to another project", async () => {
+		const moving = await mkdtemp(join(tmpdir(), "glados-moving-"));
+		const link = async (name: string, code: string) => {
+			await mkdir(join(moving, "10_Projects", name), { recursive: true });
+			await writeFile(join(moving, "10_Projects", name, "_project.md"), `---\ncode: [${code}]\n---\n`);
+		};
+		const collect = async () => {
+			const { projects } = await collectWork({
+				...options,
+				vaultRoot: moving,
+				ledgerPath: join(moving, "ledger.json"),
+			});
+			return projects.map((project) => project.outcome);
+		};
+		const log = (name: string) =>
+			readFile(join(moving, "10_Projects", name, "experiments", `${DAY} 작업 기록.md`), "utf8");
+		await link("A", "~/code/eeg, ~/code/nlp");
+		assert.deepEqual(await collect(), ["written"]);
+		assert.match(await log("A"), /필터 다시/);
+		await link("A", "~/code/nlp");
+		assert.deepEqual(await collect(), ["preserved"]);
+		await link("B", "~/code/eeg");
+		assert.deepEqual(await collect(), ["updated", "written"]);
+		assert.doesNotMatch(await log("A"), /필터 다시/);
+		assert.match(await log("B"), /필터 다시/);
+		await rm(moving, { recursive: true, force: true });
 	});
 
 	it("leaves an unchanged log alone and never overwrites one the Researcher edited", async () => {

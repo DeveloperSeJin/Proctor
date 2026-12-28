@@ -1,4 +1,5 @@
 // 프로젝트 화면의 API: 읽기, 할 일 추가·상태 바꾸기, 연구노트 읽기·쓰기·고치기. 쓰기는 모두 추적 쓰기(vault/tracked-write.ts).
+//   POST /api/projects                        {name, code?, github?}  새 프로젝트 (_project.md)
 //   GET  /api/projects/<p>                    화면 데이터
 //   POST /api/projects/<p>/tasks              {title, due?, priority?}
 //   POST /api/projects/<p>/tasks/status       {line, raw, status}
@@ -10,7 +11,9 @@
 //   POST /api/projects/<p>/code               {folder}  작업 폴더를 _project.md 앞머리 code:에 더함
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
+import { repoName } from "../github/activity.ts";
 import { readImage, saveImage } from "../vault/attachments.ts";
+import { createProject, isNewProjectName } from "../vault/new-project.ts";
 import { createNote, readNote, saveNote } from "../vault/notes.ts";
 import { PROJECT_FILE, projectDir, TASKS_FILE } from "../vault/paths.ts";
 import { addCodeFolder } from "../vault/project.ts";
@@ -39,6 +42,10 @@ export async function handleProjectApi(
 	path: string,
 	context: ProjectApiContext,
 ): Promise<boolean> {
+	if (path === "/api/projects" && request.method === "POST") {
+		await newProject(request, response, context);
+		return true;
+	}
 	const found = PROJECT_PATH.exec(path);
 	if (found === null) return false;
 	const project = decodeURIComponent(found[1]);
@@ -88,6 +95,41 @@ export async function handleProjectApi(
 			sendJson(response, 404, { error: "not found" });
 			return true;
 	}
+}
+
+async function newProject(
+	request: IncomingMessage,
+	response: ServerResponse,
+	context: ProjectApiContext,
+): Promise<void> {
+	const body = await readJson(request);
+	const name = (stringField(body, "name") ?? "").trim().normalize("NFC");
+	if (!isNewProjectName(name)) return sendJson(response, 400, { error: "bad project name" });
+	const given = Array.isArray(body.code) ? body.code.filter((folder) => typeof folder === "string") : [];
+	const code = given.map((folder) => codeFolder(folder, context.homeDirs) ?? serverPath(folder));
+	const bad = code.indexOf(undefined);
+	if (bad >= 0) return sendJson(response, 400, { error: "bad folder", detail: given[bad] });
+	const repository = stringField(body, "github")?.trim() ?? "";
+	const github = repository === "" ? undefined : repoName(repository);
+	if (repository !== "" && github === undefined) return sendJson(response, 400, { error: "bad repository" });
+	const project = { name, code: [...new Set(code.filter((folder) => folder !== undefined))], github };
+	const result = await createProject(context.vaultRoot, project, localDate(new Date()), context.ledgerPath);
+	if (result.kind !== "ok") return sendWriteResult(response, result, 201);
+	sendJson(response, 201, { name });
+}
+
+/** 화면에서 받은 폴더를 _project.md에 적을 모양으로 (홈 아래는 ~). 폴더 경로가 아니면 undefined. */
+function codeFolder(given: string, homeDirs: string[]): string | undefined {
+	const path = given.trim();
+	const home = homeDirs.find((homeDir) => vaultFolder(path, homeDir).startsWith("~")) ?? "";
+	const folder = vaultFolder(path, home);
+	return localFolder(folder, home) === undefined || /[\r\n]/.test(folder) ? undefined : folder;
+}
+
+/** "<서버 별칭>:~/폴더". 아니면 undefined. */
+function serverPath(given: string): string | undefined {
+	const path = given.trim();
+	return /^[\w.-]+:[~/][^\r\n]*$/.test(path) ? path : undefined;
 }
 
 const PRIORITIES: TaskPriority[] = ["highest", "high", "medium", "low", "lowest"];
@@ -201,11 +243,8 @@ async function addCode(
 	project: string,
 	context: ProjectApiContext,
 ): Promise<void> {
-	const given = stringField(await readJson(request), "folder")?.trim() ?? "";
-	const home = context.homeDirs.find((homeDir) => vaultFolder(given, homeDir).startsWith("~")) ?? "";
-	const folder = vaultFolder(given, home);
-	if (localFolder(folder, home) === undefined || /[\r\n]/.test(folder))
-		return sendJson(response, 400, { error: "bad folder" });
+	const folder = codeFolder(stringField(await readJson(request), "folder") ?? "", context.homeDirs);
+	if (folder === undefined) return sendJson(response, 400, { error: "bad folder" });
 	const path = join(projectDir(context.vaultRoot, project), PROJECT_FILE);
 	sendWriteResult(response, await editFile(path, (text) => addCodeFolder(text, folder), context.ledgerPath), 200);
 }

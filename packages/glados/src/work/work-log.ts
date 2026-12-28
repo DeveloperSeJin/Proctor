@@ -70,7 +70,7 @@ export function renderWorkLog(
 					.map((file) => `\`${clean(file)}\``)
 					.join(", ")}${more(session.files.length, MAX_FILES)}`,
 			);
-		lines.push(`${ORIGINAL}\`${clean(session.file)}\``);
+		lines.push(originalLine(session, homeDirs));
 		if (session.commands.length > 0) {
 			// 확인용 명령이 대부분이라 접어 둔다 (Obsidian의 접힌 콜아웃)
 			lines.push("", `> [!note]- 돌린 명령 (${session.commands.length})`);
@@ -127,9 +127,16 @@ export function renderWorkLog(
 
 const PULL_EVENT: Record<PullEvent["what"], string> = { opened: "엶", merged: "합침", closed: "합치지 않고 닫음" };
 
-/** before에 적힌 원본 세션 중 after에 없는 것이 있는가. Claude Code는 오래된 세션을 지우므로, 다시 모은 글이 앞 기록보다 적을 수 있다. */
-export function losesSessions(before: string, after: string): boolean {
-	return before.split("\n").some((line) => line.startsWith(ORIGINAL) && !after.includes(line));
+/** 기록에 적는 세션 원본 줄. 이 줄로 그 세션이 기록에 있는지 안다. */
+export function originalLine(session: Pick<SessionDigest, "file">, homeDirs: string[]): string {
+	return `${ORIGINAL}\`${hideIdentity(session.file, homeDirs)}\``;
+}
+
+/** 새 기록에서 빠지는 세션이 있는가 (원본이 지워졌을 때). moved의 원본 줄은 다른 프로젝트로 옮긴 세션이라 빠져도 된다. */
+export function losesSessions(before: string, after: string, moved: string[]): boolean {
+	return before
+		.split("\n")
+		.some((line) => line.startsWith(ORIGINAL) && !after.includes(line) && !moved.includes(line));
 }
 
 /** "loss 0.33 (0.33~1)": 마지막 값과 범위. 어느 쪽이 좋은지는 모르므로 최고라고 적지 않는다. */

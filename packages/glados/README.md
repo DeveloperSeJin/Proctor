@@ -28,6 +28,7 @@ cd packages/glados && npm test
 | `src/persona.ts` | 시스템 프롬프트에 GLaDOS 말투 섹션(`glados_persona`)을 넣는다 (`docs/design.md` 12장) |
 | `src/vault/paths.ts` | 볼트 위치(`GLADOS_VAULT`)와 폴더·파일 이름 규칙 |
 | `src/vault/project.ts` | 프로젝트 목록, `_project.md` 앞머리(제목·상태·태그·작업 폴더 `code:`) |
+| `src/vault/new-project.ts` | 새 프로젝트의 `_project.md` 만들기 (볼트의 `90_Templates/Project.md` 틀이 있으면 그것으로). 웹의 "+ 새 프로젝트" (`#/new`) |
 | `src/vault/tasks.ts` | `tasks.md` 읽기 (Obsidian Tasks 형식, 상태 `[ ]` `[/]` `[r]` `[x]` `[-]`) |
 | `src/vault/calendar.ts` | `calendar.md` 일정 읽기, 기간 안 날짜별로 펴기 |
 | `src/vault/today.ts` | "오늘" 요약: 모든 프로젝트의 열린 할 일(마감 순·마감 지남), 앞으로 2주 일정. 웹과 도구가 같이 씀 |
@@ -42,7 +43,7 @@ cd packages/glados && npm test
 | `src/search/search.ts` | 볼트 낱말 검색: 조사를 떼고, 드문 낱말과 제목에 든 낱말을 더 쳐서 고른 파일과 그 줄. 색인·모델 없음 |
 | `src/search/tool.ts` | 모델 도구 `search_vault`: 찾은 파일의 전체 경로·줄 번호·글 |
 | `src/work/tool.ts` | 모델 도구 `collect_work`: "오늘 한 것 정리해"라고 하면 그날 작업을 모음 |
-| `src/work/collect.ts` | 작업 모으기: 그날의 AI 세션, 실험 실행, git 커밋을 프로젝트별 `experiments/<날짜> 작업 기록.md`로. 연구원님이 고친 기록과, 원본 세션이 지워진 날의 기록은 다시 쓰지 않음 |
+| `src/work/collect.ts` | 작업 모으기: 그날의 AI 세션, 실험 실행, git 커밋을 프로젝트별 `experiments/<날짜> 작업 기록.md`로. 연구원님이 고친 기록과, 원본 세션이 지워진 날의 기록은 다시 쓰지 않음. 작업 폴더를 다른 프로젝트로 옮기면 그 세션은 옮긴 쪽 기록에만 남음. 포크의 원본(`upstream` remote) 커밋은 뺌 |
 | `src/work/sessions.ts`, `git.ts` | Claude Code·GLaDOS 세션 파일과 git 커밋에서 그날 한 일 뽑기 (모델 없음) |
 | `src/servers/rpm-agent.ts` | Research PM의 rpm-agent가 이미 도는 서버면 새로 설치하지 않고 그 기록(`~/.rpm/events`)을 읽음. 짐작한 종료 코드와 이름이 잘린 지표는 버리고, 로그 끝을 글자 그대로 옮김 |
 | `src/github/client.ts`, `activity.ts` | GitHub 읽기만 (GET). `_project.md`의 `github: owner/이름`(목록도 됨) 저장소의 모든 브랜치 커밋과 PR을 10분마다 `~/.glados/github/`에 두고, 이 컴퓨터에 없는 커밋과 PR이 열리고 닫힌 일을 하루 작업 기록에 넣음. 환경 변수 `GLADOS_GITHUB_TOKEN`이 있을 때만 켜짐. 웹 프로젝트 화면의 "GitHub" 칸, 설정 화면에 보낸 횟수 |

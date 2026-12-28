@@ -229,7 +229,7 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 				if (!isSafeProjectName(project)) return sendJson(response, 400, { error: "bad project name" });
 				return handleFindings(request.method, response, project, state.findings, state.engine);
 			}
-			if (path.startsWith("/api/projects/") && state.options.vaultRoot !== undefined) {
+			if (/^\/api\/projects(?:\/|$)/.test(path) && state.options.vaultRoot !== undefined) {
 				await handleProjectApi(request, response, path, {
 					vaultRoot: state.options.vaultRoot,
 					ledgerPath: state.options.ledgerPath,

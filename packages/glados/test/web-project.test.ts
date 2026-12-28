@@ -55,6 +55,39 @@ describe("project API", () => {
 		assert.equal(body.goals, "## 목표\n- 질문");
 	});
 
+	it("creates a project once, from the Researcher's template when there is one", async () => {
+		const path = (name: string) => join(vault, "10_Projects", name, "_project.md");
+		const code = ["~/code/new", "D:\\code\\new", "gpu1:~/new"];
+		const body = { name: "새 연구: 1", code, github: "https://github.com/me/new.git" };
+		assert.equal((await call("POST", "/api/projects", body)).status, 400);
+		assert.deepEqual((await call("POST", "/api/projects", { ...body, name: "새 연구 1" })).body, {
+			name: "새 연구 1",
+		});
+		const made = await readFile(path("새 연구 1"), "utf8");
+		assert.match(made, /^---\nname: "새 연구 1"\nstatus: active\n/);
+		assert.match(made, /^code: \[~\/code\/new, "D:\/code\/new", "gpu1:~\/new"\]$/m);
+		assert.match(made, /^github: me\/new$/m);
+		assert.equal((await call("POST", "/api/projects", { name: "새 연구 1" })).status, 409);
+		assert.equal(await readFile(path("새 연구 1"), "utf8"), made);
+
+		await mkdir(join(vault, "90_Templates"));
+		const template = "---\nname: {{title}}\ngithub:\nstarted: {{date}}\n---\n# {{title}}\n## 가설\n";
+		await writeFile(join(vault, "90_Templates", "Project.md"), template);
+		await call("POST", "/api/projects", { name: "2027", github: "me/x" });
+		const filled = await readFile(path("2027"), "utf8");
+		assert.match(filled, /^---\nname: "2027"\ngithub: me\/x\nstarted: \d{4}-\d{2}-\d{2}\n---\n# 2027\n## 가설\n$/);
+	});
+
+	it("refuses names, folders and repositories it could not read back", async () => {
+		const status = async (body: object) => (await call("POST", "/api/projects", body)).status;
+		for (const name of ["", "..", ".x", "_x", "a/b", "a\\b", "a.", "a[b]", "x\ny", "가".repeat(81)])
+			assert.equal(await status({ name }), 400, name);
+		for (const folder of ["code", "~/a\nstatus: x", "ssh -x"])
+			assert.equal(await status({ name: "안 됨", code: [folder] }), 400, folder);
+		assert.equal(await status({ name: "안 됨", github: "없음" }), 400);
+		assert.equal((await call("GET", "/api/projects/안 됨")).status, 404);
+	});
+
 	it("adds a task and changes its status, keeping the Researcher's lines", async () => {
 		assert.equal((await call("POST", "/api/projects/EEG/tasks", { title: "둘째", due: "2026-12-09" })).status, 201);
 		assert.equal(

@@ -6,6 +6,7 @@ import { type EngineStatus, fetchToday, followEvents, sendAnswer, sendChat, type
 import { applyEvent, type ChatEntry, type ChatState, EMPTY_CHAT, type PendingAsk, removeAsk } from "./chat.ts";
 import { DocumentScreen } from "./document-screen.ts";
 import { renderMarkdown } from "./markdown.ts";
+import { NewProjectScreen } from "./new-project.ts";
 import { ProjectScreen } from "./project.ts";
 import { type Route, routeHash, screenForModel, screenLabel, useRoute } from "./route.ts";
 import { SearchScreen } from "./search-screen.ts";
@@ -83,6 +84,7 @@ export function App(): ReactNode {
 				today,
 				refreshKey,
 				engine: chat.engine,
+				onVaultChanged: reload,
 				onAsk: chat.engine.state === "ready" ? send : undefined,
 			}),
 		),
@@ -102,6 +104,7 @@ function Screen(props: {
 	today: TodayResponse | undefined;
 	refreshKey: number;
 	engine: EngineStatus;
+	onVaultChanged: () => void;
 	onAsk: ((text: string) => void) | undefined;
 }): ReactNode {
 	const { route, today, refreshKey } = props;
@@ -119,6 +122,8 @@ function Screen(props: {
 			return h(DocumentScreen, { path: route.path, refreshKey });
 		case "settings":
 			return h(SettingsScreen, { engine: props.engine });
+		case "new-project":
+			return h(NewProjectScreen, { onCreated: props.onVaultChanged });
 		case "today":
 			return today === undefined ? h("p", { className: "faint" }, "읽는 중") : h(TodayView, { data: today });
 	}
@@ -156,7 +161,14 @@ function Sidebar(props: { projects: { name: string; title: string }[]; route: Ro
 				project.title,
 			),
 		),
-		projects.length === 0 ? h("p", { className: "faint small" }, "프로젝트 없음") : null,
+		h(
+			"a",
+			{
+				className: route.kind === "new-project" ? "menu project add active" : "menu project add",
+				href: routeHash({ kind: "new-project" }),
+			},
+			"+ 새 프로젝트",
+		),
 		h("div", { className: "spacer" }),
 		h(
 			"a",

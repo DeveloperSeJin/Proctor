@@ -11,7 +11,7 @@ import { type CommitDigest, commitsOn } from "./git.ts";
 import { isReachable, type WorkHome } from "./homes.ts";
 import { isOn, type RunDigest, readRunsOn } from "./runs.ts";
 import { readSessionsOn, type SessionDigest } from "./sessions.ts";
-import { losesSessions, renderWorkLog, workLogFile } from "./work-log.ts";
+import { losesSessions, originalLine, renderWorkLog, workLogFile } from "./work-log.ts";
 
 /** 모으기 설정. */
 export interface CollectOptions {
@@ -70,15 +70,22 @@ export async function collectWork(options: CollectOptions): Promise<CollectResul
 	const serverRuns = (await Promise.all(options.servers.map(readServerRuns)))
 		.flat()
 		.filter((run) => isOn(run, options.date));
-	const claimed = new Set<SessionDigest>();
+	const sessionsOf = new Map(
+		projects.map((project) => [
+			project,
+			homes.flatMap(({ home, sessions }) => {
+				const folders = localFolders(project, home.homeDir);
+				return sessions.filter((session) => folders.some((folder) => isInside(session.cwd, folder)));
+			}),
+		]),
+	);
+	const claimed = new Set([...sessionsOf.values()].flat());
 	const results: ProjectCollect[] = [];
-	for (const project of projects) {
-		const mine: SessionDigest[] = [];
+	for (const [project, mine] of sessionsOf) {
 		const myRuns = serverRuns.filter((run) => project.code.some((folder) => ranIn(run, folder)));
 		const commits = new Map<string, CommitDigest>();
-		for (const { home, sessions, runs } of homes) {
+		for (const { home, runs } of homes) {
 			const folders = localFolders(project, home.homeDir);
-			mine.push(...sessions.filter((session) => folders.some((folder) => isInside(session.cwd, folder))));
 			myRuns.push(...runs.filter((run) => folders.some((folder) => isInside(run.cwd, folder))));
 			const found = await Promise.all(folders.map((folder) => commitsOn(folder, options.date, home.wslDistro)));
 			for (const commit of found.flat()) commits.set(commit.hash, commit);
@@ -95,11 +102,13 @@ export async function collectWork(options: CollectOptions): Promise<CollectResul
 				if (!commits.has(hash)) commits.set(hash, { hash, time, subject, files: [], githubBranch: branch });
 			}
 		}
-		for (const session of mine) claimed.add(session);
 		mine.sort((a, b) => a.start.localeCompare(b.start));
 		myRuns.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-		const ordered = [...commits.values()].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
-		results.push(await writeProjectLog(project, mine, myRuns, ordered, pulls, options));
+		const ordered = [...commits.values()]
+			.filter((commit) => commit.fromUpstream !== true)
+			.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+		const elsewhere = [...claimed].filter((session) => !mine.includes(session));
+		results.push(await writeProjectLog(project, mine, myRuns, ordered, pulls, elsewhere, options));
 	}
 	// 볼트에서 연 세션은 GLaDOS와 나눈 대화라, 프로젝트에 묶으라고 묻지 않는다
 	const vault = normalizeFolder(options.vaultRoot);
@@ -120,6 +129,8 @@ async function writeProjectLog(
 	runs: RunDigest[],
 	commits: CommitDigest[],
 	pulls: PullEvent[],
+	/** 다른 프로젝트에 묶인 그날의 세션 */
+	elsewhere: SessionDigest[],
 	options: CollectOptions,
 ): Promise<ProjectCollect> {
 	const base = {
@@ -146,7 +157,8 @@ async function writeProjectLog(
 	// GLaDOS가 마지막으로 쓴 그대로일 때만 새로 쓴다. 연구원님이 고쳤으면 그대로 둔다
 	if (contentHash(current) !== (await recordedHash(path, options.ledgerPath)))
 		return { ...base, outcome: "kept", file };
-	if (losesSessions(current, content)) return { ...base, outcome: "preserved", file };
+	const moved = elsewhere.map((session) => originalLine(session, homeDirs));
+	if (losesSessions(current, content, moved)) return { ...base, outcome: "preserved", file };
 	const replaced = await replaceIfUnchanged(path, contentHash(current), content, options.ledgerPath);
 	return { ...base, outcome: replaced.kind === "ok" ? "updated" : "kept", file };
 }

@@ -5,6 +5,7 @@
 //   #/p/<프로젝트>/notes/<파일>   연구노트 하나 열기
 //   #/s/<검색어>/<프로젝트>   검색 (프로젝트가 없으면 볼트 전체)
 //   #/settings       설정
+//   #/new            새 프로젝트
 //   #/f/<볼트 안 경로>   볼트의 글 하나 읽기 (작업 기록, 찾은 파일)
 import { useEffect, useState } from "react";
 
@@ -17,7 +18,8 @@ export type Route =
 	| { kind: "project"; name: string; tab: ProjectTab; note?: string }
 	| { kind: "search"; query: string; project: string | undefined }
 	| { kind: "document"; path: string }
-	| { kind: "settings" };
+	| { kind: "settings" }
+	| { kind: "new-project" };
 
 const TABS: ProjectTab[] = ["overview", "tasks", "notes"];
 
@@ -31,6 +33,7 @@ export function parseRoute(hash: string): Route {
 			project: search[2] === undefined ? undefined : decodeURIComponent(search[2]),
 		};
 	if (hash === "#/settings") return { kind: "settings" };
+	if (hash === "#/new") return { kind: "new-project" };
 	const document = /^#\/f\/([^/]+)$/.exec(hash);
 	if (document !== null) return { kind: "document", path: decodeURIComponent(document[1]) };
 	const found = /^#\/p\/([^/]+)(?:\/([a-z]+)(?:\/([^/]+))?)?$/.exec(hash);
@@ -53,6 +56,8 @@ export function routeHash(route: Route): string {
 			return `#/f/${encodeURIComponent(route.path)}`;
 		case "settings":
 			return "#/settings";
+		case "new-project":
+			return "#/new";
 	}
 }
 
@@ -87,6 +92,8 @@ export function screenLabel(route: Route, projectTitle: string | undefined): str
 			return route.path.split("/").at(-1)?.replace(/\.md$/, "") ?? route.path;
 		case "settings":
 			return "설정";
+		case "new-project":
+			return "새 프로젝트";
 	}
 }
 
@@ -103,5 +110,7 @@ export function screenForModel(route: Route): string {
 			return `the vault file "${route.path}"`;
 		case "settings":
 			return "the Settings screen";
+		case "new-project":
+			return "the New project form";
 	}
 }

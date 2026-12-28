@@ -10,6 +10,9 @@ export const EXPERIMENTS_DIR = "experiments";
 /** 프로젝트 속성·목표 노트. 목표는 여기에만 적는다. */
 export const PROJECT_FILE = "_project.md";
 
+/** 새 프로젝트의 _project.md 틀 (연구원님이 고쳐 쓰는 파일, 없을 수 있다). */
+export const PROJECT_TEMPLATE = "90_Templates/Project.md";
+
 /** 프로젝트 할 일 (Obsidian Tasks 형식). */
 export const TASKS_FILE = "tasks.md";
 
