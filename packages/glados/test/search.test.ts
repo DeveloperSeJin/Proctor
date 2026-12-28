@@ -77,6 +77,7 @@ describe("routes", () => {
 	it("round-trips search and document addresses, including slashes in the text", () => {
 		const routes: Route[] = [
 			{ kind: "venues" },
+			{ kind: "project", name: "EEG", tab: "agents" },
 			{ kind: "project", name: "EEG", tab: "notes", newNote: true },
 			{ kind: "project", name: "EEG", tab: "notes", note: "+.md" },
 			{ kind: "today" },

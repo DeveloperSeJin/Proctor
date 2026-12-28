@@ -12,7 +12,7 @@ import { renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 import { ProgressSection } from "./progress-section.ts";
 import { NewNoteForm, NotesTab } from "./project-notes.ts";
 import { TasksTab } from "./project-tasks.ts";
-import { goBack, type ProjectTab, replaceRoute, routeHash, tabLabel } from "./route.ts";
+import { goBack, type ProjectTab, replaceRoute, routeHash, TABS, tabLabel } from "./route.ts";
 import { byDue, STATUS_ICON } from "./task-display.ts";
 import { TargetSection } from "./venues.ts";
 
@@ -55,7 +55,7 @@ export function ProjectScreen(props: {
 		h(
 			"nav",
 			{ className: "tabs" },
-			...(["overview", "tasks", "notes"] as const).map((tab) =>
+			...TABS.map((tab) =>
 				h(
 					"a",
 					{
@@ -69,6 +69,7 @@ export function ProjectScreen(props: {
 		),
 		props.tab === "overview" ? h(Overview, { name: props.name, view, onChanged: reload }) : null,
 		props.tab === "tasks" ? h(TasksTab, { name: props.name, view, onChanged: reload }) : null,
+		props.tab === "agents" ? h(AgentsSection, { project: props.name, projects: [] }) : null,
 		props.newNote
 			? h(NewNoteForm, {
 					name: props.name,
@@ -190,7 +191,6 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 			),
 		),
 		h(TargetSection, { project: props.name, targets: view.project.targets, onChanged: props.onChanged }),
-		h(AgentsSection, { project: props.name, projects: [] }),
 		h(GitHubSection, { project: props.name }),
 		h(RecordSection, { records: view.records }),
 	);

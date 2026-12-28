@@ -21,7 +21,7 @@ lines.on("line", async (line) => {
 	if (message.type === "control_request" && message.request.subtype === "interrupt")
 		return out({ type: "result", subtype: "error_during_execution", is_error: true });
 	if (message.type !== "user") return;
-	out({ type: "system", subtype: "init", session_id: process.argv.includes("--fork-session") ? "new" : "old" });
+	out({ type: "system", subtype: "init", session_id: "old" });
 	const said = [];
 	for (const [index, text] of message.message.content.split("\\n").filter((text) => text !== "[GLaDOS에서 보냄]").entries()) {
 		const tool_use_id = "t" + index;
@@ -42,10 +42,19 @@ lines.on("line", async (line) => {
 lines.on("close", () => process.exit(0));
 `;
 
+// 입력함에 넣는 Python 대신: 받은 글에서 보낼 줄을 꺼내, "꺼짐"이면 실패한다
+const INBOX = `
+let script = "";
+process.stdin.on("data", (chunk) => { script += chunk; }).on("end", () => {
+	const line = JSON.parse(Buffer.from(/b64decode\\("([^"]+)"/.exec(script)[1], "base64").toString());
+	if (line.type !== "user" || !line.message.content.startsWith("[GLaDOS에서 보냄]\\n")) process.exit(2);
+	if (line.message.content.endsWith("꺼짐")) { console.error("입력함 없음"); process.exit(1); }
+});
+`;
+
 const target: TurnTarget = {
 	id: "old",
 	tool: "Claude Code",
-	title: "EEG 전처리",
 	place: undefined,
 	server: undefined,
 	cwd: ".",
@@ -58,7 +67,7 @@ function start(): { turns: ClaudeTurns; args: string[][] } {
 		() => ["gpu1"],
 		(_target, given) => {
 			args.push(given);
-			return spawn(process.execPath, ["-e", FAKE, "--", ...given]);
+			return spawn(process.execPath, given[0] === "claude" ? ["-e", FAKE, "--", ...given] : ["-e", INBOX]);
 		},
 	);
 	return { turns, args };
@@ -93,20 +102,29 @@ describe("ClaudeTurns", () => {
 		const view = await until(turns, ended);
 		assert.equal(view.state, "done");
 		assert.equal(view.lines.at(-1)?.text, "allow allow deny blocked allow");
-		assert.ok(!args[0].includes("--fork-session") && !args[0].includes("--name"));
+		assert.ok(args[0].includes("--resume") && !args[0].includes("--fork-session"));
 	});
 
-	it("continues an open session in a new one, and passes on the answer to a question", async () => {
-		const { turns, args } = start();
-		turns.send({ ...target, state: "idle" }, "?어느 것");
+	it("passes on the answer to a question", async () => {
+		const { turns } = start();
+		turns.send(target, "?어느 것");
 		const [ask] = (await until(turns, asking("어느 것"))).asks;
 		turns.answer(ask.id, "B");
-		const view = await until(turns, ended);
-		assert.deepEqual([view.sessionId, view.lines.at(-1)?.text], ["new", '{"?어느 것":"B"}']);
-		assert.equal(args[0].at(-1), "GLaDOS · EEG 전처리");
-		turns.send({ ...target, state: "idle", title: "GLaDOS · EEG 전처리" }, "?또");
-		assert.equal(args[1].at(-1), "GLaDOS · EEG 전처리");
-		turns.dispose();
+		assert.equal((await until(turns, ended)).lines.at(-1)?.text, '{"?어느 것":"B"}');
+	});
+
+	it("puts the message into an open session instead of starting another one", async () => {
+		const { turns, args } = start();
+		const open: TurnTarget = { ...target, place: "Ubuntu", state: "idle" };
+		turns.send(open, "이어서 해줘");
+		const sent = await until(turns, ended);
+		assert.deepEqual([sent.state, sent.delivered, args], ["done", true, [["python3", "-I", "-", "old"]]]);
+		turns.send(open, "꺼짐");
+		const failed = await until(turns, ended);
+		assert.deepEqual([failed.state, failed.delivered, failed.error], ["failed", false, "입력함 없음"]);
+		turns.send(open, "/compact");
+		assert.match((await until(turns, ended)).error ?? "", /\/로 시작하는/);
+		assert.equal(args.length, 2);
 	});
 
 	it("stops, and reports a claude that cannot start", async () => {
@@ -139,10 +157,9 @@ describe("ClaudeTurns", () => {
 	it("connects to a server only after approval, and applies the shared-server rules there", async () => {
 		const { turns, args } = start();
 		let reads = 0;
-		// 카드를 보는 동안 세션이 열렸다
 		const reread = async () => {
 			reads++;
-			return { ...onServer, state: "idle" as const };
+			return onServer;
 		};
 		turns.send(onServer, "ls\nkill 3\nbash run_all.sh", reread);
 		const [open] = (await until(turns, asking("접속해"))).asks;
@@ -154,7 +171,7 @@ describe("ClaudeTurns", () => {
 		assert.deepEqual(run.options, ["실행하지 않음", "실행"]);
 		turns.answer(run.id, "실행");
 		const view = await until(turns, ended);
-		assert.deepEqual([view.state, view.forked, view.onlyHere, reads], ["done", true, false, 2]);
+		assert.deepEqual([view.state, view.onlyHere, reads], ["done", false, 2]);
 		assert.equal(view.lines.at(-1)?.text, "allow blocked allow");
 		assert.equal(args[0][args[0].indexOf("--permission-mode") + 1], "default");
 	});
@@ -167,6 +184,10 @@ describe("ClaudeTurns", () => {
 		turns.send(onServer, "ls", () => Promise.reject(new Error("연결되지 않습니다")));
 		turns.answer((await until(turns, asking("접속해"))).asks[0].id, "보내기");
 		assert.equal((await until(turns, ended)).error, "연결되지 않습니다");
+		// 카드를 보는 동안 세션이 켜졌다
+		turns.send(onServer, "ls", async () => ({ ...onServer, state: "idle" }));
+		turns.answer((await until(turns, asking("접속해"))).asks[0].id, "보내기");
+		assert.match((await until(turns, ended)).error ?? "", /다시 보내/);
 		assert.equal(args.length, 0);
 
 		let reads = 0;
@@ -183,6 +204,6 @@ describe("ClaudeTurns", () => {
 
 	it("quotes the folder and arguments for the server's shell", () => {
 		const command = serverCommand("/home/me/it's", ["--name", "a $(b) 가"]);
-		assert.ok(command.endsWith(`'claude' '/home/me/it'\\''s' '--name' 'a $(b) 가'`), command);
+		assert.ok(command.endsWith(`'glados' '/home/me/it'\\''s' '--name' 'a $(b) 가'`), command);
 	});
 });

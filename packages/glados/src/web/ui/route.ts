@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // 화면 주소: 주소 뒤 #로 지금 화면을 나타낸다 (새로고침해도 남고, 서버는 바뀌지 않는다).
 //   #/              오늘
-//   #/p/<프로젝트>/<탭>   프로젝트 (탭: overview · tasks · notes)
+//   #/p/<프로젝트>/<탭>   프로젝트 (탭: overview · tasks · notes · agents)
 //   #/p/<프로젝트>/notes/<파일>   연구노트 하나 열기
 //   #/p/<프로젝트>/notes/+        오늘 연구노트 새로 쓰기 (파일 이름의 +는 %2B라 겹치지 않는다)
 //   #/s/<검색어>/<프로젝트>   검색 (프로젝트가 없으면 볼트 전체)
@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 /** 프로젝트 탭. 실험 탭은 11-30에 뺐다 (docs/plan.md 4장 12번). */
-export type ProjectTab = "overview" | "tasks" | "notes";
+export type ProjectTab = "overview" | "tasks" | "notes" | "agents";
 
 /** 지금 화면. */
 export type Route =
@@ -24,7 +24,7 @@ export type Route =
 	| { kind: "venues" }
 	| { kind: "new-project" };
 
-const TABS: ProjectTab[] = ["overview", "tasks", "notes"];
+export const TABS: ProjectTab[] = ["overview", "tasks", "notes", "agents"];
 
 /** location.hash를 화면으로. 모르는 주소는 오늘. */
 export function parseRoute(hash: string): Route {
@@ -162,7 +162,12 @@ export function useScrollMemory(): void {
 	}, []);
 }
 
-const TAB_LABEL: Record<ProjectTab, string> = { overview: "개요", tasks: "할 일", notes: "연구노트" };
+const TAB_LABEL: Record<ProjectTab, string> = {
+	overview: "개요",
+	tasks: "할 일",
+	notes: "연구노트",
+	agents: "에이전트",
+};
 
 /** 탭 이름 (화면 글). */
 export function tabLabel(tab: ProjectTab): string {

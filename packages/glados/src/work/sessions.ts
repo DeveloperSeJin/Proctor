@@ -178,11 +178,25 @@ export function digestClaude(text: string, file: string, date: string): SessionD
 	return finish("Claude Code", file, collector);
 }
 
+/** GLaDOS 웹에서 보낸 말의 앞머리. Claude Code에서 대화를 열었을 때 어디서 보낸 말인지 보이게. */
+export const SENT_MARK = "[GLaDOS에서 보냄]";
+
+/** 열린 세션에 보낸 말은 "다른 세션이 보낸 말"로 남는다. GLaDOS 웹에서 연구원님이 적은 것이면 그 글만. */
+function sentFromWeb(text: string | undefined): string | undefined {
+	const start = text?.indexOf(`${SENT_MARK}\n`) ?? -1;
+	if (text === undefined || start === -1) return undefined;
+	// 뒤에는 Claude Code가 붙인 안내가 온다
+	const sent = text.slice(start + SENT_MARK.length + 1).split("\n\nThis came from another Claude session")[0];
+	return typedText(sent.trim());
+}
+
 /** Claude Code의 줄이 사람이 쓴 요청이면 그 글 (붙여 넣은 글은 줄여서). 도구 결과·알림이면 undefined. */
 export function humanPrompt(entry: Record<string, unknown>): string | undefined {
 	// 도는 중에 보낸 말은 user 줄이 아니라 attachment 줄로 남는다
 	if (entry.type === "attachment" && isRecord(entry.attachment)) {
 		const { type, origin, prompt } = entry.attachment;
+		if (type === "queued_command" && isRecord(origin) && origin.kind === "peer")
+			return sentFromWeb(plainText(prompt));
 		if (type !== "queued_command" || !isRecord(origin) || origin.kind !== "human") return undefined;
 		const queued = plainText(prompt);
 		return queued === undefined ? undefined : typedText(queued);
@@ -190,6 +204,7 @@ export function humanPrompt(entry: Record<string, unknown>): string | undefined 
 	// 맥락이 길어 줄인 요약도 user 줄로 남는다
 	if (entry.type !== "user" || entry.isCompactSummary === true) return undefined;
 	const prompt = plainText(isRecord(entry.message) ? entry.message.content : undefined);
+	if (isRecord(entry.origin) && entry.origin.kind === "peer") return sentFromWeb(prompt);
 	// 사람이 쓴 요청은 origin.kind가 human이다. 그 표시가 없는 옛 기록에서는 명령 감싸개(<command-name> 등)·멈춤 알림·메타 줄을 뺀다
 	const human = isRecord(entry.origin)
 		? entry.origin.kind === "human"

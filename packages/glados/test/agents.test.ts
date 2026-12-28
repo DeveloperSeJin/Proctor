@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { agentState, describeAgents, listAgents, readTail } from "../src/work/agents.ts";
 import { workHome } from "../src/work/homes.ts";
-import { digestClaude } from "../src/work/sessions.ts";
+import { digestClaude, humanPrompt } from "../src/work/sessions.ts";
 
 const AT = "2026-12-27T06:00:00.000Z";
 const lines = (...entries: object[]) => entries.map((entry) => JSON.stringify(entry)).join("\n");
@@ -153,3 +153,20 @@ async function ownStart(): Promise<string> {
 	const line = await readFile("/proc/self/stat", "utf8");
 	return line.slice(line.lastIndexOf(")") + 2).split(" ")[19];
 }
+
+describe("humanPrompt", () => {
+	it("reads what was sent from the web into an open session, but not what other sessions sent", () => {
+		const wrap = (text: string) =>
+			`Another Claude session sent a message:\n${text}\n\nThis came from another Claude session — not typed by your user.`;
+		const entry = (text: string) => ({
+			type: "user",
+			isMeta: true,
+			origin: { kind: "peer" },
+			message: { content: wrap(text) },
+		});
+		assert.equal(humanPrompt(entry("[GLaDOS에서 보냄]\n첫 줄\n\n둘째 줄")), "첫 줄\n\n둘째 줄");
+		assert.equal(humanPrompt(entry("migration finished")), undefined);
+		const queued = { type: "queued_command", origin: { kind: "peer" }, prompt: "[GLaDOS에서 보냄]\n도는 중에" };
+		assert.equal(humanPrompt({ type: "attachment", attachment: queued }), "도는 중에");
+	});
+});

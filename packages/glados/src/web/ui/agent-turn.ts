@@ -19,10 +19,12 @@ export function TurnStatus(props: { turn: TurnView; onChanged: () => void }): Re
 			)
 			.finally(onChanged);
 	// 끝난 답은 "마지막 답"에 있다
-	if (turn.state === "done" && !turn.onlyHere) return null;
+	if (turn.state === "done" && !turn.onlyHere && !turn.delivered) return null;
 	const label = {
 		running: turn.asks.length > 0 ? "허락을 기다리는 중" : "일하는 중",
-		done: "끝났습니다. 서버에서 다시 가져오지 못해 여기에만 보입니다",
+		done: turn.delivered
+			? "켜져 있는 세션에 보냈습니다. 답은 위에 나타납니다. 오래 나타나지 않으면 그 세션의 창에서 허락을 기다리는 것일 수 있습니다"
+			: "끝났습니다. 서버에서 다시 가져오지 못해 여기에만 보입니다",
 		stopped: "멈췄습니다",
 		failed: `끝내지 못했습니다: ${turn.error ?? ""}`,
 	}[turn.state];
@@ -143,9 +145,9 @@ export function SendForm(props: { agent: AgentStatus; onSent: () => void }): Rea
 			: h(
 					"p",
 					{ className: "faint small" },
-					"지금 열려 있는 세션입니다. 열린 창은 그대로 두고, 여기까지의 대화를 이어받은 새 세션에 보냅니다.",
+					'켜져 있는 이 세션에 바로 보냅니다. Claude에게는 "다른 세션이 보낸 말"로 보이고, 허락은 그 세션의 창에서 해야 합니다.',
 				),
-		agent.server === undefined
+		agent.server === undefined || agent.state !== "closed"
 			? null
 			: h(
 					"p",

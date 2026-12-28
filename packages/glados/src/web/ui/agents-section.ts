@@ -79,7 +79,7 @@ export function AgentsSection(props: {
 			h(AgentLine, {
 				key: agent.id,
 				agent,
-				turn: turnOf(agent, turns, list?.agents ?? []),
+				turn: turnOf(agent, turns),
 				onChanged: loadTurns,
 				// 프로젝트 화면에서는 이름을 되풀이하지 않는다
 				project:
@@ -101,10 +101,10 @@ export function AgentsSection(props: {
 	);
 }
 
-/** 이 줄에 보일 보낸 말. 이어받은 새 세션이 목록에 나타나면 그쪽 줄에만 보인다. */
-function turnOf(agent: AgentStatus, turns: TurnView[], agents: AgentStatus[]): TurnView | undefined {
-	return turns.find(({ sessionId, agentId }) =>
-		agents.some((other) => other.id === sessionId) ? sessionId === agent.id : agentId === agent.id,
+/** 이 줄에 보일 보낸 말. 켜져 있는 세션에 넣은 말은 "최근에 시킨 일"에 나타나면 거기서만 보인다. */
+function turnOf(agent: AgentStatus, turns: TurnView[]): TurnView | undefined {
+	return turns.find(
+		({ agentId, delivered, request }) => agentId === agent.id && !(delivered && agent.requests.includes(request)),
 	);
 }
 

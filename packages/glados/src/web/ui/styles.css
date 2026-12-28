@@ -269,6 +269,11 @@ button.decide {
 
 /* 프로젝트 화면 (project.ts, project-tasks.ts, project-notes.ts) */
 .tabs {
+	/* 본문을 내려도 탭은 위에 남는다 */
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	background: var(--void);
 	display: flex;
 	gap: 4px;
 	margin: 0 0 24px;
