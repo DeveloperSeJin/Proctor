@@ -16,6 +16,7 @@ import type { EngineEvent } from "../engine.ts";
 import type { FindingsView } from "../findings-routes.ts";
 import type { GitHubView } from "../github-routes.ts";
 import type { SettingsView } from "../settings.ts";
+import type { VenueCheck } from "../venue-checks.ts";
 import type { VenuesView } from "../venue-routes.ts";
 
 /** 엔진 상태. */
@@ -160,10 +161,17 @@ export function createPresetVenue(preset: string): Promise<SaveResult> {
 export function changeVenue(
 	method: "POST" | "DELETE",
 	venue: string,
-	part?: "dates" | "projects" | "preset",
+	part?: "dates" | "projects",
 	body: object = {},
 ): Promise<SaveResult> {
 	return writeVenue(method, `/api/venues/${encodeURIComponent(venue)}${part === undefined ? "" : `/${part}`}`, body);
+}
+
+/** 공식 사이트를 지금 읽어 날짜를 맞춘다. */
+export async function checkVenue(venue: string): Promise<VenueCheck> {
+	const response = await fetch(`/api/venues/${encodeURIComponent(venue)}/check`, { method: "POST" });
+	if (!response.ok) throw new Error(`venue check: ${response.status}`);
+	return (await response.json()) as VenueCheck;
 }
 
 /** 할 일 한 줄의 상태를 바꾼다. line·raw는 화면이 읽은 그 줄 (그사이 바뀌었으면 changed). */

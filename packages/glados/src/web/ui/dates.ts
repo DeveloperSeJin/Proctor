@@ -3,9 +3,13 @@ import { WEEKDAYS, weekdayOf } from "../../vault/calendar.ts";
 
 /** 브라우저 시간대의 오늘. */
 export function todayLocal(): string {
-	const now = new Date();
+	return dayOf(new Date());
+}
+
+/** 그 시각의 날짜 (브라우저 시간대). */
+export function dayOf(time: Date): string {
 	const pad = (value: number) => String(value).padStart(2, "0");
-	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+	return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`;
 }
 
 /** "12월 1일 화요일". */

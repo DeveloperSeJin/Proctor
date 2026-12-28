@@ -131,6 +131,7 @@ describe("venues on the web", () => {
 			access: { token: "t", allowedHosts: localHosts(port) },
 			engine: undefined,
 			work: undefined,
+			venueCheck: { auto: false, statePath: "unused-venue-checks.json" },
 		});
 		try {
 			const call = async (method: string, path: string, body: object) =>

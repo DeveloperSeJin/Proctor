@@ -324,12 +324,14 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 	return h(
 		"div",
 		{ className: "note-form" },
-		h("h2", null, ...renderInline(file.replace(/\.md$/, ""))),
-		// 긴 노트에서도 바로 누르게 제목 밑에 둔다
+		// 제목과 버튼은 긴 노트를 내려도 위에 붙어 있다
 		h(
 			"div",
-			{ className: "buttons" },
-			h("button", { type: "button", className: "secondary", onClick: () => void close() }, "닫기"),
+			{ className: "note-head" },
+			h("h2", null, ...renderInline(file.replace(/\.md$/, ""))),
+			editing && state !== undefined
+				? h("span", { className: "faint small", role: "status" }, SAVE_LABEL[state.kind])
+				: null,
 			h(
 				"button",
 				{
@@ -350,12 +352,6 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 				{ type: "button", className: "secondary", disabled: state === undefined, onClick: () => setDeleting(true) },
 				"삭제",
 			),
-			stuck
-				? h("button", { type: "button", className: "link", onClick: props.onClose }, "저장하지 않고 닫기")
-				: null,
-			editing && state !== undefined
-				? h("span", { className: "faint small", role: "status" }, SAVE_LABEL[state.kind])
-				: null,
 		),
 		deleting
 			? h(
@@ -402,5 +398,13 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 					),
 				)
 			: null,
+		h(
+			"div",
+			{ className: "note-foot" },
+			h("button", { type: "button", className: "secondary", onClick: () => void close() }, "닫기"),
+			stuck
+				? h("button", { type: "button", className: "link", onClick: props.onClose }, "저장하지 않고 닫기")
+				: null,
+		),
 	);
 }

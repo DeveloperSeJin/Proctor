@@ -18,6 +18,8 @@ export interface SettingsView {
 	homes: { path: string; reachable: boolean }[];
 	/** 켠 뒤 GitHub에 보낸 요청 수. undefined = 꺼짐 */
 	githubSent?: number;
+	/** 켠 뒤 학회 공식 사이트에서 연 페이지 수 */
+	venuePagesOpened: number;
 	/** 늘 열 수 있는 이 컴퓨터의 주소 */
 	localHosts: string[];
 }
@@ -27,6 +29,7 @@ export async function buildSettings(options: {
 	settings: Settings;
 	homes: WorkHome[];
 	githubSent: number | undefined;
+	venuePagesOpened: number;
 	localHosts: string[];
 }): Promise<SettingsView> {
 	const { homes, ...rest } = options;

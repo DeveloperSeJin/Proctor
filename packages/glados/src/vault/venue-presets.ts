@@ -1,5 +1,6 @@
 // 학회 화면에서 골라 넣는 유명한 학회·저널. 날짜는 CHECKED 날에 공식 페이지에서 사람이 읽을 수 있게 적힌 것만 옮겼다
-// (모델이 지어낸 날짜를 막으려고, docs/lessons.md). 공식 페이지에 아직 없는 날짜는 비워 둔다. 해가 바뀌면 여기를 새로 고친다.
+// (모델이 지어낸 날짜를 막으려고, docs/lessons.md). 공식 페이지에 아직 없는 날짜는 비워 둔다. 그 뒤에 바뀐 날짜는
+// 공식 사이트 확인(../web/venue-checks.ts)이 학회 파일에 반영한다. 해가 바뀌면 여기를 새로 고친다.
 // 브라우저도 쓰므로 node:*를 부르지 않는다.
 import type { Venue, VenueDate } from "./venues.ts";
 
@@ -9,6 +10,8 @@ const CHECKED = "2026-12-28";
 export interface VenuePreset extends Venue {
 	field: "AI" | "NLP" | "HCI" | "저널";
 	url: string;
+	/** 날짜가 적힌 쪽이 따로 있으면. 아직 열리지 않은 쪽이어도 된다 (열리면 날짜가 들어온다) */
+	datesUrl?: string;
 	checked: string | undefined;
 }
 
@@ -38,7 +41,10 @@ export const VENUE_PRESETS: VenuePreset[] = [
 		aoe("결과 발표", "2027-02-25"),
 		day("학회 기간", "2027-06-20", "2027-06-24"),
 	]),
-	conference("AI", "NeurIPS2027", "https://neurips.cc/", []),
+	{
+		...conference("AI", "NeurIPS2027", "https://neurips.cc/", []),
+		datesUrl: "https://neurips.cc/Conferences/2027/Dates",
+	},
 	conference("NLP", "ACL2027", "https://2027.aclweb.org/", [
 		aoe("논문 마감 (ARR)", "2027-01-04"),
 		day("저자 답변", "2027-02-14", "2027-02-18"),

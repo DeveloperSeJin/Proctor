@@ -29,6 +29,7 @@ import { openBrowser } from "./open-browser.ts";
 import { handleProjectApi } from "./project-routes.ts";
 import { type AccessConfig, checkAccess, localHosts, newToken, tokenCookie } from "./security.ts";
 import { buildSettings, postSettings } from "./settings.ts";
+import { defaultVenueChecksPath, VenueChecks } from "./venue-checks.ts";
 import { handleVenues } from "./venue-routes.ts";
 import {
 	postCollect,
@@ -49,6 +50,8 @@ export interface ServerOptions {
 	engine: Omit<EngineOptions, "cwd"> | undefined;
 	/** 작업 모으기: 세션 기록이 있는 홈들과 하루 한 번 모을지. 볼트가 있을 때만 쓴다 */
 	work: (Omit<WorkContext, "vaultRoot" | "ledgerPath"> & { daily: boolean }) | undefined;
+	/** 학회 공식 사이트를 하루 한 번 저절로 확인할지와, 결과를 둘 파일 */
+	venueCheck: { auto: boolean; statePath: string };
 	/** 화면에서 바꾼 설정을 둘 파일과, 저장한 뒤 설정을 다시 만드는 함수. 없으면 화면에서 바꾸지 못한다 */
 	settings?: { path: string; reread: () => ServerOptions };
 }
@@ -66,6 +69,8 @@ export async function startServer(options: ServerOptions): Promise<{ close: () =
 		engineError: undefined,
 		findings: undefined,
 		stops: [],
+		venueChecks: undefined,
+		stopVenues: () => {},
 		watch: new ServerWatch(),
 		screens: new Set(),
 	};
@@ -79,9 +84,11 @@ export async function startServer(options: ServerOptions): Promise<{ close: () =
 	});
 	startChat(state);
 	startWork(state);
+	startVenueChecks(state);
 	return {
 		close: async () => {
 			for (const stop of state.stops) stop();
+			state.stopVenues();
 			state.engine?.dispose();
 			server.closeAllConnections();
 			await new Promise<void>((done) => server.close(() => done()));
@@ -132,6 +139,19 @@ function startWork(state: ServerState): void {
 	];
 }
 
+/** 학회 확인을 (다시) 건다. */
+function startVenueChecks(state: ServerState): void {
+	state.stopVenues();
+	state.stopVenues = () => {};
+	const { vaultRoot, ledgerPath, venueCheck } = state.options;
+	state.venueChecks =
+		vaultRoot === undefined ? undefined : new VenueChecks({ vaultRoot, ledgerPath, statePath: venueCheck.statePath });
+	if (!venueCheck.auto || state.venueChecks === undefined) return;
+	state.stopVenues = state.venueChecks.schedule((error) =>
+		console.error(`GLaDOS: checking venue dates failed: ${String(error)}`),
+	);
+}
+
 /** 새 설정을 끄지 않고 적용한다. 바뀐 부분만 다시 켠다. 포트와 토큰은 그대로다. */
 function applyOptions(state: ServerState, next: ServerOptions): void {
 	const before = state.options;
@@ -149,6 +169,7 @@ function applyOptions(state: ServerState, next: ServerOptions): void {
 		startChat(state);
 	}
 	if (differs(work)) startWork(state);
+	if (differs(({ vaultRoot, venueCheck }) => [vaultRoot, venueCheck])) startVenueChecks(state);
 }
 
 interface Assets {
@@ -167,6 +188,9 @@ interface ServerState {
 	findings: FindingsJobs | undefined;
 	/** 매일 모으기 등을 멈추는 함수들 */
 	stops: (() => void)[];
+	/** 학회 공식 사이트 확인. 볼트가 있을 때만 */
+	venueChecks: VenueChecks | undefined;
+	stopVenues: () => void;
 	watch: ServerWatch;
 	/** 지금 붙어 있는 화면들 */
 	screens: Set<Screen>;
@@ -292,9 +316,10 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 				if (!isSafeProjectName(project)) return sendJson(response, 400, { error: "bad project name" });
 				return handleFindings(request.method, response, project, state.findings, state.engine);
 			}
-			if (/^\/api\/venues(?:\/|$)/.test(path) && state.options.vaultRoot !== undefined) {
-				const { vaultRoot, ledgerPath } = state.options;
-				return handleVenues(request, response, path, { vaultRoot, ledgerPath });
+			if (/^\/api\/venues(?:\/|$)/.test(path) && state.venueChecks !== undefined) {
+				const { venueChecks: checks } = state;
+				const { vaultRoot, ledgerPath } = checks.options;
+				return handleVenues(request, response, path, { vaultRoot, ledgerPath, checks });
 			}
 			if (/^\/api\/projects(?:\/|$)/.test(path) && state.options.vaultRoot !== undefined) {
 				await handleProjectApi(request, response, path, {
@@ -336,12 +361,14 @@ async function sendSettings(response: ServerResponse, state: ServerState): Promi
 			vault: options.vaultRoot ?? "",
 			otherHomes: homes.slice(1).map((home) => home.root),
 			daily: options.work?.daily ?? false,
+			venueCheck: options.venueCheck.auto,
 			sharedServers: sharedServersFromEnv(process.env),
 			agentServers: options.work?.servers.map((server) => server.alias) ?? [],
 			webHosts: options.access.allowedHosts.filter((host) => !local.includes(host)),
 		},
 		homes,
 		githubSent: options.work?.github?.sent,
+		venuePagesOpened: state.venueChecks?.sent ?? 0,
 		localHosts: local,
 	});
 	sendJson(response, 200, settings);
@@ -474,6 +501,7 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv, saved
 			githubDir: defaultGitHubDir(),
 			daily,
 		},
+		venueCheck: { auto: env.GLADOS_VENUE_CHECK !== "off", statePath: defaultVenueChecksPath() },
 	};
 }
 

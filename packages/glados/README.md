@@ -34,8 +34,9 @@ cd packages/glados && npm test
 | `src/vault/tasks.ts` | `tasks.md` 읽기 (Obsidian Tasks 형식, 상태 `[ ]` `[/]` `[r]` `[x]` `[-]`) |
 | `src/vault/calendar.ts` | `calendar.md` 일정 읽기, 기간 안 날짜별로 펴기 |
 | `src/vault/calendar-edit.ts` | `calendar.md`에 일정 한 줄 붙이기·지우기 (다시 읽을 수 있는 줄만 쓴다) |
-| `src/vault/venues.ts`, `src/web/venue-routes.ts` | 학회·저널 `40_Venues/<이름>.md`: 앞머리 `deadlines:` 읽기·더하기·빼기 (Research PM의 표도 함께 고침), 프로젝트의 `target:`에 묶기. 공식 페이지는 읽지 않는다 |
+| `src/vault/venues.ts`, `src/web/venue-routes.ts` | 학회·저널 `40_Venues/<이름>.md`: 앞머리 `deadlines:` 읽기·더하기·빼기 (Research PM의 표도 함께 고침), 프로젝트의 `target:`에 묶기. |
 | `src/vault/venue-presets.ts` | 골라 넣는 유명한 학회와 공식 날짜 (확인한 날 `CHECKED`). 해마다 손으로 고친다 |
+| `src/vault/venue-page.ts`, `src/vault/venue-update.ts`, `src/web/venue-checks.ts` | 학회 공식 사이트를 하루 한 번(설정에서 끔) 또는 눌러서 읽는다. 모델 없이 페이지에 적힌 날짜만 뽑고, GLaDOS가 적은 날짜만 바꾼다. 결과는 `~/.glados/venue-checks.json` |
 | `src/vault/frontmatter-list.ts` | 앞머리 목록(`code:`, `target:`)에 항목 하나 더하기·빼기. 다른 줄은 그대로 |
 | `src/vault/today.ts` | "오늘" 요약: 모든 프로젝트의 열린 할 일(마감 순·마감 지남), 앞으로 2주 일정. 웹과 도구가 같이 씀 |
 | `src/vault/tool.ts` | 모델 도구 `research_today`: 위 요약을 영어 글로 (날짜 계산은 코드가) |
@@ -55,7 +56,7 @@ cd packages/glados && npm test
 | `src/servers/rpm-agent.ts` | Research PM의 rpm-agent가 이미 도는 서버면 새로 설치하지 않고 그 기록(`~/.rpm/events`)을 읽음. 짐작한 종료 코드와 이름이 잘린 지표는 버리고, 로그 끝을 글자 그대로 옮김 |
 | `src/github/client.ts`, `activity.ts` | GitHub 읽기만 (GET). `_project.md`의 `github: owner/이름`(목록도 됨) 저장소의 모든 브랜치 커밋과 PR을 10분마다 `~/.glados/github/`에 두고, 이 컴퓨터에 없는 커밋과 PR이 열리고 닫힌 일을 하루 작업 기록에 넣음. 환경 변수 `GLADOS_GITHUB_TOKEN`이 있을 때만 켜짐. 웹 프로젝트 화면의 "GitHub" 칸, 설정 화면에 보낸 횟수 |
 | `src/work/findings.ts`, `turns.ts`, `blocks.ts` | 에이전트들의 답에서 결과가 든 부분만 `10_Projects/<프로젝트>/에이전트 결과.md` 한 장에 모음. 모델은 조각 번호만 고르고 글은 코드가 원문 그대로 옮겨 숫자를 지어낼 수 없음. 연구원님이 표시 줄 안을 고치면 그대로 둠. 웹 프로젝트 화면의 [새로 요약], 모델이 이 컴퓨터에서 돌고 도는 실험이 없으면 10분마다 |
-| `src/work/progress.ts` | 개요의 "진행 사항": 고른 결과 조각을 모델이 3~5문장으로 요약. 문장마다 근거 조각 하나, 그 조각에 없는 숫자가 든 문장은 버림. `~/.glados/agent-progress/<프로젝트>.json`에 |
+| `src/work/progress.ts` | 개요의 "진행 사항": 최근 연구노트(3문장까지)와 고른 결과 조각(4문장까지)을 모델이 따로 요약. 일정·할 일은 모델 없이 화면이 바로 씀. 문장마다 근거 조각 하나, 그 조각에 없는 숫자가 든 문장은 버림. `~/.glados/agent-progress/<프로젝트>.json`에 |
 | `src/work/agents.ts` | 켜 둔 AI 에이전트(Claude Code 세션)의 상태(연구원님 차례·도는 중·답함·꺼짐), 최근 시킨 일, 마지막 답. 읽기만 함. 모델 도구 `list_agents`, 웹 오늘·프로젝트 화면의 "에이전트" 칸 |
 | `src/work/runs.ts` | 감시 에이전트가 남긴 실험 실행 기록 읽기 (`<홈>/.glados-agent/events`) |
 | `agent/glados_agent.py` | 감시 에이전트 첫 판 (Python 표준 라이브러리, 리눅스): 5초마다 내 프로세스에서 실험을 찾아 시작·끝, git, 로그 끝(16KB까지는 전체)을 기록. `run -- <명령>`이면 종료 코드까지. `snapshot <폴더>`는 `auto/<브랜치>`에 커밋 (push 없음), `watch --snapshot-at 23:30 --snapshot <폴더>`이면 그 저장소에 매일. 시험은 리눅스에서 `cd agent && python3 -m unittest` |
@@ -90,7 +91,7 @@ cd packages/glados && npm test
 
 처음 켜면 **설정** 화면에서 볼트 폴더를 정한다. 모델, WSL 등 더 읽을 홈 폴더, 매일 모으기, 서버, 접속 주소도 여기서 바꾸고, 저장하면 다시 켜지 않아도 적용된다. `~/.glados/settings.json`에 저장되고 터미널 대화도 같은 것을 쓴다.
 
-환경 변수(`GLADOS_VAULT`, `GLADOS_MODEL`, `GLADOS_OTHER_HOMES`, `GLADOS_DAILY=off`, `GLADOS_AGENT_SERVERS`, `GLADOS_SHARED_SERVERS`, `GLADOS_WEB_HOSTS`)로 정해 둘 수도 있다. 화면에서 한 번 저장하면 저장한 것이 먼저다. GitHub 토큰은 파일에 두지 않으므로 환경 변수 `GLADOS_GITHUB_TOKEN`에만 넣는다.
+환경 변수(`GLADOS_VAULT`, `GLADOS_MODEL`, `GLADOS_OTHER_HOMES`, `GLADOS_DAILY=off`, `GLADOS_VENUE_CHECK=off`, `GLADOS_AGENT_SERVERS`, `GLADOS_SHARED_SERVERS`, `GLADOS_WEB_HOSTS`)로 정해 둘 수도 있다. 화면에서 한 번 저장하면 저장한 것이 먼저다. GitHub 토큰은 파일에 두지 않으므로 환경 변수 `GLADOS_GITHUB_TOKEN`에만 넣는다.
 
 서버를 켜면 지난 30일 작업을 볼트에 기록한다. 기록하지 않고 켜려면 `--no-daily`
 

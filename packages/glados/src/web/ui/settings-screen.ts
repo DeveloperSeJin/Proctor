@@ -153,6 +153,23 @@ export function SettingsScreen(props: { engine: EngineStatus }): ReactNode {
 		),
 		h(
 			Field,
+			{
+				title: "학회 날짜 갱신",
+				state: `${settings.venueCheck ? "켜짐" : "꺼짐"} · 켠 뒤 ${view.venuePagesOpened}쪽 읽음`,
+			},
+			h(
+				"label",
+				{ className: "check" },
+				h("input", {
+					type: "checkbox",
+					checked: draft.venueCheck,
+					onChange: (event: { target: { checked: boolean } }) => change({ venueCheck: event.target.checked }),
+				}),
+				"하루 한 번, 학회 탭에 넣은 학회의 공식 사이트를 열어 날짜를 갱신합니다",
+			),
+		),
+		h(
+			Field,
 			{ title: "기록을 읽어 올 서버", state: "" },
 			list("agentServers", {
 				label: "기록을 읽어 올 서버",

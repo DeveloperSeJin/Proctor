@@ -3,8 +3,9 @@
 //   POST /api/findings/<p>   정리 시작 (도는 중이면 그대로)
 import type { ServerResponse } from "node:http";
 import { listProjects } from "../vault/project.ts";
+import { localDate } from "../vault/today.ts";
 import { collectFindings, type FindingsResult, readFindings } from "../work/findings.ts";
-import { type Progress, readProgress, updateProgress } from "../work/progress.ts";
+import { type Progress, readProgress, recentNotes, updateProgress } from "../work/progress.ts";
 import { runningRuns } from "../work/running.ts";
 import type { Engine } from "./engine.ts";
 import { sendJson } from "./http.ts";
@@ -67,7 +68,8 @@ export class FindingsJobs {
 				// 모델을 부르지 못했으면 요약도 못 한다. 까닭은 result에 있다
 				if (result.modelError !== undefined) return;
 				const findings = await readFindings(context.ledgerPath, project);
-				await updateProgress({ project, findings, ledgerPath: context.ledgerPath, ask, now });
+				const notes = await recentNotes(context.vaultRoot, project, localDate(now));
+				await updateProgress({ project, findings, notes, ledgerPath: context.ledgerPath, ask, now });
 			})
 			.then(
 				() => set({ running: false }),

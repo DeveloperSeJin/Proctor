@@ -16,6 +16,8 @@ export interface Settings {
 	otherHomes: string[];
 	/** 매일 모으기와 켤 때 따라잡기 */
 	daily: boolean;
+	/** 학회 공식 사이트를 하루 한 번 읽어 날짜를 갱신 */
+	venueCheck: boolean;
 	/** 규칙을 거는 공유 서버들 */
 	sharedServers: string[];
 	/** 실행 기록과 세션을 읽어 올 서버들 */
@@ -45,6 +47,7 @@ export function savedEnv(path: string): Record<string, string> {
 		GLADOS_VAULT: settings.vault,
 		GLADOS_OTHER_HOMES: settings.otherHomes.join(delimiter),
 		GLADOS_DAILY: settings.daily ? "on" : "off",
+		GLADOS_VENUE_CHECK: settings.venueCheck ? "on" : "off",
 		GLADOS_SHARED_SERVERS: settings.sharedServers.join(","),
 		GLADOS_AGENT_SERVERS: settings.agentServers.join(","),
 		GLADOS_WEB_HOSTS: settings.webHosts.join(","),
@@ -54,15 +57,27 @@ export function savedEnv(path: string): Record<string, string> {
 /** 밖에서 온 값(화면, 파일)이 설정 모양이면 다듬어서, 아니면 undefined. */
 export function readSettings(value: unknown): Settings | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	const { model, vault, daily, otherHomes, sharedServers, agentServers, webHosts } = value as Record<string, unknown>;
+	// venueCheck는 나중에 생겨, 전에 저장한 파일에는 없다
+	const {
+		model,
+		vault,
+		daily,
+		venueCheck = true,
+		otherHomes,
+		sharedServers,
+		agentServers,
+		webHosts,
+	} = value as Record<string, unknown>;
 	const lists = [otherHomes, sharedServers, agentServers, webHosts].map(textList);
 	if (typeof model !== "string" || typeof vault !== "string" || typeof daily !== "boolean") return undefined;
+	if (typeof venueCheck !== "boolean") return undefined;
 	const [homes, shared, agents, hosts] = lists;
 	if (homes === undefined || shared === undefined || agents === undefined || hosts === undefined) return undefined;
 	return {
 		model: model.trim(),
 		vault: vault.trim(),
 		daily,
+		venueCheck,
 		otherHomes: homes,
 		sharedServers: shared,
 		agentServers: agents,

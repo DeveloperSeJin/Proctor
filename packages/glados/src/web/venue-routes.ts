@@ -2,7 +2,7 @@
 //   GET    /api/venues                 {venues, projects: [{name, title, targets}]}
 //   POST   /api/venues                 {name, kind, url?}
 //   POST   /api/venues                 {preset}  유명한 학회를 날짜까지 (../vault/venue-presets.ts)
-//   POST   /api/venues/<v>/preset      빠진 공식 날짜만 채움
+//   POST   /api/venues/<v>/check       공식 사이트에서 확인 (venue-checks.ts). 결과는 VenueCheck
 //   DELETE /api/venues/<v>             볼트의 .trash/로 옮김
 //   POST   /api/venues/<v>/dates       {name, date, end?, note?}
 //   DELETE /api/venues/<v>/dates       {name, date, end?, note?}  화면이 읽은 그 날짜
@@ -14,7 +14,6 @@ import { isNewProjectName } from "../vault/new-project.ts";
 import { PROJECT_FILE, projectDir } from "../vault/paths.ts";
 import { addTarget, listProjects, removeTarget } from "../vault/project.ts";
 import { isSafeProjectName } from "../vault/project-view.ts";
-import { localDate } from "../vault/today.ts";
 import {
 	contentHash,
 	createFile,
@@ -23,13 +22,12 @@ import {
 	trashIfUnchanged,
 	type WriteResult,
 } from "../vault/tracked-write.ts";
-import { missingDates, presetFor, VENUE_PRESETS } from "../vault/venue-presets.ts";
+import { VENUE_PRESETS } from "../vault/venue-presets.ts";
 import {
 	addCheckedDates,
 	addVenueDate,
 	listVenues,
 	newVenue,
-	parseVenue,
 	removeVenueDate,
 	type Venue,
 	type VenueDate,
@@ -37,11 +35,14 @@ import {
 } from "../vault/venues.ts";
 import { readJson, sendJson, stringField } from "./http.ts";
 import { sendWriteResult } from "./project-routes.ts";
+import type { VenueCheck, VenueChecks } from "./venue-checks.ts";
 
 /** 학회 화면의 데이터. */
 export interface VenuesView {
 	venues: Venue[];
 	projects: { name: string; title: string; targets: string[] }[];
+	/** 학회 이름마다 공식 사이트를 마지막으로 확인한 결과 */
+	checks: Record<string, VenueCheck>;
 }
 
 /** /api/venues... */
@@ -49,17 +50,22 @@ export async function handleVenues(
 	request: IncomingMessage,
 	response: ServerResponse,
 	path: string,
-	context: { vaultRoot: string; ledgerPath: string },
+	context: { vaultRoot: string; ledgerPath: string; checks: VenueChecks },
 ): Promise<void> {
-	const { vaultRoot, ledgerPath } = context;
+	const { vaultRoot, ledgerPath, checks } = context;
 	const [encoded, part] = path.slice("/api/venues".length).split("/").slice(1);
 	const send = (result: WriteResult) => sendWriteResult(response, result, 200);
 	if (encoded === undefined) {
 		if (request.method === "GET") {
-			const [venues, projects] = await Promise.all([listVenues(vaultRoot), listProjects(vaultRoot)]);
+			const [venues, projects, checked] = await Promise.all([
+				listVenues(vaultRoot),
+				listProjects(vaultRoot),
+				checks.view(),
+			]);
 			const view: VenuesView = {
 				venues,
 				projects: projects.map(({ name, title, targets }) => ({ name, title, targets })),
+				checks: checked,
 			};
 			return sendJson(response, 200, view);
 		}
@@ -98,12 +104,9 @@ export async function handleVenues(
 				return sendJson(response, 400, { error: "bad date" });
 			return send(await editFile(file, (text) => addVenueDate(venue, text, added), ledgerPath));
 		}
-		case "POST preset": {
-			const checked = presetFor(venue)?.checked;
-			if (checked === undefined) return sendJson(response, 404, { error: "not found" });
-			const fill = (text: string) =>
-				addCheckedDates(venue, text, missingDates(parseVenue(venue, text), localDate(new Date())), checked);
-			return send(await editFile(file, fill, ledgerPath));
+		case "POST check": {
+			const check = await checks.check(venue);
+			return check === undefined ? sendJson(response, 404, { error: "not found" }) : sendJson(response, 200, check);
 		}
 		case "DELETE dates":
 			return send(await editFile(file, (text) => removeVenueDate(venue, text, dateOf(body)), ledgerPath));

@@ -88,7 +88,7 @@
 ## 5. 밖으로 나가는 것 (나중 확장)
 - 웹 검색: v0 결정 — Windows·맥은 **Tavily**(키 `TAVILY_API_KEY`, 월 1,000번 무료), 리눅스는 직접 띄운 **SearXNG**(Docker, 127.0.0.1:8888, json 켬)
 - 논문 찾기: OpenAlex + arXiv(3초 간격), OpenAlex 실패 시 Semantic Scholar. 키 없이 됨
-- Research PM에서 온 것: 주간 인사이트(OpenAI Responses API + 웹 검색), GitHub 폴링·웹훅, 학회 공식 페이지 읽기. 모두 기본 꺼짐, 켜면 셈
+- Research PM에서 온 것: 주간 인사이트(OpenAI Responses API + 웹 검색), GitHub 폴링·웹훅, 학회 공식 페이지 읽기. 모두 기본 꺼짐, 켜면 셈. 12-28: 학회 공식 페이지 읽기만 기본 켜짐 (연구원님이 저절로 갱신을 요청, 학회 탭에 넣은 학회의 주소만 엶, 설정에서 끔)
 - 키는 환경 변수에만. 보낸 검색어·주소는 세어서 보여 줌
 
 ## 6. Pi 코드 읽기

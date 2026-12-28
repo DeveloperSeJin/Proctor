@@ -71,6 +71,7 @@ describe("web server", () => {
 			access: { token, allowedHosts: localHosts(port) },
 			engine: undefined,
 			work: undefined,
+			venueCheck: { auto: false, statePath: "unused-venue-checks.json" },
 		});
 		close = server.close;
 	});

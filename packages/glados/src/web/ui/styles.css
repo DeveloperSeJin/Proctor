@@ -3,6 +3,8 @@
 	--void: #030303;
 	--surface: #0b0b0b;
 	--line: #262626;
+	--paper: #1d2129;
+	--paper-line: #343a46;
 	--faint: #8e9196;
 	--muted: #a9adb3;
 	--white: #f2f4f7;
@@ -540,8 +542,8 @@ button:disabled {
 }
 
 .note-form textarea {
+	color: var(--white);
 	font-family: var(--font);
-	font-size: 15px;
 	resize: vertical;
 }
 
@@ -755,12 +757,6 @@ math {
 	border-top: 1px solid var(--faint);
 }
 
-.note-preview {
-	padding: 8px 12px;
-	border: 1px solid var(--line);
-	border-radius: 8px;
-}
-
 /* 인용과 접는 칸 (Obsidian 콜아웃) */
 .md blockquote,
 .callout {
@@ -959,8 +955,54 @@ math {
 	color: var(--cobalt);
 }
 
+/* 연구노트 글이 놓이는 종이. 전체 배경과 다른 색으로 갈라 읽기 쉽게 (12-28 연구원님 요청) */
+.note-read,
+.note-preview,
+.note-form textarea {
+	padding: 24px 28px;
+	border: 1px solid var(--paper-line);
+	border-radius: 10px;
+	background: var(--paper);
+	font-size: 18px;
+	line-height: 1.8;
+}
+
 .note-read {
 	min-height: 120px;
+}
+
+.note-head {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	padding: 10px 0;
+	background: var(--void);
+}
+
+.note-head h2 {
+	flex: 1 1 240px;
+	margin: 0;
+	color: var(--white);
+	font-size: 20px;
+	letter-spacing: normal;
+	text-transform: none;
+}
+
+/* 아래 입력창 바로 위에 붙는다 */
+.note-foot {
+	position: sticky;
+	bottom: var(--dock-height);
+	/* 입력창까지의 틈으로 글이 비치지 않게 */
+	box-shadow: 0 32px 0 var(--void);
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	padding: 10px 0;
+	background: var(--void);
 }
 
 .progress {
@@ -1074,4 +1116,29 @@ math {
 .preset:not(:disabled):hover {
 	border-color: var(--faint);
 	color: var(--white);
+}
+
+.venue-check {
+	margin: 8px 0;
+}
+
+.venue-check p {
+	margin: 4px 0;
+}
+
+.facts {
+	margin: 0 0 12px;
+	padding: 0;
+	list-style: none;
+}
+
+.facts li {
+	display: flex;
+	gap: 12px;
+	align-items: baseline;
+}
+
+.facts li > :first-child {
+	flex: none;
+	width: 48px;
 }

@@ -130,7 +130,7 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 				onChanged: props.onChanged,
 			}),
 		),
-		h(ProgressSection, { project: props.name, page: view.findings.path, hasPage: view.findings.exists }),
+		h(ProgressSection, { project: props.name, view, page: view.findings.path, hasPage: view.findings.exists }),
 		h(
 			"section",
 			{ className: "section" },

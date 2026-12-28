@@ -30,6 +30,7 @@ describe("settings from the web screen", () => {
 			return {
 				...options,
 				ledgerPath: join(root, "ledger.json"),
+				venueCheck: { ...options.venueCheck, statePath: join(root, "venue-checks.json") },
 				settings: { path, reread: () => make(true) },
 			};
 		};
@@ -41,6 +42,7 @@ describe("settings from the web screen", () => {
 			vault: join(root, "new"),
 			otherHomes: [join(root, "home")],
 			daily: false,
+			venueCheck: true,
 			sharedServers: ["gpu1"],
 			agentServers: [],
 			webHosts: ["Lab.example.ts.net:8787"],

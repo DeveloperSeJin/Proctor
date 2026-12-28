@@ -1,11 +1,12 @@
 /// <reference lib="dom" />
 // 학회 화면(모든 학회·저널)과 프로젝트 개요의 "타겟 학회" 칸. 날짜는 볼트 40_Venues/의 앞머리에 적힌다.
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
-import { missingDates, presetFor, VENUE_PRESETS } from "../../vault/venue-presets.ts";
+import { presetFor, VENUE_PRESETS } from "../../vault/venue-presets.ts";
 import type { Venue, VenueDate } from "../../vault/venues.ts";
+import type { VenueCheck } from "../venue-checks.ts";
 import type { VenuesView } from "../venue-routes.ts";
-import { changeVenue, createPresetVenue, createVenue, fetchVenues, type SaveResult } from "./api.ts";
-import { daysUntil, todayLocal } from "./dates.ts";
+import { changeVenue, checkVenue, createPresetVenue, createVenue, fetchVenues, type SaveResult } from "./api.ts";
+import { dayOf, daysUntil, todayLocal } from "./dates.ts";
 import { renderInline } from "./markdown.ts";
 import { routeHash } from "./route.ts";
 
@@ -52,7 +53,15 @@ export function VenuesScreen(props: { refreshKey: number }): ReactNode {
 		),
 		message === undefined ? null : h("p", { className: "notice warning" }, message),
 		view.venues.length === 0 ? h("p", { className: "faint" }, "아직 적은 학회가 없습니다.") : null,
-		...view.venues.map((venue) => h(VenueCard, { key: venue.name, venue, projects: view.projects, run })),
+		...view.venues.map((venue) =>
+			h(VenueCard, {
+				key: venue.name,
+				venue,
+				check: view.checks[venue.name],
+				projects: view.projects,
+				run,
+			}),
+		),
 		adding
 			? h(
 					"section",
@@ -62,7 +71,16 @@ export function VenuesScreen(props: { refreshKey: number }): ReactNode {
 					h("h3", null, "목록에 없는 곳"),
 					h(VenueForm, {
 						onCancel: () => setAdding(false),
-						onAdd: (venue: NewVenue) => run(createVenue(venue), () => setAdding(false)),
+						// 주소를 적었으면 날짜도 바로 읽어 온다
+						onAdd: (venue: NewVenue) =>
+							run(
+								createVenue(venue).then(async (result) => {
+									if (result.kind === "ok" && venue.kind === "conference" && venue.url !== "")
+										await checkVenue(venue.name.trim());
+									return result;
+								}),
+								() => setAdding(false),
+							),
 					}),
 				)
 			: h(
@@ -114,10 +132,12 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 					? []
 					: [
 							h(DateList, { key: "dates", venue }),
-							h(FillDates, {
-								key: "fill",
+							h(CheckLine, {
+								key: "check",
 								venue,
-								onFill: () => run(changeVenue("POST", name, "preset"), props.onChanged),
+								check: view?.checks[name],
+								run,
+								onChecked: props.onChanged,
 							}),
 						]),
 			);
@@ -146,7 +166,12 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 
 type Run = ReturnType<typeof useVenues>["run"];
 
-function VenueCard(props: { venue: Venue; projects: VenuesView["projects"]; run: Run }): ReactNode {
+function VenueCard(props: {
+	venue: Venue;
+	check: VenueCheck | undefined;
+	projects: VenuesView["projects"];
+	run: Run;
+}): ReactNode {
 	const { venue, projects, run } = props;
 	const [adding, setAdding] = useState(false);
 	const [deleting, setDeleting] = useState(false);
@@ -161,12 +186,12 @@ function VenueCard(props: { venue: Venue; projects: VenuesView["projects"]; run:
 			h("span", { className: "title venue-name" }, ...renderInline(venue.name)),
 			h("span", { className: "tag" }, venue.kind === "journal" ? "저널" : "학회"),
 			h(OfficialLink, { venue }),
-			venue.checked === undefined ? null : h("span", { className: "faint small" }, `${venue.checked} 확인`),
 		),
 		h(DateList, {
 			venue,
 			onDelete: (date: VenueDate) => run(changeVenue("DELETE", venue.name, "dates", date)),
 		}),
+		h(CheckLine, { venue, check: props.check, run }),
 		projects.length === 0
 			? null
 			: h(
@@ -212,7 +237,6 @@ function VenueCard(props: { venue: Venue; projects: VenuesView["projects"]; run:
 				: h(
 						"div",
 						{ className: "buttons" },
-						h(FillDates, { venue, onFill: () => run(changeVenue("POST", venue.name, "preset")) }),
 						button("날짜 추가", () => setAdding(true)),
 						button("학회 삭제", () => setDeleting(true), "link"),
 					),
@@ -333,11 +357,64 @@ function nextDate(preset: Venue, today: string): string {
 	return next === undefined ? "날짜 확인 전" : `${next.name} ${countdown(next, today)}`;
 }
 
-/** 목록에 공식 날짜가 있는데 파일에 빠져 있으면, 빠진 것만 채우는 버튼. */
-function FillDates(props: { venue: Venue; onFill: () => void }): ReactNode {
-	const count = missingDates(props.venue, todayLocal()).length;
-	if (count === 0) return null;
-	return h("button", { type: "button", className: "secondary", onClick: props.onFill }, `공식 날짜 ${count}개 채우기`);
+/** 공식 사이트를 마지막으로 확인한 결과와 [공식 사이트에서 확인]. */
+function CheckLine(props: {
+	venue: Venue;
+	check: VenueCheck | undefined;
+	run: Run;
+	onChecked?: () => void;
+}): ReactNode {
+	const { venue, check, run } = props;
+	const [busy, setBusy] = useState(false);
+	// 저널은 상시 접수라 읽을 날짜가 없다
+	if (venue.kind === "journal" || (venue.url === undefined && presetFor(venue.name) === undefined)) return null;
+	const look = () => {
+		setBusy(true);
+		const checking = checkVenue(venue.name).then((): SaveResult => ({ kind: "ok", hash: undefined }));
+		run(
+			checking.finally(() => setBusy(false)),
+			props.onChecked,
+		);
+	};
+	return h(
+		"div",
+		{ className: "venue-check small" },
+		// 새로 넣은 날짜는 바로 위 목록에 있으니, 바뀐 것만 앞뒤로 보인다
+		...(check?.changes ?? []).flatMap(({ name, from, to, at }) =>
+			from === undefined
+				? []
+				: [h("p", { key: `${name}-${at}` }, `${localDay(at)} 바뀜: ${name} ${spanText(from)} → ${spanText(to)}`)],
+		),
+		...(check?.differs ?? []).map((differ) =>
+			h(
+				"p",
+				{ key: `differ-${differ.name}`, className: "notice warning" },
+				`공식 사이트에는 ${differ.name}이 ${spanText(differ.to)}로 적혀 있습니다. 직접 적으신 날짜라 바꾸지 않았습니다.`,
+			),
+		),
+		h(
+			"div",
+			{ className: "buttons" },
+			h("button", { type: "button", className: "link", disabled: busy, onClick: look }, "공식 사이트에서 확인"),
+			h("span", { className: "faint" }, busy ? "읽는 중" : checkText(check)),
+		),
+	);
+}
+
+function checkText(check: VenueCheck | undefined): string {
+	if (check === undefined) return "아직 확인하지 않음";
+	const when = localDay(check.at);
+	if (check.status === "ok") return `${when} 확인`;
+	if (check.status === "nothing") return `${when} 확인 · 페이지에서 날짜를 찾지 못했습니다`;
+	return `${when} 사이트를 읽지 못했습니다 (${check.detail ?? ""})`;
+}
+
+function localDay(at: string): string {
+	return dayOf(new Date(at)).slice(5);
+}
+
+function spanText({ date, end }: { date: string; end?: string }): string {
+	return end === undefined ? date : `${date} ~ ${end}`;
 }
 
 function VenueForm(props: { onAdd: (venue: NewVenue) => void; onCancel: () => void }): ReactNode {

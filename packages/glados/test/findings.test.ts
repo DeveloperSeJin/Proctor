@@ -8,7 +8,14 @@ import { tidy } from "../src/web/findings-routes.ts";
 import { splitBlocks } from "../src/work/blocks.ts";
 import { type AskModel, collectFindings, parsePicks, pickResults, replaceSection } from "../src/work/findings.ts";
 import { workHome } from "../src/work/homes.ts";
-import { parseProgress, progressSources, readProgress, updateProgress } from "../src/work/progress.ts";
+import {
+	noteSources,
+	parseProgress,
+	progressSources,
+	readProgress,
+	recentNotes,
+	updateProgress,
+} from "../src/work/progress.ts";
 import { parseTurns } from "../src/work/turns.ts";
 
 const ANSWER = `정리했습니다.
@@ -219,6 +226,34 @@ describe("progress", () => {
 		assert.deepEqual(parseProgress("잘 모르겠습니다", progressSources(findings)), []);
 	});
 
+	it("summarizes recent notes apart from the agents' answers", async () => {
+		const root = await mkdtemp(join(tmpdir(), "glados-progress-"));
+		try {
+			const log = join(root, "10_Projects", "EEG", "log");
+			await mkdir(log, { recursive: true });
+			await writeFile(
+				join(log, "새 가설.md"),
+				"---\ndate: 2026-12-27\n---\n# 새 가설\n\n- \n- 마스크 비율 0.3이 낫다\n",
+			);
+			await writeFile(join(log, "옛 노트.md"), "---\ndate: 2026-11-01\n---\n오래된 이야기입니다\n");
+			const notes = await recentNotes(root, "EEG", "2026-12-28");
+			assert.deepEqual(
+				noteSources(notes).map((source) => [source.note, source.at]),
+				[["새 가설.md", "2026-12-27"]],
+			);
+			const ledgerPath = join(root, "ledger.json");
+			const ask = async (prompt: string) =>
+				prompt.includes("own notes")
+					? reply({ source: 1, text: "마스크 비율 0.3이 낫습니다." })
+					: reply({ source: 2, text: "BLEU-1은 17.7입니다." });
+			await updateProgress({ project: "EEG", findings, notes, ledgerPath, now: new Date(), ask });
+			const items = (await readProgress(ledgerPath, "EEG"))?.items ?? [];
+			assert.deepEqual(items.map((item) => item.note).sort(), ["새 가설.md", undefined]);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
 	it("asks the model only when there is something new, and keeps the last summary when the model fails", async () => {
 		const root = await mkdtemp(join(tmpdir(), "glados-progress-"));
 		try {
@@ -228,6 +263,7 @@ describe("progress", () => {
 				updateProgress({
 					project: "EEG",
 					findings: given,
+					notes: [],
 					ledgerPath,
 					now: new Date(),
 					ask: async () => {

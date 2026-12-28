@@ -1,9 +1,12 @@
 /// <reference lib="dom" />
-// "진행 사항" 칸: AI가 에이전트들의 최근 답을 요약한 문장들 (../../work/progress.ts), 새로 쓰는 버튼, 근거가 된 결과 한 장.
+// "진행 사항" 칸: 다가오는 일정과 할 일(볼트에서 바로), AI가 연구노트와 에이전트들의 최근 답을 요약한 문장들 (../../work/progress.ts), 새로 쓰는 버튼, 근거가 된 결과 한 장.
 import { createElement as h, type ReactNode, useEffect, useState } from "react";
+import { addDays, occurrencesBetween } from "../../vault/calendar.ts";
+import type { ProjectView } from "../../vault/project-view.ts";
 import type { FindingsStatus, FindingsView } from "../findings-routes.ts";
 import { ago } from "./agents-section.ts";
 import { fetchFindings } from "./api.ts";
+import { daysUntil, todayLocal } from "./dates.ts";
 import { renderInline, renderMarkdown } from "./markdown.ts";
 import { routeHash } from "./route.ts";
 
@@ -12,7 +15,12 @@ const RUNNING_POLL_MS = 2000;
 const IDLE_POLL_MS = 60_000;
 
 /** hasPage = 볼트에 결과 한 장이 이미 있는가. */
-export function ProgressSection(props: { project: string; page: string; hasPage: boolean }): ReactNode {
+export function ProgressSection(props: {
+	project: string;
+	view: ProjectView;
+	page: string;
+	hasPage: boolean;
+}): ReactNode {
 	const [status, setStatus] = useState<FindingsView | undefined>(undefined);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const load = (start: boolean) =>
@@ -34,8 +42,20 @@ export function ProgressSection(props: { project: string; page: string; hasPage:
 		"section",
 		{ className: "section" },
 		h("h2", null, "진행 사항"),
+		h(
+			"ul",
+			{ className: "facts" },
+			...factsOf(props.view, todayLocal()).map(({ label, text }) =>
+				h(
+					"li",
+					{ key: label },
+					h("span", { className: "faint small" }, label),
+					h("span", null, ...renderInline(text)),
+				),
+			),
+		),
 		progress === undefined
-			? h("p", { className: "faint" }, "에이전트들의 최근 답을 AI가 몇 문장으로 요약합니다.")
+			? h("p", { className: "faint" }, "최근 연구노트와 에이전트들의 답을 AI가 몇 문장으로 요약합니다.")
 			: h(
 					"ul",
 					{ className: "progress" },
@@ -48,9 +68,34 @@ export function ProgressSection(props: { project: string; page: string; hasPage:
 								null,
 								h("summary", null, ...renderInline(item.text)),
 								h("div", { className: "md quote" }, ...renderMarkdown(item.quote)),
-								h("p", { className: "faint small" }, ...renderInline(`시킨 일: ${item.request}`)),
+								h(
+									"p",
+									{ className: "faint small" },
+									...(item.note === undefined
+										? renderInline(`시킨 일: ${item.request}`)
+										: [
+												h(
+													"a",
+													{
+														key: "note",
+														className: "link",
+														href: routeHash({
+															kind: "project",
+															name: props.project,
+															tab: "notes",
+															note: item.note,
+														}),
+													},
+													`연구노트: ${item.request}`,
+												),
+											]),
+								),
 							),
-							h("div", { className: "faint small" }, dayOf(item.at)),
+							h(
+								"div",
+								{ className: "faint small" },
+								`${item.note === undefined ? "에이전트" : "연구노트"} · ${dayOf(item.at)}`,
+							),
 						),
 					),
 				),
@@ -59,7 +104,7 @@ export function ProgressSection(props: { project: string; page: string; hasPage:
 			: h(
 					"p",
 					{ className: "faint small" },
-					`AI가 에이전트들의 답을 요약했습니다 · ${ago(progress.written)}. 틀릴 수 있으니 문장을 눌러 원문을 확인해 주세요.`,
+					`위 일정과 할 일은 볼트 그대로이고, 문장들은 AI가 연구노트와 에이전트들의 답을 요약했습니다 · ${ago(progress.written)}. 틀릴 수 있으니 문장을 눌러 원문을 확인해 주세요.`,
 				),
 		h(
 			"div",
@@ -80,6 +125,34 @@ export function ProgressSection(props: { project: string; page: string; hasPage:
 		problem === undefined ? null : h("p", { className: "notice error" }, `요약하지 못했습니다: ${problem}`),
 		status?.result === undefined || running ? null : h("p", { className: "notice" }, summary(status.result)),
 	);
+}
+
+// 일정은 두 달 안의 3개까지
+const FACT_DAYS = 60;
+const MAX_FACT_EVENTS = 3;
+
+/** 볼트에 적힌 그대로의 사실들: 다가오는 일정(학회 날짜 포함), 할 일. */
+function factsOf(view: ProjectView, today: string): { label: string; text: string }[] {
+	const events = occurrencesBetween(view.events, today, addDays(today, FACT_DAYS))
+		.filter((event, index, all) => all.findIndex((other) => other.raw === event.raw) === index)
+		.slice(0, MAX_FACT_EVENTS)
+		.map((event) => {
+			const days = daysUntil(today, event.date);
+			return `${event.title} (${days <= 0 ? "오늘" : `D-${days}`})`;
+		});
+	const tasks = view.tasks.filter((task) => task.status !== "cancelled");
+	const open = tasks.filter((task) => task.status !== "done");
+	const overdue = open.filter((task) => task.due !== undefined && task.due < today).length;
+	const doing = open.filter((task) => task.status === "doing").map((task) => task.title);
+	const taskText = [
+		open.length === 0 ? `${tasks.length}개를 모두 끝냄` : `${tasks.length}개 중 ${open.length}개 남음`,
+		...(overdue === 0 ? [] : [`마감 지남 ${overdue}개`]),
+		...(doing.length === 0 ? [] : [`하는 중: ${doing.join(", ")}`]),
+	].join(" · ");
+	return [
+		...(events.length === 0 ? [] : [{ label: "일정", text: events.join(", ") }]),
+		...(tasks.length === 0 ? [] : [{ label: "할 일", text: taskText }]),
+	];
 }
 
 /** "12. 28." */
