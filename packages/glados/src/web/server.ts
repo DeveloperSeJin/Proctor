@@ -1,5 +1,7 @@
 // GLaDOS 웹 서버: 127.0.0.1에서 화면(React)과 API(오늘·프로젝트·대화·허락)를 낸다 (docs/design.md 8·10장).
 // 켜기: GLADOS_VAULT=<볼트> node packages/glados/src/web/server.ts [--port 8787] [--model ollama/qwen3.5:4b]
+import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, join, resolve } from "node:path";
@@ -18,10 +20,11 @@ import { isSafeProjectName } from "../vault/project-view.ts";
 import { buildToday, localDate } from "../vault/today.ts";
 import { defaultLedgerPath } from "../vault/tracked-write.ts";
 import { watchVault } from "../vault/watch.ts";
-import { ClaudeTurns } from "../work/claude-turns.ts";
+import { AgentTurns } from "../work/agent-turns.ts";
 import { workHomesFromEnv } from "../work/homes.ts";
 import { runningRuns } from "../work/running.ts";
 import { handleAgents } from "./agent-routes.ts";
+import { type CodeEvent, checkCode, watchCode } from "./code-watch.ts";
 import { type Engine, type EngineEvent, type EngineOptions, startEngine } from "./engine.ts";
 import { FindingsJobs, handleFindings, scheduleFindings } from "./findings-routes.ts";
 import { handleGitHub } from "./github-routes.ts";
@@ -55,24 +58,30 @@ export interface ServerOptions {
 	venueCheck: { auto: boolean; statePath: string };
 	/** 화면에서 바꾼 설정을 둘 파일과, 저장한 뒤 설정을 다시 만드는 함수. 없으면 화면에서 바꾸지 못한다 */
 	settings?: { path: string; reread: () => ServerOptions };
+	/** 이 프로그램을 새 코드로 다시 켠다. 토큰을 넘겨 열린 화면이 그대로 이어진다. 없으면(start.mjs로 켜지 않음) 서버 코드는 다시 켜야 적용된다 */
+	restart?: (token: string) => void;
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UI_DIR = join(HERE, "ui");
+const SOURCE_DIR = join(HERE, "..");
+const RESTART_CHECK_MS = 1000;
 
 /** 서버를 켜고, 닫는 함수를 돌려준다. 엔진은 서버가 열린 뒤 띄운다 (화면은 엔진 없이도 열림). */
 export async function startServer(options: ServerOptions): Promise<{ close: () => Promise<void> }> {
-	const assets = await buildAssets();
 	const state: ServerState = {
 		options,
-		assets,
+		assets: await buildAssets(),
+		run: randomUUID(),
+		chat: "none",
+		code: "current",
 		engine: undefined,
 		engineError: undefined,
 		findings: undefined,
 		stops: [],
 		venueChecks: undefined,
 		stopVenues: () => {},
-		turns: new ClaudeTurns(() => sharedServersFromEnv(process.env)),
+		turns: new AgentTurns(() => sharedServersFromEnv(process.env)),
 		watch: new ServerWatch(),
 		screens: new Set(),
 	};
@@ -87,8 +96,12 @@ export async function startServer(options: ServerOptions): Promise<{ close: () =
 	startChat(state);
 	startWork(state);
 	startVenueChecks(state);
+	const stopCode = watchCode(SOURCE_DIR, (where) => takeCode(state, where));
+	const restartTimer = setInterval(() => restartWhenFree(state), RESTART_CHECK_MS);
 	return {
 		close: async () => {
+			stopCode();
+			clearInterval(restartTimer);
 			for (const stop of state.stops) stop();
 			state.stopVenues();
 			state.engine?.dispose();
@@ -99,11 +112,42 @@ export async function startServer(options: ServerOptions): Promise<{ close: () =
 	};
 }
 
+/** 바뀐 코드를 받는다: 화면은 다시 묶고, 서버는 새 코드가 켜지는지 본 뒤 다시 켠다. */
+async function takeCode(state: ServerState, where: "ui" | "server"): Promise<void> {
+	if (where === "server" && state.options.restart !== undefined) {
+		const problem = await checkCode(fileURLToPath(import.meta.url));
+		if (problem !== undefined)
+			return console.error(`GLaDOS: new code does not start, keeping the old one:\n${problem}`);
+		if (state.code === "current") state.code = "new";
+		restartWhenFree(state);
+	} else {
+		try {
+			state.assets = await buildAssets();
+		} catch (error) {
+			return console.error(`GLaDOS: new screen code does not build, keeping the old one: ${String(error)}`);
+		}
+	}
+	for (const screen of state.screens) screen.write(codeEvent(state));
+}
+
+/** 새 코드로 다시 켠다. 도는 일은 끊지 않고, 대화를 시작했으면 연구원님이 [적용]을 누른 뒤에. */
+function restartWhenFree(state: ServerState): void {
+	const wanted = state.code === "apply" || (state.code === "new" && state.chat === "none");
+	if (wanted && state.chat !== "busy" && !state.turns.busy) state.options.restart?.(state.options.access.token);
+}
+
+function codeEvent(state: ServerState): CodeEvent {
+	const { js, css } = state.assets;
+	const version = `${state.run}:${createHash("sha256").update(js).update(css).digest("hex")}`;
+	return { type: "code", version, waiting: state.code !== "current" && state.chat !== "none" };
+}
+
 /** 대화 엔진을 (다시) 띄운다. */
 function startChat(state: ServerState): void {
 	state.engine?.dispose();
 	state.engine = undefined;
 	state.engineError = undefined;
+	state.chat = "none";
 	const { options } = state;
 	if (options.engine === undefined || options.vaultRoot === undefined) return;
 	// 켜지는 사이 설정이 또 바뀌었으면 늦게 켜진 것은 버린다
@@ -112,6 +156,10 @@ function startChat(state: ServerState): void {
 		.then((engine) => {
 			if (!isCurrent()) return engine.dispose();
 			state.engine = engine;
+			engine.subscribe(({ type }) => {
+				if (type === "user" || type === "busy") state.chat = "busy";
+				else if (type === "idle" || type === "error") state.chat = "started";
+			});
 			for (const screen of state.screens) followEngine(screen, state);
 		})
 		.catch((error: unknown) => {
@@ -159,7 +207,7 @@ function startVenueChecks(state: ServerState): void {
 function applyOptions(state: ServerState, next: ServerOptions): void {
 	const before = state.options;
 	const access = { ...next.access, token: before.access.token };
-	state.options = { ...next, port: before.port, access };
+	state.options = { ...next, port: before.port, access, restart: before.restart };
 	const differs = (part: (options: ServerOptions) => unknown) =>
 		JSON.stringify(part(before)) !== JSON.stringify(part(next));
 	const work = ({ vaultRoot, work }: ServerOptions) => [vaultRoot, work?.homes, work?.servers, work?.daily];
@@ -185,6 +233,12 @@ interface Assets {
 interface ServerState {
 	options: ServerOptions;
 	assets: Assets;
+	/** 이번에 켠 것의 표시. 다시 켜지면 화면이 알아챈다 */
+	run: string;
+	/** 입력창의 대화: 아직 없음, 답하는 중, 있었음 */
+	chat: "none" | "busy" | "started";
+	/** 서버 코드: 그대로, 새것이 있음, 적용하라고 하심 */
+	code: "current" | "new" | "apply";
 	engine: Engine | undefined;
 	engineError: string | undefined;
 	/** 에이전트 결과 정리. 볼트와 작업 모으기 설정이 있을 때만 */
@@ -194,8 +248,8 @@ interface ServerState {
 	/** 학회 공식 사이트 확인. 볼트가 있을 때만 */
 	venueChecks: VenueChecks | undefined;
 	stopVenues: () => void;
-	/** 웹에서 Claude 세션에 보낸 말들 */
-	turns: ClaudeTurns;
+	/** 웹에서 에이전트 세션에 보낸 말들 */
+	turns: AgentTurns;
 	watch: ServerWatch;
 	/** 지금 붙어 있는 화면들 */
 	screens: Set<Screen>;
@@ -203,7 +257,7 @@ interface ServerState {
 
 /** 사건 줄(SSE)에 붙은 화면 하나. */
 interface Screen {
-	write: (event: EngineEvent | { type: "vault" } | ({ type: "engine" } & EngineStatus)) => void;
+	write: (event: EngineEvent | CodeEvent | { type: "vault" } | ({ type: "engine" } & EngineStatus)) => void;
 	unsubscribe: (() => void) | undefined;
 	end: () => void;
 }
@@ -295,6 +349,9 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 			return streamEvents(request, response, state);
 		case "POST /api/chat":
 			return postChat(request, response, state);
+		case "POST /api/code/apply":
+			if (state.code === "new") state.code = "apply";
+			return sendJson(response, 202, { ok: true });
 		case "POST /api/answer":
 			return postAnswer(request, response, state);
 		case "POST /api/work/collect": {
@@ -430,6 +487,7 @@ function streamEvents(request: IncomingMessage, response: ServerResponse, state:
 		end: () => response.end(),
 	};
 	state.screens.add(screen);
+	screen.write(codeEvent(state));
 	followEngine(screen, state);
 	const stopWatching =
 		state.options.vaultRoot === undefined
@@ -462,6 +520,9 @@ async function postAnswer(request: IncomingMessage, response: ServerResponse, st
 	sendJson(response, answered ? 200 : 404, { ok: answered });
 }
 
+// start.mjs가 이 코드로 끝난 것을 보면 다시 켠다
+const RESTART_CODE = 75;
+
 const EXTENSION_PATH = resolve(HERE, "../..");
 
 /**
@@ -473,6 +534,7 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv, saved
 		args: argv,
 		options: {
 			open: { type: "boolean", default: false },
+			check: { type: "boolean", default: false },
 			port: { type: "string", default: env.GLADOS_WEB_PORT ?? "8787" },
 			model: { type: "string" },
 			thinking: { type: "string", default: "off" },
@@ -518,6 +580,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 		return { ...parseServerOptions(argv, process.env, saved), settings: { path, reread: () => read(true) } };
 	};
 	const options = read(false);
+	if (argv.includes("--check")) {
+		await buildAssets();
+		process.exit(0);
+	}
+	// start.mjs가 켰으면 새 코드로 다시 켜 줄 수 있다. 토큰은 환경 변수로 받으면 에이전트에게 새므로 IPC로 주고받는다
+	let restarted = false;
+	if (process.send !== undefined) {
+		const [{ token }] = (await once(process, "message")) as [{ token?: string }];
+		restarted = token !== undefined;
+		if (token !== undefined) options.access.token = token;
+		options.restart = (current) => process.send?.({ token: current }, () => process.exit(RESTART_CODE));
+	}
 	try {
 		await startServer(options);
 	} catch (error) {
@@ -527,8 +601,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 		);
 		process.exit(1);
 	}
+	if (restarted) console.log("GLaDOS: applied the new code.");
 	const address = `http://127.0.0.1:${options.port}/?token=${options.access.token}`;
-	console.log(`GLaDOS web: ${address}\nPress Ctrl+C to stop.`);
-	if (argv.includes("--open")) openBrowser(address);
+	if (!restarted) console.log(`GLaDOS web: ${address}\nPress Ctrl+C to stop.`);
+	if (argv.includes("--open") && !restarted) openBrowser(address);
 	if (options.vaultRoot === undefined) console.log("No vault yet: choose the folder on the Settings screen.");
 }

@@ -30,10 +30,28 @@ function savedUserVariables() {
 	}
 }
 
-const child = spawn(process.execPath, ["--import", resolver, ...program], {
-	stdio: "inherit",
-	env: { ...savedUserVariables(), ...process.env },
-});
+const env = { ...savedUserVariables(), ...process.env };
+// 웹 서버가 이 코드로 끝나면 GLaDOS 코드가 바뀐 것이다 (src/web/server.ts)
+const RESTART_CODE = 75;
+
+/** 켠다. token은 앞서 켰던 웹 서버의 것: 열린 화면이 그대로 이어지게. */
+function start(token) {
+	let nextToken;
+	const child = spawn(process.execPath, ["--import", resolver, ...program], {
+		stdio: isChat ? "inherit" : ["inherit", "inherit", "inherit", "ipc"],
+		env,
+	});
+	if (!isChat) {
+		child.on("message", (message) => {
+			nextToken = message.token;
+		});
+		child.send({ token }, () => {});
+	}
+	child.on("exit", (code) => {
+		if (code === RESTART_CODE && nextToken !== undefined) start(nextToken);
+		else process.exit(code ?? 0);
+	});
+}
 // Ctrl+C는 켜진 프로그램도 함께 받는다. 그쪽이 끝난 뒤에 끝낸다
 process.on("SIGINT", () => {});
-child.on("exit", (code) => process.exit(code ?? 0));
+start();

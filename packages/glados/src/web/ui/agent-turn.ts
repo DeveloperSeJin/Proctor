@@ -1,9 +1,9 @@
 /// <reference lib="dom" />
 // 에이전트에게 말 보내기: 입력 칸, 도는 모습, 허락 카드, 멈춤.
 import { createElement as h, type ReactNode, useState } from "react";
+import type { TurnAsk, TurnView } from "../../work/agent-turn.ts";
 import type { AgentStatus } from "../../work/agents.ts";
-import type { TurnAsk, TurnView } from "../../work/claude-turns.ts";
-import { answerAgent, sendToAgent, stopAgent } from "./api.ts";
+import { answerAgent, type SendTo, sendToAgent, stopAgent } from "./api.ts";
 import { AskCard } from "./ask-card.ts";
 import { renderMarkdown } from "./markdown.ts";
 
@@ -69,14 +69,16 @@ function TurnAskCard(props: { ask: TurnAsk; onAnswer: (choice: string) => void }
 	});
 }
 
-/** Claude Code에서 이 세션을 여는 명령. 열려 있는 세션과 Codex에는 없다. */
+/** 터미널에서 이 세션을 여는 명령. 켜져 있는 세션에는 없다. Codex는 켜져 있는지 몰라 도는 중만 뺀다. */
 export function OpenCommand(props: { agent: AgentStatus }): ReactNode {
 	const { id, tool, state, server, place, cwd } = props.agent;
 	const [copied, setCopied] = useState(false);
-	if (tool !== "Claude Code" || state !== "closed") return null;
 	const isWindows = place === undefined && server === undefined && /^[A-Za-z]:/.test(cwd);
+	const isCodex = tool === "Codex";
+	// Windows에서는 Codex를 보통 앱으로 써서 codex 명령이 없다
+	if (isCodex ? isWindows || state === "working" : state !== "closed") return null;
 	const folder = `'${cwd.replaceAll("'", isWindows ? "''" : "'\\''")}'`;
-	const command = `cd ${folder}${isWindows ? ";" : " &&"} claude --resume ${id}`;
+	const command = `cd ${folder}${isWindows ? ";" : " &&"} ${isCodex ? "codex resume" : "claude --resume"} ${id}`;
 	const where =
 		server !== undefined ? `서버 ${server.alias} 터미널` : place === undefined ? "터미널" : `WSL(${place}) 터미널`;
 	return h(
@@ -100,28 +102,57 @@ export function OpenCommand(props: { agent: AgentStatus }): ReactNode {
 	);
 }
 
-/** 말 보내는 칸. 보낼 수 없는 세션이면 까닭을 적는다. */
-export function SendForm(props: { agent: AgentStatus; onSent: () => void }): ReactNode {
-	const { agent } = props;
+/** 세션 ID와 복사. */
+export function SessionId(props: { id: string }): ReactNode {
+	const [copied, setCopied] = useState(false);
+	return h(
+		"div",
+		{ className: "open-command small" },
+		h("span", { className: "faint" }, "세션 ID"),
+		h("code", { className: "path" }, props.id),
+		h(
+			"button",
+			{
+				type: "button",
+				className: "link",
+				onClick: () =>
+					void navigator.clipboard.writeText(props.id).then(
+						() => setCopied(true),
+						() => {},
+					),
+			},
+			copied ? "복사함" : "복사",
+		),
+	);
+}
+
+/** 말 보내는 칸. to가 새 세션이면 state는 closed. autoFocus면 바로 적을 수 있게. */
+export function SendForm(props: {
+	agent: Pick<AgentStatus, "tool" | "state" | "server">;
+	to: SendTo;
+	autoFocus?: boolean;
+	onSent: () => void;
+}): ReactNode {
+	const { agent, to } = props;
+	const isNew = !("id" in to);
 	const [text, setText] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
-	if (agent.tool !== "Claude Code")
-		return h("p", { className: "faint small" }, "Codex에는 아직 말을 보낼 수 없습니다.");
+	const name = agent.tool === "Codex" ? "Codex" : "Claude";
 	const submit = () => {
 		if (text.trim() === "" || busy) return;
 		setBusy(true);
-		sendToAgent(agent.id, text.trim())
+		sendToAgent(to, text.trim())
 			.then(
 				() => {
 					setText("");
 					setError(undefined);
+					props.onSent();
 				},
 				(reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)),
 			)
 			.finally(() => {
 				setBusy(false);
-				props.onSent();
 			});
 	};
 	return h(
@@ -135,19 +166,39 @@ export function SendForm(props: { agent: AgentStatus; onSent: () => void }): Rea
 		},
 		h("textarea", {
 			rows: 2,
-			"aria-label": "Claude에게 보낼 말",
-			placeholder: "이 Claude 세션에 보낼 말",
+			autoFocus: props.autoFocus,
+			"aria-label": `${name}에게 보낼 말`,
+			placeholder: `${isNew ? `새 ${name} 세션에 시킬 일` : `이 ${name} 세션에 보낼 말`} (Enter 보내기, Shift+Enter 줄 바꿈)`,
 			value: text,
 			onChange: (event: { target: { value: string } }) => setText(event.target.value),
+			onKeyDown: (event: {
+				key: string;
+				shiftKey: boolean;
+				nativeEvent: { isComposing: boolean };
+				preventDefault: () => void;
+			}) => {
+				// 한글 조합 중의 Enter는 보내지 않는다
+				if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+					event.preventDefault();
+					submit();
+				}
+			},
 		}),
-		agent.state === "closed"
+		agent.tool === "Codex" || agent.state === "closed"
 			? null
 			: h(
 					"p",
 					{ className: "faint small" },
 					'켜져 있는 이 세션에 바로 보냅니다. Claude에게는 "다른 세션이 보낸 말"로 보이고, 허락은 그 세션의 창에서 해야 합니다.',
 				),
-		agent.server === undefined || agent.state !== "closed"
+		agent.tool === "Codex" && !isNew
+			? h(
+					"p",
+					{ className: "faint small" },
+					"이 세션이 다른 창(Codex 앱, 터미널)에 열려 있으면 그 창의 대기 줄에 넣습니다. 그때는 허락을 그 창에서 해야 합니다.",
+				)
+			: null,
+		agent.server === undefined || (agent.tool !== "Codex" && agent.state !== "closed")
 			? null
 			: h(
 					"p",

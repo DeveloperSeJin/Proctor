@@ -1,5 +1,5 @@
 // 연구원님이 켜 둔 AI 에이전트들의 지금 모습: 무엇을 시켰는지, 도는 중인지, 연구원님 답을 기다리는지, 마지막에 뭐라고 했는지.
-// 여기서는 읽기만 한다. 말을 보내는 것은 claude-turns.ts. 모델 없이 코드로만 뽑는다.
+// 여기서는 읽기만 한다. 말을 보내는 것은 agent-turns.ts. 모델 없이 코드로만 뽑는다.
 // 켜진 목록은 Claude Code가 남기는 ~/.claude/sessions/<pid>.json에서, 한 말은 세션 기록에서 읽는다.
 // Codex는 켜진 목록을 남기지 않아, 세션 기록에서 답하는 중인지만 안다. 서버의 것은 마지막으로 가져온 때의 모습이다.
 // 같은 폴더의 .key 파일은 세션끼리 쓰는 비밀이라 열지 않는다.
@@ -7,12 +7,12 @@ import { open, readdir, readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { AgentServer } from "../servers/agent-runs.ts";
 import { serverHomes, serverState } from "../servers/agent-sessions.ts";
-import { listProjects } from "../vault/project.ts";
+import { listProjects, type Project } from "../vault/project.ts";
 import { type CodexSession, readCodexSessions } from "./codex.ts";
-import { isInside } from "./folder.ts";
+import { isInside, localFolder, normalizeFolder } from "./folder.ts";
 import { foldersIn, isReachable, type WorkHome } from "./homes.ts";
 import { maskSecrets } from "./secrets.ts";
-import { humanPrompt, isRecord, jsonLines, parts, sessionFiles } from "./sessions.ts";
+import { humanPrompt, isRecord, jsonLines, parts, replyToWeb, sessionFiles, withoutMark } from "./sessions.ts";
 
 /** asking = 연구원님의 고르기·허락을 기다림, working = 도는 중, idle = 답하고 쉬는 중, closed = 꺼짐. */
 export type AgentState = "asking" | "working" | "idle" | "closed";
@@ -63,29 +63,41 @@ export async function listAgents(options: {
 	homes: WorkHome[];
 	servers: AgentServer[];
 	now: Date;
+	/** 꺼진 세션을 며칠 전 것까지 볼지. 없으면 하루 */
+	closedHours?: number;
+	/** 이곳의 이 프로그램 것만 (placeOf의 값) */
+	only?: { place: string; tool: AgentStatus["tool"] };
 }): Promise<AgentList> {
+	const { only, now } = options;
+	const since = now.getTime() - (options.closedHours ?? CLOSED_HOURS) * 60 * 60 * 1000;
 	const projects = await listProjects(options.vaultRoot);
 	const unreachable: string[] = [];
 	const fetched = await serverHomes(options.servers);
 	const found = await Promise.all(
-		[...options.homes, ...fetched].map(async (home) => {
-			if (!(await isReachable(home))) {
-				unreachable.push(home.root);
-				return [];
-			}
-			const agents = [...(await claudeAgents(home, options.now)), ...(await codexAgents(home, options.now))];
-			const checked = (await serverState(home))?.checked;
-			return agents.map((agent) => ({
-				...agent,
-				place: home.wslDistro,
-				server:
-					home.server === undefined || checked === undefined
-						? undefined
-						: { alias: home.server, checked, homeDir: home.homeDir },
-				project: projects.find((project) => foldersIn(project, home).some((folder) => isInside(agent.cwd, folder)))
-					?.name,
-			}));
-		}),
+		[...options.homes, ...fetched]
+			.filter((home) => only === undefined || homePlace(home) === only.place)
+			.map(async (home) => {
+				if (!(await isReachable(home))) {
+					unreachable.push(home.root);
+					return [];
+				}
+				const agents = [
+					...(only?.tool === "Codex" ? [] : await claudeAgents(home, since)),
+					...(only?.tool === "Claude Code" ? [] : await codexAgents(home, since, now)),
+				];
+				const checked = (await serverState(home))?.checked;
+				return agents.map((agent) => ({
+					...agent,
+					place: home.wslDistro,
+					server:
+						home.server === undefined || checked === undefined
+							? undefined
+							: { alias: home.server, checked, homeDir: home.homeDir },
+					project: projects.find((project) =>
+						foldersIn(project, home).some((folder) => isInside(agent.cwd, folder)),
+					)?.name,
+				}));
+			}),
 	);
 	const agents = found
 		.flat()
@@ -97,6 +109,124 @@ export async function listAgents(options: {
 		}),
 	);
 	return { agents, unreachable, servers };
+}
+
+/** 말을 보낼 수 있는 곳 하나: 이 컴퓨터, WSL, 서버. */
+export interface AgentPlace {
+	/** 이 컴퓨터는 "", WSL은 "wsl:<배포판>", 서버는 "server:<별칭>" */
+	key: string;
+	label: string;
+}
+
+/** 고를 수 있는 곳들. */
+export function agentPlaces(homes: WorkHome[], servers: AgentServer[]): AgentPlace[] {
+	const places = [
+		...homes.map((home) => ({
+			key: homePlace(home),
+			label: home.wslDistro === undefined ? "이 컴퓨터" : `WSL (${home.wslDistro})`,
+		})),
+		...servers.map(({ alias }) => ({ key: `server:${alias}`, label: alias })),
+	];
+	return places.filter(({ key }, index) => places.findIndex((place) => place.key === key) === index);
+}
+
+function homePlace({ server, wslDistro }: WorkHome): string {
+	return server !== undefined ? `server:${server}` : wslDistro !== undefined ? `wsl:${wslDistro}` : "";
+}
+
+/** 새 세션을 켤 폴더 하나. */
+export type NewSession = Pick<AgentStatus, "tool" | "place" | "server" | "cwd" | "project">;
+
+/** 한 곳의 한 프로그램에서 고를 것. */
+export interface AgentChoices {
+	/** 최근 활동 순 */
+	sessions: AgentStatus[];
+	/** 새 세션을 켤 수 있는 폴더: 프로젝트의 작업 폴더와, 최근에 일한 폴더 */
+	folders: NewSession[];
+}
+
+// Claude Code가 세션을 지우기까지의 기본 기간, 서버에서 가져오는 기간과 같다
+const CHOICE_HOURS = 31 * 24;
+
+interface AgentSources {
+	vaultRoot: string;
+	homes: WorkHome[];
+	servers: AgentServer[];
+	now: Date;
+}
+
+async function homesAt({ homes, servers }: AgentSources, place: string): Promise<WorkHome[]> {
+	return [...homes, ...(await serverHomes(servers))].filter((home) => homePlace(home) === place);
+}
+
+/** 그 홈이 있는 컴퓨터의 폴더 path에서 켤 새 세션. 그 컴퓨터의 온전한 경로가 아니거나 서버에서 홈 밖이면 undefined. */
+async function newSessionIn(
+	home: WorkHome,
+	tool: AgentStatus["tool"],
+	path: string,
+	projects: Project[],
+): Promise<NewSession | undefined> {
+	const { server: alias, homeDir } = home;
+	const cwd = localFolder(path.trim().replace(/^~\\/, "~/"), homeDir);
+	// D:/x는 Windows의 폴더, /home/x는 WSL·서버의 폴더다
+	const isDrive = (folder: string) => /^[A-Za-z]:/.test(folder);
+	if (cwd === undefined || isDrive(cwd) !== isDrive(homeDir)) return undefined;
+	// 공유 서버에서는 연구원님의 홈 안에서만 (docs/servers.md 3장). ..로 나가는 것도 막는다
+	if (alias !== undefined && (!isInside(cwd, normalizeFolder(homeDir)) || cwd.split("/").includes("..")))
+		return undefined;
+	const checked = (await serverState(home))?.checked ?? "";
+	return {
+		tool,
+		place: home.wslDistro,
+		server: alias === undefined ? undefined : { alias, checked, homeDir },
+		cwd,
+		project: projects.find((project) => foldersIn(project, home).some((folder) => isInside(cwd, folder)))?.name,
+	};
+}
+
+/** 고르거나 직접 적은 폴더에서 켤 새 세션. 쓸 수 없는 폴더면 undefined. */
+export async function newSessionAt(
+	options: AgentSources,
+	only: { place: string; tool: AgentStatus["tool"] },
+	path: string,
+): Promise<NewSession | undefined> {
+	const [home] = await homesAt(options, only.place);
+	return home === undefined ? undefined : newSessionIn(home, only.tool, path, await listProjects(options.vaultRoot));
+}
+
+/** 한 달 안의 세션들과 새 세션을 켤 폴더들. */
+export async function agentChoices(
+	options: AgentSources,
+	only: { place: string; tool: AgentStatus["tool"] },
+): Promise<AgentChoices> {
+	const { agents } = await listAgents({ ...options, closedHours: CHOICE_HOURS, only });
+	const sessions = agents.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+	const homes = await homesAt(options, only.place);
+	const projects = await listProjects(options.vaultRoot);
+	const ofProjects = await Promise.all(
+		homes.map(async (home) => {
+			const paths = projects.flatMap((project) => foldersIn(project, home));
+			const found = await Promise.all(paths.map((path) => newSessionIn(home, only.tool, path, projects)));
+			return found.filter((folder) => folder !== undefined);
+		}),
+	);
+	const folders = [
+		...ofProjects.flat(),
+		...sessions.map(({ tool, place, server, cwd, project }) => ({ tool, place, server, cwd, project })),
+	];
+	const isFirst = ({ cwd }: NewSession, index: number) =>
+		folders.findIndex((folder) => normalizeFolder(folder.cwd) === normalizeFolder(cwd)) === index;
+	return { sessions, folders: folders.filter(isFirst) };
+}
+
+/** 이름으로 세션 하나를 한 달 안에서 찾는다. */
+export async function findAgent(id: string, options: AgentSources): Promise<AgentStatus | undefined> {
+	const has = (agent: AgentStatus) => agent.id === id;
+	// 거의 늘 목록에 보이는 것이다. 한 달 치는 읽기가 느리다
+	return (
+		(await listAgents(options)).agents.find(has) ??
+		(await listAgents({ ...options, closedHours: CHOICE_HOURS })).agents.find(has)
+	);
 }
 
 const STATE_FOR_MODEL: Record<AgentState, string> = {
@@ -134,9 +264,9 @@ function forModel(text: string | undefined, limit: number): string {
 
 type FoundAgent = Omit<AgentStatus, "project" | "place" | "server">;
 
-/** 하루 안에 쓴 Codex 세션들. */
-async function codexAgents(home: WorkHome, now: Date): Promise<FoundAgent[]> {
-	const sessions = await readCodexSessions(home, now.getTime() - CLOSED_HOURS * 60 * 60 * 1000);
+/** since(ms) 뒤에 쓴 Codex 세션들. */
+async function codexAgents(home: WorkHome, since: number, now: Date): Promise<FoundAgent[]> {
+	const sessions = await readCodexSessions(home, since);
 	return sessions.map((session) => codexAgent(session, now)).filter((agent) => agent !== undefined);
 }
 
@@ -167,7 +297,7 @@ export function codexAgent(session: CodexSession, now: Date): FoundAgent | undef
 	return {
 		id: session.id,
 		tool: "Codex",
-		title: session.title === undefined ? (longest(recent) ?? "") : maskSecrets(session.title),
+		title: session.title === undefined ? (longest(recent) ?? "") : withoutMark(maskSecrets(session.title)),
 		cwd: session.cwd,
 		branch: session.branch,
 		state,
@@ -177,14 +307,14 @@ export function codexAgent(session: CodexSession, now: Date): FoundAgent | undef
 	};
 }
 
-async function claudeAgents(home: WorkHome, now: Date): Promise<FoundAgent[]> {
+async function claudeAgents(home: WorkHome, since: number): Promise<FoundAgent[]> {
 	const [live, files] = await Promise.all([liveSessions(home), sessionFiles(home.claudeProjectsDir)]);
 	const agents = await Promise.all(
 		files.map(async (file) => {
 			const id = basename(file, ".jsonl");
 			const session = live.get(id);
 			const { mtimeMs, size } = await stat(file);
-			if (session === undefined && now.getTime() - mtimeMs > CLOSED_HOURS * 60 * 60 * 1000) return undefined;
+			if (session === undefined && mtimeMs < since) return undefined;
 			const talk = await readTalk(file, `${mtimeMs}:${size}`, size);
 			const cwd = talk.cwd ?? session?.cwd;
 			// 아무것도 시키지 않은 세션은 보일 것이 없다
@@ -352,12 +482,14 @@ export function readTail(text: string): Talk {
 		for (const part of content) {
 			if (part.type === "text" && typeof part.text === "string" && part.text.trim() !== "")
 				talk.answer = shorten(part.text);
+			const reply = replyToWeb(part);
+			if (reply !== undefined) talk.answer = shorten(reply);
 			if (part.type === "tool_use" && typeof part.name === "string" && ASKING_TOOLS.has(part.name))
 				asked = { id: part.id, text: shorten(questionText(part.input)) };
 		}
 	}
 	talk.title = customTitle ?? talk.title;
-	if (talk.title !== undefined) talk.title = maskSecrets(talk.title);
+	if (talk.title !== undefined) talk.title = withoutMark(maskSecrets(talk.title));
 	talk.question = asked?.text;
 	return talk;
 }

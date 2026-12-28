@@ -167,6 +167,8 @@ export function digestClaude(text: string, file: string, date: string): SessionD
 		}
 		for (const part of parts(message.content)) {
 			if (part.type === "text" && typeof part.text === "string") collector.answers.push(part.text);
+			const reply = replyToWeb(part);
+			if (reply !== undefined) collector.answers.push(reply);
 			if (part.type !== "tool_use" || !isRecord(part.input)) continue;
 			if (part.name === "Bash" && typeof part.input.command === "string")
 				collector.commands.push(part.input.command);
@@ -181,12 +183,33 @@ export function digestClaude(text: string, file: string, date: string): SessionD
 /** GLaDOS 웹에서 보낸 말의 앞머리. Claude Code에서 대화를 열었을 때 어디서 보낸 말인지 보이게. */
 export const SENT_MARK = "[GLaDOS에서 보냄]";
 
+/** 앞머리를 뺀 글. 앞머리는 그 프로그램의 화면에서만 필요하다. */
+export function withoutMark(text: string): string {
+	return text.startsWith(SENT_MARK) ? text.slice(SENT_MARK.length).trim() : text;
+}
+
+// 안내 글을 고쳐도 전에 보낸 말에서 뺄 수 있게, 이 머리로 찾는다
+const REPLY_START = "(GLaDOS 웹 화면이";
+
+/** 켜져 있는 Claude 세션에 보낸 말의 끝. "다른 세션이 보낸 말"로 보여서, 적지 않으면 SendMessage로 답하려다 실패한다. */
+export const REPLY_HERE = `${REPLY_START} 이 대화를 읽습니다. SendMessage로 보내지 말고 이 대화에 글로 답해 주세요. 하던 일이 있으면 먼저 짧게 답한 뒤 이어서 해 주세요.)`;
+
+/** Claude가 GLaDOS에게 SendMessage로 답하려던 글. 받을 세션이 없어 보내지지는 않지만 그것이 답이다. */
+export function replyToWeb(part: Record<string, unknown>): string | undefined {
+	if (part.type !== "tool_use" || part.name !== "SendMessage" || !isRecord(part.input)) return undefined;
+	const { to, message } = part.input;
+	return typeof message === "string" && /glados/i.test(String(to)) ? message : undefined;
+}
+
 /** 열린 세션에 보낸 말은 "다른 세션이 보낸 말"로 남는다. GLaDOS 웹에서 연구원님이 적은 것이면 그 글만. */
 function sentFromWeb(text: string | undefined): string | undefined {
 	const start = text?.indexOf(`${SENT_MARK}\n`) ?? -1;
 	if (text === undefined || start === -1) return undefined;
 	// 뒤에는 Claude Code가 붙인 안내가 온다
-	const sent = text.slice(start + SENT_MARK.length + 1).split("\n\nThis came from another Claude session")[0];
+	const sent = text
+		.slice(start + SENT_MARK.length + 1)
+		.split(`\n\n${REPLY_START}`)[0]
+		.split("\n\nThis came from another Claude session")[0];
 	return typedText(sent.trim());
 }
 
@@ -269,7 +292,7 @@ function typedText(prompt: string): string | undefined {
 		.replace(/<command-(name|args)>([\s\S]*?)<\/command-\1>\s*/g, "$2 ")
 		.replace(/<([a-z]+(?:-[a-z]+)+)(?:\s[^>]*)?(?:\/>|>[\s\S]*?<\/\1>)/g, "")
 		.trim();
-	return typed === "" ? undefined : typed;
+	return withoutMark(typed) || undefined;
 }
 
 /** jsonl의 줄들. 깨진 줄은 넘긴다. */

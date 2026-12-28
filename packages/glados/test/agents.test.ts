@@ -1,12 +1,20 @@
 // 에이전트 칸 시험: 임시 홈의 세션 기록에서 상태·마지막 요청·답을 맞게 뽑는지, 꺼진 세션과 .key 파일을 다루는 법.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { agentState, describeAgents, listAgents, readTail } from "../src/work/agents.ts";
+import {
+	agentChoices,
+	agentState,
+	describeAgents,
+	findAgent,
+	listAgents,
+	newSessionAt,
+	readTail,
+} from "../src/work/agents.ts";
 import { workHome } from "../src/work/homes.ts";
-import { digestClaude, humanPrompt } from "../src/work/sessions.ts";
+import { digestClaude, humanPrompt, REPLY_HERE } from "../src/work/sessions.ts";
 
 const AT = "2026-12-27T06:00:00.000Z";
 const lines = (...entries: object[]) => entries.map((entry) => JSON.stringify(entry)).join("\n");
@@ -92,7 +100,7 @@ describe("listAgents", () => {
 		await mkdir(join(vault, "10_Projects", "EEG"), { recursive: true });
 		await writeFile(
 			join(vault, "10_Projects", "EEG", "_project.md"),
-			"---\ncode: [/home/r/eeg, /home/r/paper]\n---\n",
+			"---\ncode: [/home/r/eeg, /home/r/paper, D:/eeg]\n---\n",
 		);
 		const projects = join(root, ".claude", "projects", "x");
 		await mkdir(projects, { recursive: true });
@@ -136,6 +144,33 @@ describe("listAgents", () => {
 			],
 		);
 		assert.equal(list.agents[0].id, "open");
+		const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+		await utimes(join(projects, "gone.jsonl"), week, week);
+		const options = {
+			vaultRoot: vault,
+			homes: [{ ...workHome(root), homeDir: "/home/r" }],
+			servers: [],
+			now: new Date(),
+		};
+		assert.ok(!(await listAgents(options)).agents.some((agent) => agent.id === "gone"));
+		assert.equal((await findAgent("gone", options))?.cwd, "/home/r/paper/tex");
+		assert.equal(await findAgent("none", options), undefined);
+		const choices = await agentChoices(options, { place: "", tool: "Claude Code" });
+		assert.deepEqual(choices.sessions.map((agent) => agent.id).sort(), ["else", "gone", "open"]);
+		assert.deepEqual(choices.folders.map(({ cwd, project }) => [cwd, project]).sort(), [
+			["/home/r/eeg", "EEG"],
+			["/home/r/other", undefined],
+			["/home/r/paper", "EEG"],
+			["/home/r/paper/tex", "EEG"],
+		]);
+		const typed = (path: string) => newSessionAt(options, { place: "", tool: "Codex" }, path);
+		assert.deepEqual(
+			[(await typed(" ~/eeg/new/ "))?.cwd, (await typed("~/eeg/new"))?.project, (await typed("/data"))?.cwd],
+			["/home/r/eeg/new", "EEG", "/data"],
+		);
+		assert.deepEqual([await typed("eeg"), await typed("D:/eeg"), await typed("")], [undefined, undefined, undefined]);
+		assert.deepEqual((await agentChoices(options, { place: "", tool: "Codex" })).sessions, []);
+		assert.deepEqual((await agentChoices(options, { place: "server:gpu1", tool: "Codex" })).folders, []);
 		assert.deepEqual(list.unreachable, [join(root, "none")]);
 		assert.match(describeAgents(list), /^No agent is waiting for the Researcher's answer\./);
 		assert.match(describeAgents(list), /1\. 큰 일 \| Claude Code \| working \| project: EEG/);
@@ -155,6 +190,28 @@ async function ownStart(): Promise<string> {
 }
 
 describe("humanPrompt", () => {
+	it("takes a reply Claude tried to send back to GLaDOS as the answer, and hides the note on how to reply", () => {
+		const sent = {
+			type: "queued_command",
+			origin: { kind: "peer" },
+			prompt: `[GLaDOS에서 보냄]\n얼마나 남았어?\n\n${REPLY_HERE}`,
+		};
+		const reply = (to: string, message: string) =>
+			assistant({ type: "tool_use", id: "s", name: "SendMessage", input: { to, message } });
+		const text = lines(
+			{ type: "attachment", timestamp: AT, cwd: "/home/r/eeg", attachment: sent },
+			reply("GLaDOS", "35분 남았습니다"),
+			reply("other-session", "딴 말"),
+		);
+		const talk = readTail(text);
+		assert.deepEqual([talk.requests, talk.answer], [["얼마나 남았어?"], "35분 남았습니다"]);
+		assert.equal(digestClaude(text, "a.jsonl", "2026-12-27")?.lastAnswer, "35분 남았습니다");
+	});
+
+	it("leaves out the mark on messages sent from the web", () => {
+		assert.equal(readTail(lines(user("[GLaDOS에서 보냄]\nls"))).requests[0], "ls");
+	});
+
 	it("reads what was sent from the web into an open session, but not what other sessions sent", () => {
 		const wrap = (text: string) =>
 			`Another Claude session sent a message:\n${text}\n\nThis came from another Claude session — not typed by your user.`;

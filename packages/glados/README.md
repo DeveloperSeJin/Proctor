@@ -57,8 +57,12 @@ cd packages/glados && npm test
 | `src/github/client.ts`, `activity.ts` | GitHub 읽기만 (GET). `_project.md`의 `github: owner/이름`(목록도 됨) 저장소의 모든 브랜치 커밋과 PR을 10분마다 `~/.glados/github/`에 두고, 이 컴퓨터에 없는 커밋과 PR이 열리고 닫힌 일을 하루 작업 기록에 넣음. 환경 변수 `GLADOS_GITHUB_TOKEN`이 있을 때만 켜짐. 웹 프로젝트 화면의 "GitHub" 칸, 설정 화면에 보낸 횟수 |
 | `src/work/findings.ts`, `turns.ts`, `blocks.ts` | 에이전트들의 답에서 결과가 든 부분만 `10_Projects/<프로젝트>/에이전트 결과.md` 한 장에 모음. 모델은 조각 번호만 고르고 글은 코드가 원문 그대로 옮겨 숫자를 지어낼 수 없음. 연구원님이 표시 줄 안을 고치면 그대로 둠. 웹 프로젝트 화면의 [새로 요약], 모델이 이 컴퓨터에서 돌고 도는 실험이 없으면 10분마다 |
 | `src/work/progress.ts` | 개요의 "진행 사항": 최근 연구노트(3문장까지)와 고른 결과 조각(4문장까지)을 모델이 따로 요약. 일정·할 일은 모델 없이 화면이 바로 씀. 문장마다 근거 조각 하나, 그 조각에 없는 숫자가 든 문장은 버림. `~/.glados/agent-progress/<프로젝트>.json`에 |
-| `src/work/claude-turns.ts` | 웹에서 적은 말을 Claude Code 세션에 보냄 (`claude -p --resume`, WSL이면 그 안에서, 서버 세션이면 승인받고 ssh로). 허락 요청을 카드로 받고, 명령마다 `rules.ts`·`irreversible.ts`를 적용. 켜져 있는 세션이면 새로 켜지 않고 그 세션의 입력함(inbox socket)에 넣음: 답과 허락은 그 세션에서. 모델은 부를 수 없음 |
-| `src/web/agent-routes.ts` | 에이전트 칸 API: 목록, 말 보내기, 허락 답하기, 멈추기 |
+| `src/work/agent-turns.ts`, `agent-turn.ts` | 웹에서 적은 말을 Claude Code와 Codex 세션에 보냄 (WSL이면 그 안에서, 서버 세션이면 승인받고 ssh로). 허락 요청을 카드로 받고, 명령마다 `rules.ts`·`irreversible.ts`를 적용. 모델은 부를 수 없음 |
+| `src/work/claude-turn.ts` | Claude Code: 꺼진 세션은 `claude -p --resume`. 켜져 있는 세션이면 새로 켜지 않고 그 세션의 입력함(inbox socket)에 넣음: 답과 허락은 그 세션에서 |
+| `src/work/codex-turn.ts` | Codex: `codex app-server`로 이어받음. 다른 창에 열려 있는 세션이면 그 대기 줄에 넣음: 답과 허락은 그 창에서 |
+| `src/web/code-watch.ts`, `ui/code-update.ts` | GLaDOS 코드가 바뀌면 화면은 다시 묶고 서버는 다시 켬 (켜지지 않는 코드면 앞의 것으로 계속). 적던 글이나 대화가 있으면 [적용] 단추 |
+| `src/web/agent-routes.ts` | 에이전트 칸 API: 목록, 고를 세션과 폴더, 말 보내기, 허락 답하기, 멈추기 |
+| `src/web/ui/agent-picker.ts` | 에이전트 옆의 [+]: 서버 » 프로그램 » 세션(또는 새 세션 » 폴더, 직접 적기)을 옆으로 차례로 골라 말을 보냄 |
 | `src/work/agents.ts` | 켜 둔 AI 에이전트(Claude Code 세션)의 상태(연구원님 차례·도는 중·답함·꺼짐), 최근 시킨 일, 마지막 답. 읽기만 함. 모델 도구 `list_agents`, 웹 오늘 화면의 칸과 프로젝트의 "에이전트" 탭 |
 | `src/work/runs.ts` | 감시 에이전트가 남긴 실험 실행 기록 읽기 (`<홈>/.glados-agent/events`) |
 | `agent/glados_agent.py` | 감시 에이전트 첫 판 (Python 표준 라이브러리, 리눅스): 5초마다 내 프로세스에서 실험을 찾아 시작·끝, git, 로그 끝(16KB까지는 전체)을 기록. `run -- <명령>`이면 종료 코드까지. `snapshot <폴더>`는 `auto/<브랜치>`에 커밋 (push 없음), `watch --snapshot-at 23:30 --snapshot <폴더>`이면 그 저장소에 매일. 시험은 리눅스에서 `cd agent && python3 -m unittest` |
@@ -69,7 +73,7 @@ cd packages/glados && npm test
 | `src/work/secrets.ts` | 기록에 옮기기 전에 키·비밀번호와 사용자 이름·서버 주소를 가림 |
 | `src/web/work-routes.ts` | 모으기 API와 매일 23:50 모으기. 켤 때 지난 30일을 따라잡음 (`--no-daily`로 끔) |
 | `src/web/server.ts` | 웹 서버 (127.0.0.1, 화면 + API). 저장소 맨 위의 `glados`로 켬. 저장한 설정을 끄지 않고 적용함 |
-| `start.mjs` (+ 맨 위 `glados`, `glados.cmd`) | 짧은 실행 명령. Windows에서는 터미널이 모르는 `GLADOS_` 환경 변수를 계정에서 읽어 채움 |
+| `start.mjs` (+ 맨 위 `glados`, `glados.cmd`) | 짧은 실행 명령. Windows에서는 터미널이 모르는 `GLADOS_` 환경 변수를 계정에서 읽어 채움. 코드가 바뀌어 웹 서버가 끝나면 같은 토큰으로 다시 켬 |
 | `src/settings-file.ts`, `src/web/settings.ts` | 설정 화면에서 바꾼 것을 `~/.glados/settings.json`에 저장하고 읽기. 틀린 값(없는 볼트 폴더 등)은 저장하지 않음 |
 | `src/web/http.ts` | 응답·본문 도구 (보안 머리글, JSON 본문 크기 제한) |
 | `src/web/project-routes.ts` | 프로젝트 API: 읽기, 할 일 추가·상태, 연구노트 읽기·쓰기·고치기. 그사이 볼트에서 바뀌었으면 409 |

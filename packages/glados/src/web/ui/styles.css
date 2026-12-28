@@ -276,7 +276,9 @@ button.decide {
 	background: var(--void);
 	display: flex;
 	gap: 4px;
-	margin: 0 0 24px;
+	/* 위에 붙었을 때 창 끝과 틈을 둔다. 내리지 않았을 때 자리는 그대로 */
+	margin: -20px 0 24px;
+	padding-top: 20px;
 	border-bottom: 1px solid var(--line);
 }
 
@@ -893,6 +895,19 @@ math {
 	}
 }
 
+/* 새 코드 알림 (code-update.ts) */
+.update {
+	position: fixed;
+	top: 16px;
+	right: 16px;
+	z-index: 9;
+	max-width: 320px;
+	padding: 12px 16px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+}
+
 /* 화면 오류 (main.ts): 검은 화면 대신 오류 글 */
 .crash {
 	position: fixed;
@@ -1308,5 +1323,175 @@ a.link,
 	.row-button:hover .title,
 	.hit:hover .title {
 		color: var(--cobalt);
+	}
+}
+
+/* 세션 고르기 (agent-picker.ts): 옆으로 차례로 열린다 */
+.agents-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 12px;
+}
+
+.agents-head h2 {
+	margin: 0;
+}
+
+.picker {
+	position: relative;
+}
+
+button.plus {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	min-height: 0;
+	padding: 0;
+	border: 1px solid var(--faint);
+	border-radius: 50%;
+	background: none;
+	color: var(--white);
+}
+
+button.plus:hover,
+button.plus[aria-expanded="true"] {
+	border-color: var(--cobalt);
+	box-shadow: var(--glow);
+}
+
+button.plus svg {
+	width: 16px;
+	height: 16px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+}
+
+.picker-menu {
+	position: absolute;
+	top: 34px;
+	left: 0;
+	z-index: 6;
+	display: flex;
+	align-items: stretch;
+	width: max-content;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	box-shadow: 0 12px 32px rgb(0 0 0 / 70%);
+}
+
+.picker-column {
+	width: 118px;
+	max-height: 50vh;
+	padding: 0 6px 8px;
+	overflow-y: auto;
+}
+
+.picker-column + .picker-column {
+	border-left: 1px solid var(--line);
+}
+
+.picker-column.wide {
+	width: 200px;
+}
+
+.picker-column .menu-label {
+	margin: 10px 8px 4px;
+}
+
+.picker-column p {
+	margin: 4px 8px;
+}
+
+.picker-path input {
+	width: 100%;
+	margin: 2px 0 4px;
+	padding: 6px 8px;
+	font-size: 15px;
+}
+
+button.picker-item {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	min-height: 0;
+	padding: 7px 8px;
+	border: none;
+	border-radius: 6px;
+	background: none;
+	color: var(--white);
+	text-align: left;
+}
+
+button.picker-item:hover,
+button.picker-item.chosen {
+	background: var(--line);
+}
+
+button.picker-item.chosen {
+	box-shadow: inset 2px 0 var(--cobalt);
+}
+
+.picker-text {
+	display: grid;
+	min-width: 0;
+}
+
+.picker-text .clip {
+	max-width: 100%;
+	white-space: nowrap;
+}
+
+.picker-text .id {
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.picked {
+	margin-bottom: 12px;
+}
+
+.picked p {
+	margin: 4px 0;
+}
+
+.picked-head {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+@media (max-width: 720px) {
+	.picker {
+		position: static;
+	}
+
+	.agents-head {
+		position: relative;
+	}
+
+	.picker-menu {
+		right: 0;
+		flex-direction: column;
+		width: auto;
+		max-height: 60vh;
+		overflow-y: auto;
+	}
+
+	.picker-column,
+	.picker-column.wide {
+		width: auto;
+		max-height: none;
+		overflow: visible;
+	}
+
+	.picker-column + .picker-column {
+		border-top: 1px solid var(--line);
+		border-left: none;
 	}
 }

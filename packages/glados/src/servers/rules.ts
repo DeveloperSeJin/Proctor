@@ -145,7 +145,7 @@ function isOthersFolder(path: string, homeDir: string): boolean {
 }
 
 /** 이어 붙이거나 다른 명령을 부르지 않는, 홈 안을 읽기만 하는 명령 하나인가. 모르면 false (승인을 묻는다). */
-function isPlainRead(command: string): boolean {
+export function isPlainRead(command: string): boolean {
 	return (
 		/^\s*(?:ls|cat|head|tail|grep|wc|pwd|du|df|git\s+(?:status|log|diff|show))(?=\s|$)/.test(command) &&
 		!/[;&|<>()\x60$\n\\]|--output|--ext-diff|--textconv|(?:^|[\s'"=:])\//.test(command)

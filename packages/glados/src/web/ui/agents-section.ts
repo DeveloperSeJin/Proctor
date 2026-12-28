@@ -1,9 +1,10 @@
 /// <reference lib="dom" />
-// 에이전트 칸: 연구원님이 켜 둔 AI 에이전트마다 한 줄 (연구원님 차례가 먼저). 누르면 시킨 일과 마지막 답을 모두 보이고, Claude 세션이면 말을 보낼 수 있다.
+// 에이전트 칸: 연구원님이 켜 둔 AI 에이전트마다 한 줄 (연구원님 차례가 먼저). 누르면 시킨 일과 마지막 답을 모두 보이고, 말을 보낼 수 있다.
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
+import type { TurnView } from "../../work/agent-turn.ts";
 import type { AgentList, AgentState, AgentStatus } from "../../work/agents.ts";
-import type { TurnView } from "../../work/claude-turns.ts";
-import { OpenCommand, SendForm, TurnStatus } from "./agent-turn.ts";
+import { AgentPicker, type Picked, PickedAgent } from "./agent-picker.ts";
+import { OpenCommand, SendForm, SessionId, TurnStatus } from "./agent-turn.ts";
 import { fetchAgents, fetchTurns } from "./api.ts";
 import { renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 
@@ -11,7 +12,7 @@ const REFRESH_MS = 10_000;
 // 보낸 일이 도는 동안은 답과 허락 요청이 곧 보이게
 const TURN_REFRESH_MS = 1500;
 
-const STATE_LABEL: Record<AgentState, string> = {
+export const STATE_LABEL: Record<AgentState, string> = {
 	asking: "연구원님 차례",
 	working: "도는 중",
 	idle: "답함",
@@ -60,13 +61,58 @@ export function AgentsSection(props: {
 		return () => clearInterval(timer);
 	}, [loadTurns, running]);
 
+	const [picked, setPicked] = useState<Picked | undefined>(undefined);
+	// 방금 켠 세션이나 오래전 세션은 아직 목록에 없다
+	const unlisted = turns.filter(
+		({ agentId, target, state }) =>
+			list !== undefined &&
+			state !== "done" &&
+			!list.agents.some((agent) => agent.id === agentId) &&
+			(props.project === undefined || target.project === props.project),
+	);
 	const agents = (list?.agents ?? []).filter(
 		(agent) => props.project === undefined || agent.project === props.project,
 	);
 	return h(
 		"section",
 		{ className: "section" },
-		h("h2", null, "에이전트"),
+		h(
+			"div",
+			{ className: "agents-head" },
+			h("h2", null, "에이전트"),
+			h(AgentPicker, { project: props.project, projects: props.projects, onPick: setPicked }),
+		),
+		picked === undefined
+			? null
+			: h(PickedAgent, {
+					key:
+						picked.kind === "session"
+							? picked.agent.id
+							: `${picked.place} ${picked.folder.tool} ${picked.folder.cwd}`,
+					picked,
+					onClose: () => setPicked(undefined),
+					onSent: () => {
+						setPicked(undefined);
+						loadTurns();
+					},
+				}),
+		...unlisted.map((turn) =>
+			h(
+				"div",
+				{ key: turn.agentId, className: "agent" },
+				h(
+					"p",
+					{ className: "faint small" },
+					...renderInline(
+						[turn.target.isNew === true ? "새 세션" : undefined, ...placeParts(turn.target)]
+							.filter((part) => part !== undefined)
+							.join(" · "),
+					),
+				),
+				turn.target.isNew === true && turn.target.tool === "Codex" ? null : h(SessionId, { id: turn.agentId }),
+				h(TurnStatus, { turn, onChanged: loadTurns }),
+			),
+		),
 		error === undefined ? null : h("p", { className: "notice error" }, `에이전트를 읽지 못했습니다: ${error}`),
 		list !== undefined && agents.length === 0
 			? h(
@@ -119,9 +165,7 @@ function AgentLine(props: {
 	const state: AgentState = !isRunning ? agent.state : turn.asks.length > 0 ? "asking" : "working";
 	const place = [
 		props.project,
-		agent.tool,
-		agent.server?.alias ?? (agent.place === undefined ? "이 컴퓨터" : "WSL"),
-		agent.cwd.split(/[\\/]/).findLast((part) => part !== ""),
+		...placeParts(agent),
 		agent.branch,
 		ago(agent.at),
 		// 서버는 보고 있을 때 1분마다 본다. 그사이 바뀌었을 수 있다
@@ -145,22 +189,36 @@ function AgentLine(props: {
 					...renderInline(place.filter((part) => part !== undefined).join(" · ")),
 				),
 			),
-			h("div", { className: "preview" }, ...renderFirstLine(agent.answer ?? "아직 답이 없습니다")),
+			h("div", { className: "preview" }, ...renderFirstLine(agent.answer ?? noAnswer(agent.state))),
 		),
 		h(
 			"div",
 			{ className: "agent-talk" },
+			h(SessionId, { id: agent.id }),
 			h("p", { className: "faint small" }, "최근에 시킨 일"),
 			...agent.requests.map((request, index) =>
 				h("div", { key: index, className: "md" }, ...renderMarkdown(request)),
 			),
 			h("p", { className: "faint small" }, agent.state === "asking" ? "물어본 것" : "마지막 답"),
-			h("div", { className: "md" }, ...renderMarkdown(agent.answer ?? "아직 답이 없습니다")),
+			h("div", { className: "md" }, ...renderMarkdown(agent.answer ?? noAnswer(agent.state))),
 			isRunning ? null : h(OpenCommand, { agent }),
-			isRunning ? null : h(SendForm, { agent, onSent: onChanged }),
+			isRunning ? null : h(SendForm, { agent, to: { id: agent.id }, onSent: onChanged }),
 		),
 	);
 	return h("div", { className: "agent" }, details, turn === undefined ? null : h(TurnStatus, { turn, onChanged }));
+}
+
+/** 답이 없을 때의 글. 도는 중이면 보낸 말은 하던 명령이 끝난 뒤에야 읽힌다. */
+export function noAnswer(state: AgentState): string {
+	return state === "working"
+		? "아직 답이 없습니다. 도는 중이라, 하던 명령이 끝난 뒤에 답할 수 있습니다"
+		: "아직 답이 없습니다";
+}
+
+/** 프로그램, 도는 곳, 폴더 이름. */
+export function placeParts(agent: Pick<AgentStatus, "tool" | "server" | "place" | "cwd">): string[] {
+	const where = agent.server?.alias ?? (agent.place === undefined ? "이 컴퓨터" : "WSL");
+	return [agent.tool, where, agent.cwd.split(/[\\/]/).findLast((part) => part !== "") ?? agent.cwd];
 }
 
 export function ago(at: string): string {

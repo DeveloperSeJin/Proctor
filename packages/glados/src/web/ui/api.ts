@@ -10,10 +10,11 @@ import type { ProjectView } from "../../vault/project-view.ts";
 import type { SeenTask, TaskChange } from "../../vault/task-edit.ts";
 import type { TaskPriority, TaskStatus } from "../../vault/tasks.ts";
 import type { TodayData } from "../../vault/today.ts";
-import type { AgentList } from "../../work/agents.ts";
-import type { TurnView } from "../../work/claude-turns.ts";
+import type { TurnView } from "../../work/agent-turn.ts";
+import type { AgentChoices, AgentList, AgentPlace, AgentStatus } from "../../work/agents.ts";
 import type { CollectResult } from "../../work/collect.ts";
 import type { RunningRun } from "../../work/running.ts";
+import type { CodeEvent } from "../code-watch.ts";
 import type { EngineEvent } from "../engine.ts";
 import type { FindingsView } from "../findings-routes.ts";
 import type { GitHubView } from "../github-routes.ts";
@@ -32,8 +33,8 @@ export type TodayResponse =
 	| { vault: "missing" }
 	| { vault: "ok"; today: TodayData; running: { runs: RunningRun[]; limits: string[] }; engine: EngineStatus };
 
-/** SSE로 오는 사건: 엔진 사건 + 엔진 상태(붙을 때, 켜졌을 때) + 볼트가 바뀜. */
-export type StreamEvent = EngineEvent | ({ type: "engine" } & EngineStatus) | { type: "vault" };
+/** SSE로 오는 사건: 엔진 사건 + 엔진 상태(붙을 때, 켜졌을 때) + 볼트가 바뀜 + GLaDOS 코드가 바뀜. */
+export type StreamEvent = EngineEvent | ({ type: "engine" } & EngineStatus) | { type: "vault" } | CodeEvent;
 
 /** 오늘 데이터를 받는다. */
 export async function fetchToday(): Promise<TodayResponse> {
@@ -298,6 +299,11 @@ function projectUrl(name: string): string {
 	return `/api/projects/${encodeURIComponent(name)}`;
 }
 
+/** 기다리게 둔 새 코드를 적용한다 (서버가 다시 켜진다). */
+export async function applyCode(): Promise<void> {
+	await fetch("/api/code/apply", jsonRequest("POST", {}));
+}
+
 function jsonRequest(method: string, body: unknown): RequestInit {
 	return { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
 }
@@ -326,6 +332,8 @@ export async function fetchTurns(): Promise<TurnView[]> {
 const SEND_ERRORS: Record<string, string> = {
 	"already running": "이 세션은 앞에 보낸 일을 하는 중입니다. 끝난 뒤에 보내거나 [멈추기]를 눌러 주세요.",
 	"no such agent": "이 세션을 찾지 못했습니다.",
+	"bad folder":
+		"쓸 수 없는 폴더입니다. 그 컴퓨터의 온전한 경로나 ~/폴더로 적어 주세요. 공유 서버에서는 홈 폴더 안만 됩니다.",
 };
 
 async function postAgent(path: string, body: object): Promise<void> {
@@ -335,9 +343,26 @@ async function postAgent(path: string, body: object): Promise<void> {
 	throw new Error(SEND_ERRORS[error ?? ""] ?? error ?? "이미 끝난 일입니다.");
 }
 
-/** Claude 세션에 말을 보낸다. 답은 fetchTurns로 본다. */
-export function sendToAgent(id: string, text: string): Promise<void> {
-	return postAgent("send", { id, text });
+/** 말을 보낼 세션: 있는 것이면 id, 새로 켤 것이면 곳·프로그램·폴더. */
+export type SendTo = { id: string } | { place: string; tool: AgentStatus["tool"]; cwd: string };
+
+/** 에이전트 세션에 말을 보낸다. 답은 fetchTurns로 본다. */
+export function sendToAgent(to: SendTo, text: string): Promise<void> {
+	return postAgent("send", { ...to, text });
+}
+
+/** 말을 보낼 수 있는 곳들. */
+export async function fetchAgentPlaces(): Promise<AgentPlace[]> {
+	const response = await fetch("/api/agents/places");
+	if (!response.ok) throw new Error(`places: ${response.status}`);
+	return (await response.json()) as AgentPlace[];
+}
+
+/** 그곳의 그 프로그램에서 고를 세션들과 폴더들. */
+export async function fetchAgentChoices(place: string, tool: AgentStatus["tool"]): Promise<AgentChoices> {
+	const response = await fetch(`/api/agents/choices?${new URLSearchParams({ place, tool })}`);
+	if (!response.ok) throw new Error(`choices: ${response.status}`);
+	return (await response.json()) as AgentChoices;
 }
 
 /** 에이전트의 허락 카드에 답한다. */

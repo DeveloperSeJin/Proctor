@@ -33,6 +33,7 @@ export function applyEvent(state: ChatState, event: StreamEvent, now: number): C
 		case "engine":
 			return { ...state, engine: { state: event.state, message: event.message } };
 		case "vault":
+		case "code":
 			// 대화와 상관없다 (app.ts가 화면을 다시 읽는다)
 			return state;
 		case "busy":

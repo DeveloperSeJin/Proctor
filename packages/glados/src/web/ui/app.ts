@@ -2,9 +2,11 @@
 // 화면 v4의 뼈대 (docs/design.md 8장): 왼쪽 메뉴 + 가운데 한 열(오늘·프로젝트) + 아래 입력창 하나 + 위로 열리는 대화 패널.
 // JSX 없이 React.createElement(h)로 쓴다 (저장소의 루트 검사가 JSX를 받지 않음).
 import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import type { CodeEvent } from "../code-watch.ts";
 import { type EngineStatus, fetchToday, followEvents, sendAnswer, sendChat, type TodayResponse } from "./api.ts";
 import { AskCard } from "./ask-card.ts";
 import { applyEvent, type ChatEntry, type ChatState, EMPTY_CHAT, type PendingAsk, removeAsk } from "./chat.ts";
+import { CodeUpdate } from "./code-update.ts";
 import { DocumentScreen } from "./document-screen.ts";
 import { renderInline, renderMarkdown } from "./markdown.ts";
 import { NewProjectScreen } from "./new-project.ts";
@@ -24,6 +26,7 @@ export function App(): ReactNode {
 	const [connected, setConnected] = useState(true);
 	// GLaDOS 답이 끝나거나 볼트가 바뀔 때마다 늘려 프로젝트 화면도 볼트를 다시 읽게 한다
 	const [refreshKey, setRefreshKey] = useState(0);
+	const [code, setCode] = useState<CodeEvent | undefined>(undefined);
 	const route = useRoute();
 	useScrollMemory();
 	const projects = today?.vault === "ok" ? today.today.projects : [];
@@ -57,6 +60,7 @@ export function App(): ReactNode {
 					setRefreshKey((key) => key + 1);
 				}
 				if (event.type === "ask") setChatOpen(true);
+				if (event.type === "code") setCode(event);
 			}, setConnected),
 		[reload],
 	);
@@ -75,6 +79,7 @@ export function App(): ReactNode {
 	return h(
 		"div",
 		{ className: "shell" },
+		h(CodeUpdate, { code, hasChat: chat.entries.length > 0 }),
 		h(Sidebar, { projects, route }),
 		h(
 			"main",
