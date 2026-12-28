@@ -38,7 +38,7 @@ GLaDOS does not run experiments or hand out work on its own. You decide what eac
 ## How it fits together
 
 ```mermaid
-flowchart LR
+flowchart TB
     you([You]) -->|start and instruct| agents[Claude Code · Codex]
     agents -->|session files| glados{{GLaDOS}}
     git[git · GitHub] -->|commits, pull requests| glados
