@@ -7,7 +7,7 @@
 //   #/settings       설정
 //   #/new            새 프로젝트
 //   #/f/<볼트 안 경로>   볼트의 글 하나 읽기 (작업 기록, 찾은 파일)
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 /** 프로젝트 탭. 실험 탭은 11-30에 뺐다 (docs/plan.md 4장 12번). */
 export type ProjectTab = "overview" | "tasks" | "notes";
@@ -70,6 +70,79 @@ export function useRoute(): Route {
 		return () => window.removeEventListener("hashchange", update);
 	}, []);
 	return route;
+}
+
+/** 앞 화면으로 돌아간다. 이 주소로 바로 들어와 앞 화면이 없으면 fallback으로. */
+export function goBack(fallback: Route): void {
+	// 다른 사이트에서 왔으면 그리로 나가지 않게, 이 웹의 앞 화면이 있을 때만
+	if (window.navigation?.canGoBack === true) window.history.back();
+	else window.location.hash = routeHash(fallback);
+}
+
+/** 방문 기록의 한 자리에 적어 두는 것: 돌아왔을 때 보던 모습 그대로 보이게. 새로 연 화면에는 없다. */
+interface VisitState {
+	/** 보던 세로 위치 */
+	scroll?: number;
+	/** 연구노트 달력에서 고른 날 */
+	day?: string;
+}
+
+function visit(): VisitState {
+	return (window.history.state as VisitState | null) ?? {};
+}
+
+function remember(change: VisitState): void {
+	window.history.replaceState({ ...visit(), ...change }, "");
+}
+
+/** 돌아오면 고른 날이 그대로인 상태. */
+export function useVisitDay(today: string): [string, (day: string) => void] {
+	const [day, setDay] = useState(() => visit().day ?? today);
+	const choose = useCallback((next: string) => {
+		setDay(next);
+		remember({ day: next });
+	}, []);
+	return [day, choose];
+}
+
+// 화면 글은 늦게 온다. 그 자리까지 길어지기를 이만큼 기다린다
+const SCROLL_WAIT_MS = 3000;
+
+/** 돌아온 화면은 보던 자리로, 새로 연 화면은 맨 위로. */
+export function useScrollMemory(): void {
+	useEffect(() => {
+		window.history.scrollRestoration = "manual";
+		let restoring: ReturnType<typeof setInterval> | undefined;
+		const stopRestoring = () => {
+			clearInterval(restoring);
+			restoring = undefined;
+		};
+		const restore = () => {
+			stopRestoring();
+			const target = visit().scroll ?? 0;
+			const until = Date.now() + SCROLL_WAIT_MS;
+			const step = () => {
+				window.scrollTo(0, target);
+				if (Math.abs(window.scrollY - target) < 2 || Date.now() > until) stopRestoring();
+			};
+			restoring = setInterval(step, 50);
+		};
+		// 화면은 늘 눌러서 옮긴다. 옮기기 전에 먼저 적는다 (capture)
+		const save = () => remember({ scroll: window.scrollY });
+		restore();
+		window.addEventListener("hashchange", restore);
+		window.addEventListener("click", save, true);
+		// 기다리는 동안 연구원님이 움직이면 그만둔다
+		window.addEventListener("wheel", stopRestoring);
+		window.addEventListener("keydown", stopRestoring);
+		return () => {
+			stopRestoring();
+			window.removeEventListener("hashchange", restore);
+			window.removeEventListener("click", save, true);
+			window.removeEventListener("wheel", stopRestoring);
+			window.removeEventListener("keydown", stopRestoring);
+		};
+	}, []);
 }
 
 const TAB_LABEL: Record<ProjectTab, string> = { overview: "개요", tasks: "할 일", notes: "연구노트" };

@@ -118,6 +118,17 @@ describe("project API", () => {
 		assert.equal(note.body.content, "---\ndate: 2026-12-01\nproject: EEG\n---\n\n첫 글\n");
 		assert.equal((await call("PUT", path, { content: "고침", baseHash: note.body.hash })).status, 200);
 		assert.equal((await call("PUT", path, { content: "또 고침", baseHash: note.body.hash })).status, 409);
+
+		// 버리기: 화면이 읽은 판일 때만, 지우지 않고 볼트의 .trash로 (앞서 버린 같은 이름은 덮지 않는다)
+		assert.equal((await call("DELETE", path, { baseHash: note.body.hash })).status, 409);
+		const file = decodeURIComponent(path.split("/").at(-1) ?? "");
+		await mkdir(join(vault, ".trash"), { recursive: true });
+		await writeFile(join(vault, ".trash", file), "앞서 버린 글");
+		const latest = await call("GET", path);
+		assert.equal((await call("DELETE", path, { baseHash: latest.body.hash })).status, 200);
+		assert.equal((await call("GET", path)).status, 404);
+		assert.equal(await readFile(join(vault, ".trash", file), "utf8"), "앞서 버린 글");
+		assert.equal(await readFile(join(vault, ".trash", file.replace(/\.md$/, " (2).md")), "utf8"), "고침");
 	});
 
 	it("links a new note to its task, accepting only an id", async () => {

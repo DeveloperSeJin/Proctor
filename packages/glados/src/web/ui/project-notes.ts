@@ -1,15 +1,15 @@
 /// <reference lib="dom" />
 // 프로젝트 · 연구노트 탭 (docs/design.md 8-2): 달력(노트 수만큼 점, 일정 있는 날 테두리) + 고른 날의 노트·하루 기록·일정,
-// 새 노트 쓰기, 노트 열어 고치기(자동 저장). 그사이 Obsidian에서 바뀌었으면 저장하지 않고 알린다 이미지를 붙여 넣으면 attachments/에 저장하고 ![[파일]]로 넣는다.
+// 새 노트 쓰기, 노트 열어 고치기(자동 저장)와 버리기. 그사이 Obsidian에서 바뀌었으면 저장하지 않고 알린다. 이미지를 붙여 넣으면 attachments/에 저장하고 ![[파일]]로 넣는다.
 import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { occurrencesBetween } from "../../vault/calendar.ts";
 import type { Note, NoteSummary } from "../../vault/notes.ts";
 import type { ProjectView } from "../../vault/project-view.ts";
-import { createNote, fetchNote, imageUrl, saveNote, uploadImage } from "./api.ts";
+import { createNote, deleteNote, fetchNote, imageUrl, saveNote, uploadImage } from "./api.ts";
 import { AutoSaver, type SaveState } from "./auto-save.ts";
 import { addMonths, dateTitle, monthCells, todayLocal } from "./dates.ts";
 import { hasLatex, imagesIn, renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
-import { routeHash } from "./route.ts";
+import { goBack, routeHash, useVisitDay } from "./route.ts";
 
 /** 연구노트 탭. note가 있으면 그 노트를 연 채로 시작한다. onChanged는 쓴 뒤 볼트를 다시 읽는다. */
 export function NotesTab(props: {
@@ -19,19 +19,18 @@ export function NotesTab(props: {
 	onChanged: () => void;
 }): ReactNode {
 	const today = todayLocal();
-	const [month, setMonth] = useState(today.slice(0, 7));
-	const [selected, setSelected] = useState(today);
+	const [selected, setSelected] = useVisitDay(today);
+	const [month, setMonth] = useState(selected.slice(0, 7));
 	const [editing, setEditing] = useState<{ kind: "new" } | { kind: "open"; file: string } | undefined>(
 		props.note === undefined ? undefined : { kind: "open", file: props.note },
 	);
 	const notesOn = (date: string) => props.view.notes.filter((note) => note.date === date);
 	const events = occurrencesBetween(props.view.events, `${month}-01`, `${month}-31`);
 	const close = () => {
-		// 주소로 연 노트는 닫으면 달력 주소로
-		if (props.note !== undefined)
-			window.location.hash = routeHash({ kind: "project", name: props.name, tab: "notes" });
-		setEditing(undefined);
 		props.onChanged();
+		// 다른 화면에서 연 노트는 닫으면 그 화면으로, 달력에서 연 노트는 달력으로
+		if (props.note !== undefined) goBack({ kind: "project", name: props.name, tab: "notes" });
+		else setEditing(undefined);
 	};
 
 	if (editing?.kind === "new")
@@ -44,7 +43,7 @@ export function NotesTab(props: {
 			},
 		});
 	if (editing?.kind === "open")
-		return h(NoteEditor, { name: props.name, file: editing.file, view: props.view, onClose: close });
+		return h(NoteScreen, { name: props.name, file: editing.file, view: props.view, onClose: close });
 
 	return h(
 		"div",
@@ -197,6 +196,11 @@ function NewNoteForm(props: { name: string; date: string; onDone: (file: string 
 	);
 }
 
+/** 앞머리(날짜·프로젝트)를 뺀 본문. */
+function noteBody(text: string): string {
+	return text.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+}
+
 const SAVE_LABEL: Record<SaveState["kind"], string> = {
 	saved: "저장됨",
 	dirty: "저장 중",
@@ -211,16 +215,19 @@ interface PasteEvent {
 	preventDefault: () => void;
 }
 
-/** 노트 고치기. 잠시 멈추면 저장하고(auto-save.ts), 고치지 않는 동안 볼트에서 바뀌면 새 글을 보인다. */
-function NoteEditor(props: { name: string; file: string; view: ProjectView; onClose: () => void }): ReactNode {
+/** 노트 하나. 그린 모습으로 열리고(빈 노트는 바로 고치기) [수정]을 누르면 글을 고친다. 고치다 잠시 멈추면 저장하고(auto-save.ts), 고치지 않는 동안 볼트에서 바뀌면 새 글을 보인다. */
+function NoteScreen(props: { name: string; file: string; view: ProjectView; onClose: () => void }): ReactNode {
 	const { name, file } = props;
 	const saver = useRef<AutoSaver | undefined>(undefined);
 	const [text, setText] = useState("");
 	const [state, setState] = useState<SaveState | undefined>(undefined);
 	const [missing, setMissing] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
+	const [editing, setEditing] = useState(false);
+	const [deleting, setDeleting] = useState(false);
 	const open = useCallback(
 		(note: Note) => {
+			if (saver.current === undefined && noteBody(note.content).trim() === "") setEditing(true);
 			saver.current = new AutoSaver(note, (content, hash) => saveNote(name, file, content, hash), setState);
 			setText(note.content);
 			setState({ kind: "saved" });
@@ -284,6 +291,23 @@ function NoteEditor(props: { name: string; file: string; view: ProjectView; onCl
 		await saver.current?.flush();
 		if (saver.current?.unsaved !== true) props.onClose();
 	};
+	const save = async () => {
+		await saver.current?.flush();
+		if (saver.current?.unsaved !== true) setEditing(false);
+	};
+	const remove = async () => {
+		setDeleting(false);
+		// 고치던 글까지 함께 휴지통에 남게 먼저 저장한다
+		await saver.current?.flush();
+		if (saver.current === undefined || saver.current.unsaved) return;
+		try {
+			const result = await deleteNote(name, file, saver.current.hash);
+			if (result.kind === "ok") props.onClose();
+			else setError("그사이 볼트에서 이 노트가 바뀌어 지우지 않았습니다. 바뀐 글을 확인하고 다시 눌러 주세요.");
+		} catch (reason) {
+			setError(`지우지 못했습니다: ${String(reason)}`);
+		}
+	};
 	if (missing)
 		return h(
 			"p",
@@ -296,28 +320,70 @@ function NoteEditor(props: { name: string; file: string; view: ProjectView; onCl
 		"div",
 		{ className: "note-form" },
 		h("h2", null, ...renderInline(file.replace(/\.md$/, ""))),
-		h("textarea", {
-			rows: 12,
-			value: text,
-			"aria-label": "연구노트",
-			disabled: state === undefined,
-			onChange: (event: { target: { value: string } }) => change(event.target.value),
-			onPaste: paste,
-		}),
+		// 긴 노트에서도 바로 누르게 제목 밑에 둔다
+		h(
+			"div",
+			{ className: "buttons" },
+			h("button", { type: "button", className: "secondary", onClick: () => void close() }, "닫기"),
+			h(
+				"button",
+				{
+					type: "button",
+					className: "secondary",
+					disabled: editing || state === undefined,
+					onClick: () => setEditing(true),
+				},
+				"수정",
+			),
+			h(
+				"button",
+				{ type: "button", className: "secondary", disabled: !editing, onClick: () => void save() },
+				"저장",
+			),
+			h(
+				"button",
+				{ type: "button", className: "secondary", disabled: state === undefined, onClick: () => setDeleting(true) },
+				"삭제",
+			),
+			stuck
+				? h("button", { type: "button", className: "link", onClick: props.onClose }, "저장하지 않고 닫기")
+				: null,
+			editing && state !== undefined
+				? h("span", { className: "faint small", role: "status" }, SAVE_LABEL[state.kind])
+				: null,
+		),
+		deleting
+			? h(
+					"div",
+					{ className: "buttons" },
+					h(
+						"span",
+						{ className: "small" },
+						"이 연구노트를 지울까요? 볼트의 .trash 폴더로 옮겨 되살릴 수 있습니다.",
+					),
+					h("button", { type: "button", className: "secondary", onClick: () => setDeleting(false) }, "취소"),
+					h("button", { type: "button", className: "decide", onClick: () => void remove() }, "지우기"),
+				)
+			: null,
+		editing
+			? h("textarea", {
+					rows: 16,
+					value: text,
+					"aria-label": "연구노트",
+					onChange: (event: { target: { value: string } }) => change(event.target.value),
+					onPaste: paste,
+				})
+			: h("div", { className: "md note-read" }, ...renderMarkdown(noteBody(text), (image) => imageUrl(name, image))),
 		error === undefined ? null : h("p", { className: "notice error" }, error),
-		// 쓰는 칸에는 글자만 들어가므로, 수식이나 표가 있으면 아래에 그린 모습을 함께 보인다 (이미지도 그 안에)
-		hasLatex(text)
+		// 고치는 칸에는 글자만 들어가므로, 수식이나 이미지가 있으면 그린 모습을 아래에 함께 보인다
+		editing && (hasLatex(text) || imagesIn(text).length > 0)
 			? h(
 					"div",
 					{ className: "note-preview md", "aria-label": "미리보기" },
 					h("p", { className: "faint small" }, "미리보기"),
-					...renderMarkdown(text.replace(/^---\n[\s\S]*?\n---\n/, ""), (image) => imageUrl(name, image)),
+					...renderMarkdown(noteBody(text), (image) => imageUrl(name, image)),
 				)
-			: h(
-					"div",
-					{ className: "note-images" },
-					...imagesIn(text).map((image) => h("img", { key: image, src: imageUrl(name, image), alt: image })),
-				),
+			: null,
 		state?.kind === "failed" ? h("p", { className: "notice error" }, `저장하지 못했습니다: ${state.message}`) : null,
 		state?.kind === "changed"
 			? h(
@@ -331,21 +397,5 @@ function NoteEditor(props: { name: string; file: string; view: ProjectView; onCl
 					),
 				)
 			: null,
-		h(
-			"div",
-			{ className: "buttons" },
-			h("button", { type: "button", className: "secondary", onClick: () => void close() }, "닫기"),
-			state?.kind === "failed"
-				? h(
-						"button",
-						{ type: "button", className: "primary", onClick: () => void saver.current?.flush() },
-						"다시 저장",
-					)
-				: null,
-			stuck
-				? h("button", { type: "button", className: "link", onClick: props.onClose }, "저장하지 않고 닫기")
-				: null,
-			h("span", { className: "faint small", role: "status" }, state === undefined ? "" : SAVE_LABEL[state.kind]),
-		),
 	);
 }

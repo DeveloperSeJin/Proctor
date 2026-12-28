@@ -38,7 +38,7 @@ cd packages/glados && npm test
 | `src/vault/tracked-write.ts` | 볼트에 쓰는 유일한 길: 새 파일은 없을 때만, 고치기는 읽은 판 그대로일 때만, 임시 파일 → 바꿔치기, 쓴 해시를 `~/.glados/vault-writes.json`에 |
 | `src/vault/watch.ts` | 화면이 열려 있는 동안 3초마다 볼트가 바뀌었는지 보고 알림 |
 | `src/vault/task-edit.ts` | `tasks.md` 고치기: 한 줄 붙이기(`🆔 glados-N`), 한 줄의 상태 글자만 바꾸기(끝냄이면 `✅ 날짜`) |
-| `src/vault/notes.ts` | 연구노트 `log/<날짜> <제목>.md` 목록·읽기·새로 쓰기·고치기 (폴더 밖 이름은 거절) |
+| `src/vault/notes.ts` | 연구노트 `log/<날짜> <제목>.md` 목록·읽기·새로 쓰기·고치기·버리기(볼트의 `.trash/`로) (폴더 밖 이름은 거절) |
 | `src/vault/attachments.ts` | 붙인 이미지를 `attachments/`에 저장·읽기 (png·jpg·gif·webp, 10MB까지) |
 | `src/vault/project-view.ts` | 프로젝트 화면 데이터: 목표·할 일·일정·연구노트 |
 | `src/search/vault-files.ts` | 볼트의 마크다운 읽기 (바뀐 파일만 다시), 글 하나 읽기. 볼트 밖·숨은 폴더·링크는 거절 |
@@ -50,7 +50,8 @@ cd packages/glados && npm test
 | `src/work/codex.ts` | Codex 세션 기록 읽기 (`~/.codex/sessions`, 압축된 `archived_sessions`). 큰 파일은 늘어난 부분만 다시 읽음 |
 | `src/servers/rpm-agent.ts` | Research PM의 rpm-agent가 이미 도는 서버면 새로 설치하지 않고 그 기록(`~/.rpm/events`)을 읽음. 짐작한 종료 코드와 이름이 잘린 지표는 버리고, 로그 끝을 글자 그대로 옮김 |
 | `src/github/client.ts`, `activity.ts` | GitHub 읽기만 (GET). `_project.md`의 `github: owner/이름`(목록도 됨) 저장소의 모든 브랜치 커밋과 PR을 10분마다 `~/.glados/github/`에 두고, 이 컴퓨터에 없는 커밋과 PR이 열리고 닫힌 일을 하루 작업 기록에 넣음. 환경 변수 `GLADOS_GITHUB_TOKEN`이 있을 때만 켜짐. 웹 프로젝트 화면의 "GitHub" 칸, 설정 화면에 보낸 횟수 |
-| `src/work/findings.ts`, `turns.ts`, `blocks.ts` | 에이전트들의 답에서 결과가 든 부분만 `10_Projects/<프로젝트>/에이전트 결과.md` 한 장에 모음. 모델은 조각 번호만 고르고 글은 코드가 원문 그대로 옮겨 숫자를 지어낼 수 없음. 연구원님이 표시 줄 안을 고치면 그대로 둠. 웹 프로젝트 화면의 [결과 정리], 모델이 이 컴퓨터에서 돌고 도는 실험이 없으면 10분마다 |
+| `src/work/findings.ts`, `turns.ts`, `blocks.ts` | 에이전트들의 답에서 결과가 든 부분만 `10_Projects/<프로젝트>/에이전트 결과.md` 한 장에 모음. 모델은 조각 번호만 고르고 글은 코드가 원문 그대로 옮겨 숫자를 지어낼 수 없음. 연구원님이 표시 줄 안을 고치면 그대로 둠. 웹 프로젝트 화면의 [새로 요약], 모델이 이 컴퓨터에서 돌고 도는 실험이 없으면 10분마다 |
+| `src/work/progress.ts` | 개요의 "진행 사항": 고른 결과 조각을 모델이 3~5문장으로 요약. 문장마다 근거 조각 하나, 그 조각에 없는 숫자가 든 문장은 버림. `~/.glados/agent-progress/<프로젝트>.json`에 |
 | `src/work/agents.ts` | 켜 둔 AI 에이전트(Claude Code 세션)의 상태(연구원님 차례·도는 중·답함·꺼짐), 최근 시킨 일, 마지막 답. 읽기만 함. 모델 도구 `list_agents`, 웹 오늘·프로젝트 화면의 "에이전트" 칸 |
 | `src/work/runs.ts` | 감시 에이전트가 남긴 실험 실행 기록 읽기 (`<홈>/.glados-agent/events`) |
 | `agent/glados_agent.py` | 감시 에이전트 첫 판 (Python 표준 라이브러리, 리눅스): 5초마다 내 프로세스에서 실험을 찾아 시작·끝, git, 로그 끝(16KB까지는 전체)을 기록. `run -- <명령>`이면 종료 코드까지. `snapshot <폴더>`는 `auto/<브랜치>`에 커밋 (push 없음), `watch --snapshot-at 23:30 --snapshot <폴더>`이면 그 저장소에 매일. 시험은 리눅스에서 `cd agent && python3 -m unittest` |

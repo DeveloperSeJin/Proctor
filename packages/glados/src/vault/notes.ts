@@ -1,9 +1,16 @@
-// 프로젝트 연구노트 log/<YYYY-MM-DD> <제목>.md: 목록·읽기·새로 쓰기·고치기 (docs/record.md 2장). 쓰기는 모두 추적 쓰기.
+// 프로젝트 연구노트 log/<YYYY-MM-DD> <제목>.md: 목록·읽기·새로 쓰기·고치기·버리기 (docs/record.md 2장). 쓰기는 모두 추적 쓰기.
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import { LOG_DIR, projectDir } from "./paths.ts";
-import { contentHash, createFile, readCurrent, replaceIfUnchanged, type WriteResult } from "./tracked-write.ts";
+import {
+	contentHash,
+	createFile,
+	readCurrent,
+	replaceIfUnchanged,
+	trashIfUnchanged,
+	type WriteResult,
+} from "./tracked-write.ts";
 
 /** 연구노트 목록의 한 줄. */
 export interface NoteSummary {
@@ -90,6 +97,18 @@ export async function saveNote(
 ): Promise<WriteResult> {
 	if (!isSafeNoteFile(file)) return { kind: "missing" };
 	return replaceIfUnchanged(join(projectDir(vaultRoot, project), LOG_DIR, file), baseHash, content, ledgerPath);
+}
+
+/** 노트를 볼트의 .trash/로 옮긴다. 화면이 읽은 판(baseHash) 뒤에 바뀌었으면 conflict. */
+export async function trashNote(
+	vaultRoot: string,
+	project: string,
+	file: string,
+	baseHash: string,
+	ledgerPath: string,
+): Promise<WriteResult> {
+	if (!isSafeNoteFile(file)) return { kind: "missing" };
+	return trashIfUnchanged(vaultRoot, join(projectDir(vaultRoot, project), LOG_DIR, file), baseHash, ledgerPath);
 }
 
 // 파일 이름에 못 쓰는 글자(Windows 포함)와 Obsidian 링크를 깨는 글자는 빼고, 길이를 줄인다

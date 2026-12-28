@@ -4,9 +4,9 @@
 // - 임시 파일에 쓴 뒤 바꿔치기해 반쪽 파일이 남지 않게 한다
 import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { access, copyFile, link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 
 /** 쓰기 결과. conflict = 읽은 뒤 누가 고침, exists = 만들려는 파일이 이미 있음, missing = 고칠 파일이 없음. */
 export type WriteResult =
@@ -14,6 +14,9 @@ export type WriteResult =
 	| { kind: "conflict" }
 	| { kind: "exists" }
 	| { kind: "missing" };
+
+// Obsidian이 볼트 안에서 지운 글을 두는 곳
+const TRASH_DIR = ".trash";
 
 /** GLaDOS가 볼트에 쓴 기록이 남는 파일. */
 export function defaultLedgerPath(): string {
@@ -65,6 +68,37 @@ export async function replaceIfUnchanged(
 	return record(path, content, "replace", ledgerPath);
 }
 
+/** 파일의 지금 글이 expectedHash와 같을 때만 볼트의 .trash/로 옮긴다 (Obsidian의 볼트 휴지통과 같은 곳, 지우지 않는다). */
+export async function trashIfUnchanged(
+	vaultRoot: string,
+	path: string,
+	expectedHash: string,
+	ledgerPath: string,
+): Promise<WriteResult> {
+	const current = await readCurrent(path);
+	if (current === undefined) return { kind: "missing" };
+	if (contentHash(current) !== expectedHash) return { kind: "conflict" };
+	const trash = join(vaultRoot, TRASH_DIR);
+	await mkdir(trash, { recursive: true });
+	const target = await freePath(trash, basename(path));
+	await rename(path, target);
+	return record(target, current, "trash", ledgerPath);
+}
+
+/** 폴더 안에서 아직 없는 이름. 있으면 " (2)", " (3)"…을 붙인다 (앞서 버린 같은 이름의 글을 덮지 않게). */
+async function freePath(dir: string, file: string): Promise<string> {
+	const extension = extname(file);
+	for (let copy = 1; ; copy++) {
+		const path = join(dir, copy === 1 ? file : `${basename(file, extension)} (${copy})${extension}`);
+		try {
+			await access(path);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") return path;
+			throw error;
+		}
+	}
+}
+
 /** 지금 글에 edit을 적용해 쓴다. edit이 undefined를 돌려주면(고칠 줄이 바뀜 등) conflict. */
 export async function editFile(
 	path: string,
@@ -98,7 +132,7 @@ async function writeTemp(path: string, content: string | Uint8Array): Promise<st
 interface LedgerEntry {
 	hash: string;
 	at: string;
-	action: "create" | "replace";
+	action: "create" | "replace" | "trash";
 }
 
 /** GLaDOS가 이 파일에 마지막으로 쓴 글의 해시. 쓴 적이 없으면 undefined. */

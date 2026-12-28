@@ -6,9 +6,9 @@ import type { DayRecord, ProjectTask, ProjectView } from "../../vault/project-vi
 import { AgentsSection } from "./agents-section.ts";
 import { fetchProject } from "./api.ts";
 import { todayLocal } from "./dates.ts";
-import { FindingsSection } from "./findings-section.ts";
 import { GitHubSection } from "./github-section.ts";
 import { renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
+import { ProgressSection } from "./progress-section.ts";
 import { NotesTab } from "./project-notes.ts";
 import { TasksTab } from "./project-tasks.ts";
 import { type ProjectTab, routeHash, tabLabel } from "./route.ts";
@@ -85,6 +85,7 @@ const RECENT_NOTES = 5;
 const RECENT_RECORDS = 5;
 const UPCOMING_DAYS = 30;
 
+// 순서는 연구원님이 정했다 (12-28): 진행 사항, 최근 연구노트, 목표, 진행. 그 뒤는 지금 일어나는 것부터 지난 기록까지
 function Overview(props: { name: string; view: ProjectView }): ReactNode {
 	const { view } = props;
 	const counted = view.tasks.filter((task) => task.status !== "cancelled");
@@ -95,9 +96,26 @@ function Overview(props: { name: string; view: ProjectView }): ReactNode {
 	return h(
 		"div",
 		null,
-		h(AgentsSection, { project: props.name, projects: [] }),
-		h(FindingsSection, { project: props.name, page: view.findings.path, hasPage: view.findings.exists }),
-		h(GitHubSection, { project: props.name }),
+		h(ProgressSection, { project: props.name, page: view.findings.path, hasPage: view.findings.exists }),
+		h(
+			"section",
+			{ className: "section" },
+			h("h2", null, "최근 연구노트"),
+			view.notes.length === 0 ? h("p", { className: "faint" }, "연구노트가 없습니다.") : null,
+			...view.notes.slice(0, RECENT_NOTES).map((note) =>
+				h(
+					"a",
+					{
+						key: note.file,
+						className: "row link-row",
+						href: routeHash({ kind: "project", name: props.name, tab: "notes", note: note.file }),
+					},
+					h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
+					h("span", { className: "title" }, ...renderInline(note.title)),
+					h("span", { className: "faint small clip" }, ...renderFirstLine(note.firstLine)),
+				),
+			),
+		),
 		h(
 			"section",
 			{ className: "section" },
@@ -137,6 +155,7 @@ function Overview(props: { name: string; view: ProjectView }): ReactNode {
 					)
 				: null,
 		),
+		h(AgentsSection, { project: props.name, projects: [] }),
 		h(
 			"section",
 			{ className: "section" },
@@ -154,25 +173,7 @@ function Overview(props: { name: string; view: ProjectView }): ReactNode {
 				),
 			),
 		),
-		h(
-			"section",
-			{ className: "section" },
-			h("h2", null, "최근 연구노트"),
-			view.notes.length === 0 ? h("p", { className: "faint" }, "연구노트가 없습니다.") : null,
-			...view.notes.slice(0, RECENT_NOTES).map((note) =>
-				h(
-					"a",
-					{
-						key: note.file,
-						className: "row link-row",
-						href: routeHash({ kind: "project", name: props.name, tab: "notes", note: note.file }),
-					},
-					h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
-					h("span", { className: "title" }, ...renderInline(note.title)),
-					h("span", { className: "faint small clip" }, ...renderFirstLine(note.firstLine)),
-				),
-			),
-		),
+		h(GitHubSection, { project: props.name }),
 		h(RecordSection, { records: view.records }),
 	);
 }

@@ -1,9 +1,10 @@
-// 에이전트 결과 정리의 웹 쪽: 프로젝트마다 하나씩 뒤에서 돌리고, 화면은 얼마나 됐는지 묻는다.
+// 에이전트 결과 정리와 진행 사항 요약의 웹 쪽: 프로젝트마다 하나씩 뒤에서 돌리고, 화면은 얼마나 됐는지 묻는다.
 //   GET  /api/findings/<p>   지금 상태
 //   POST /api/findings/<p>   정리 시작 (도는 중이면 그대로)
 import type { ServerResponse } from "node:http";
 import { listProjects } from "../vault/project.ts";
-import { collectFindings, type FindingsResult } from "../work/findings.ts";
+import { collectFindings, type FindingsResult, readFindings } from "../work/findings.ts";
+import { type Progress, readProgress, updateProgress } from "../work/progress.ts";
 import { runningRuns } from "../work/running.ts";
 import type { Engine } from "./engine.ts";
 import { sendJson } from "./http.ts";
@@ -16,6 +17,11 @@ export interface FindingsStatus {
 	total: number;
 	result: FindingsResult | undefined;
 	error: string | undefined;
+}
+
+/** 화면에 보낼 것: 정리 상태와 써 둔 진행 사항. */
+export interface FindingsView extends FindingsStatus {
+	progress: Progress | undefined;
 }
 
 const IDLE: FindingsStatus = { running: false, done: 0, total: 0, result: undefined, error: undefined };
@@ -35,24 +41,36 @@ export class FindingsJobs {
 		return this.statuses.get(project) ?? IDLE;
 	}
 
+	async view(project: string): Promise<FindingsView> {
+		return { ...this.status(project), progress: await readProgress(this.context.ledgerPath, project) };
+	}
+
 	/** 정리를 줄 세운다. 이미 도는 프로젝트면 그것을 기다린다. */
 	start(project: string, engine: Pick<Engine, "ask">): Promise<unknown> {
 		if (this.status(project).running) return this.last;
 		const set = (change: Partial<FindingsStatus>) =>
 			this.statuses.set(project, { ...this.status(project), ...change });
 		set({ ...IDLE, running: true });
+		const ask = (prompt: string) => engine.ask(prompt);
 		this.last = this.last
-			.then(() =>
-				collectFindings({
-					...this.context,
+			.then(async () => {
+				const { context } = this;
+				const now = new Date();
+				const result = await collectFindings({
+					...context,
 					project,
-					ask: (prompt) => engine.ask(prompt),
-					now: new Date(),
+					ask,
+					now,
 					onProgress: (done, total) => set({ done, total }),
-				}),
-			)
+				});
+				set({ result });
+				// 모델을 부르지 못했으면 요약도 못 한다. 까닭은 result에 있다
+				if (result.modelError !== undefined) return;
+				const findings = await readFindings(context.ledgerPath, project);
+				await updateProgress({ project, findings, ledgerPath: context.ledgerPath, ask, now });
+			})
 			.then(
-				(result) => set({ running: false, result }),
+				() => set({ running: false }),
 				(error: unknown) => set({ running: false, error: error instanceof Error ? error.message : String(error) }),
 			);
 		return this.last;
@@ -60,20 +78,20 @@ export class FindingsJobs {
 }
 
 /** /api/findings/<p>. */
-export function handleFindings(
+export async function handleFindings(
 	method: string | undefined,
 	response: ServerResponse,
 	project: string,
 	jobs: FindingsJobs,
 	engine: Engine | undefined,
-): void {
+): Promise<void> {
 	if (method === "POST" && engine === undefined) {
 		sendJson(response, 503, { error: "engine not ready" });
 	} else if (method === "POST" && engine !== undefined) {
 		void jobs.start(project, engine);
-		sendJson(response, 202, jobs.status(project));
+		sendJson(response, 202, await jobs.view(project));
 	} else if (method === "GET") {
-		sendJson(response, 200, jobs.status(project));
+		sendJson(response, 200, await jobs.view(project));
 	} else {
 		sendJson(response, 404, { error: "not found" });
 	}

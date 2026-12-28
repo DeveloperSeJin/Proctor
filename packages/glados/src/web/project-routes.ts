@@ -6,6 +6,7 @@
 //   GET  /api/projects/<p>/notes/<file>       {file, content, hash}
 //   POST /api/projects/<p>/notes              {date, title, body, task?}
 //   PUT  /api/projects/<p>/notes/<file>       {content, baseHash}
+//   DELETE /api/projects/<p>/notes/<file>     {baseHash}  볼트의 .trash/로 옮김
 //   POST /api/projects/<p>/attachments        (이미지 본문) → {file}
 //   GET  /api/projects/<p>/attachments/<file> 이미지
 //   POST /api/projects/<p>/code               {folder}  작업 폴더를 _project.md 앞머리 code:에 더함
@@ -14,7 +15,7 @@ import { join } from "node:path";
 import { repoName } from "../github/activity.ts";
 import { readImage, saveImage } from "../vault/attachments.ts";
 import { createProject, isNewProjectName } from "../vault/new-project.ts";
-import { createNote, readNote, saveNote } from "../vault/notes.ts";
+import { createNote, readNote, saveNote, trashNote } from "../vault/notes.ts";
 import { PROJECT_FILE, projectDir, TASKS_FILE } from "../vault/paths.ts";
 import { addCodeFolder } from "../vault/project.ts";
 import { buildProjectView, isSafeProjectName } from "../vault/project-view.ts";
@@ -79,6 +80,17 @@ export async function handleProjectApi(
 		case "PUT notes/*":
 			await editNote(request, response, project, file ?? "", context);
 			return true;
+		case "DELETE notes/*": {
+			const baseHash = stringField(await readJson(request), "baseHash");
+			if (baseHash === undefined) sendJson(response, 400, { error: "bad note" });
+			else
+				sendWriteResult(
+					response,
+					await trashNote(context.vaultRoot, project, file ?? "", baseHash, context.ledgerPath),
+					200,
+				);
+			return true;
+		}
 		case "POST attachments":
 			await addImage(request, response, project, context);
 			return true;

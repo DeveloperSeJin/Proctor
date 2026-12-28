@@ -52,8 +52,8 @@ export async function collectFindings(options: {
 	const file = `${PROJECTS_DIR}/${options.project}/${FINDINGS_FILE}`;
 	const project = (await listProjects(options.vaultRoot)).find((found) => found.name === options.project);
 	if (project === undefined) throw new Error(`No such project: ${options.project}`);
-	const storePath = join(dirname(options.ledgerPath), "agent-findings", `${options.project}.json`);
-	const findings = await readStore(storePath);
+	const path = storePath(options.ledgerPath, options.project);
+	const findings = await readStore(path);
 	const since = new Date(options.now.getTime() - DAYS_BACK * 24 * 60 * 60 * 1000);
 	const turns: Turn[] = [];
 	const unreachable: string[] = [];
@@ -79,7 +79,7 @@ export async function collectFindings(options: {
 		const { answer, ...rest } = turn;
 		findings.set(turn.id, { ...rest, blocks, answerHash: hash(answer) });
 		// 오래 걸릴 수 있어 하나마다 남긴다 (중간에 꺼도 이어서)
-		await writeStore(storePath, findings);
+		await writeStore(path, findings);
 	}
 	const base = { file, read, failed: fresh.length - read, modelError, unreachable };
 	const shown = [...findings.values()].filter((finding) => finding.blocks.length > 0);
@@ -251,6 +251,15 @@ function dedent(text: string): string {
 		.split("\n")
 		.map((line) => line.slice(Math.min(indent, line.length - line.trimStart().length)))
 		.join("\n");
+}
+
+function storePath(ledgerPath: string, project: string): string {
+	return join(dirname(ledgerPath), "agent-findings", `${project}.json`);
+}
+
+/** 한 프로젝트에서 정리해 둔 답들. */
+export async function readFindings(ledgerPath: string, project: string): Promise<Finding[]> {
+	return [...(await readStore(storePath(ledgerPath, project))).values()];
 }
 
 /** 정리해 둔 것 (원본 세션은 30일 뒤 지워진다). 없으면 비어 있다. */

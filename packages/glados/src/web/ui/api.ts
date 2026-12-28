@@ -13,7 +13,7 @@ import type { AgentList } from "../../work/agents.ts";
 import type { CollectResult } from "../../work/collect.ts";
 import type { RunningRun } from "../../work/running.ts";
 import type { EngineEvent } from "../engine.ts";
-import type { FindingsStatus } from "../findings-routes.ts";
+import type { FindingsView } from "../findings-routes.ts";
 import type { GitHubView } from "../github-routes.ts";
 import type { SettingsView } from "../settings.ts";
 
@@ -137,6 +137,11 @@ export function saveNote(name: string, file: string, content: string, baseHash: 
 	return write("PUT", `${projectUrl(name)}/notes/${encodeURIComponent(file)}`, { content, baseHash });
 }
 
+/** 연구노트를 볼트의 .trash로 옮긴다. baseHash는 화면이 읽은 판. */
+export function deleteNote(name: string, file: string, baseHash: string): Promise<SaveResult> {
+	return write("DELETE", `${projectUrl(name)}/notes/${encodeURIComponent(file)}`, { baseHash });
+}
+
 /** 볼트에서 찾는다. project가 없으면 볼트 전체. */
 export async function fetchSearch(query: string, project: string | undefined): Promise<SearchResult> {
 	const params = new URLSearchParams({ q: query });
@@ -228,12 +233,12 @@ export async function fetchGitHub(name: string, refresh: boolean): Promise<GitHu
 	return (await response.json()) as GitHubView;
 }
 
-/** 에이전트 결과 정리의 상태. start면 정리를 시작하고 받는다. */
-export async function fetchFindings(name: string, start = false): Promise<FindingsStatus> {
+/** 진행 사항과 에이전트 결과 정리의 상태. start면 정리를 시작하고 받는다. */
+export async function fetchFindings(name: string, start = false): Promise<FindingsView> {
 	const response = await fetch(`/api/findings/${encodeURIComponent(name)}`, { method: start ? "POST" : "GET" });
 	if (response.status === 503) throw new Error("모델이 켜져 있지 않습니다");
 	if (!response.ok) throw new Error(`findings: ${response.status}`);
-	return (await response.json()) as FindingsStatus;
+	return (await response.json()) as FindingsView;
 }
 
 /** 그날(기본 오늘) 작업을 모아 볼트에 기록하고 결과를 받는다. */

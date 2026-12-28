@@ -127,7 +127,7 @@ function AgentLine(props: { agent: AgentStatus; project: string | undefined }): 
 	);
 }
 
-function ago(at: string): string {
+export function ago(at: string): string {
 	const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 60_000));
 	if (minutes < 1) return "방금";
 	if (minutes < 60) return `${minutes}분 전`;

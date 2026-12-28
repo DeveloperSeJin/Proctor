@@ -8,7 +8,7 @@ import { DocumentScreen } from "./document-screen.ts";
 import { renderInline, renderMarkdown } from "./markdown.ts";
 import { NewProjectScreen } from "./new-project.ts";
 import { ProjectScreen } from "./project.ts";
-import { type Route, routeHash, screenForModel, screenLabel, useRoute } from "./route.ts";
+import { type Route, routeHash, screenForModel, screenLabel, useRoute, useScrollMemory } from "./route.ts";
 import { SearchScreen } from "./search-screen.ts";
 import { SettingsScreen } from "./settings-screen.ts";
 import { TodayView } from "./today-screen.ts";
@@ -23,6 +23,7 @@ export function App(): ReactNode {
 	// GLaDOS 답이 끝나거나 볼트가 바뀔 때마다 늘려 프로젝트 화면도 볼트를 다시 읽게 한다
 	const [refreshKey, setRefreshKey] = useState(0);
 	const route = useRoute();
+	useScrollMemory();
 	const projects = today?.vault === "ok" ? today.today.projects : [];
 	const screen = screenLabel(
 		route,

@@ -7,8 +7,8 @@
 	--muted: #a9adb3;
 	--white: #f2f4f7;
 	--cobalt: #4d7cff;
-	--sans: "Noto Sans KR", system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
-	--mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+	/* 모든 글이 한 서체 (12-28 연구원님 결정). Times New Roman에는 한글이 없어 한글은 바탕 계열 */
+	--font: "Times New Roman", Times, "Noto Serif KR", Batang, AppleMyungjo, serif;
 	--dock-height: 150px;
 	color-scheme: dark;
 }
@@ -21,7 +21,7 @@ body {
 	margin: 0;
 	background: var(--void);
 	color: var(--white);
-	font: 15px/1.6 var(--sans);
+	font: 17px/1.6 var(--font);
 }
 
 .shell {
@@ -81,7 +81,7 @@ body {
 .menu-label {
 	margin: 16px 8px 4px;
 	color: var(--faint);
-	font: 11px var(--mono);
+	font: 13px var(--font);
 	text-transform: uppercase;
 	letter-spacing: 0.08em;
 }
@@ -123,7 +123,7 @@ h1 {
 h2 {
 	margin: 0 0 8px;
 	color: var(--faint);
-	font: 12px var(--mono);
+	font: 13px var(--font);
 	text-transform: uppercase;
 	letter-spacing: 0.08em;
 }
@@ -180,7 +180,7 @@ h2 {
 	padding: 0 8px;
 	border: 1px solid var(--white);
 	border-radius: 999px;
-	font-size: 12px;
+	font-size: 14px;
 }
 
 .tag,
@@ -190,14 +190,14 @@ h2 {
 
 .small,
 .tag {
-	font-size: 12px;
+	font-size: 14px;
 }
 
 .mono,
 .due,
 .date {
-	font-family: var(--mono);
-	font-size: 12px;
+	font-family: var(--font);
+	font-size: 14px;
 }
 
 .due {
@@ -220,7 +220,7 @@ h2 {
 .notice {
 	margin: 6px 0;
 	color: var(--muted);
-	font-size: 13px;
+	font-size: 15px;
 }
 
 .notice.error,
@@ -339,6 +339,7 @@ a.link {
 
 .buttons {
 	display: flex;
+	align-items: center;
 	flex-wrap: wrap;
 	gap: 8px;
 	margin-top: 12px;
@@ -346,7 +347,7 @@ a.link {
 
 .group-toggle {
 	color: var(--faint);
-	font: 12px var(--mono);
+	font: 13px var(--font);
 	text-decoration: none;
 	text-transform: uppercase;
 	letter-spacing: 0.08em;
@@ -471,7 +472,7 @@ button:disabled {
 
 .weekday {
 	color: var(--faint);
-	font-size: 12px;
+	font-size: 14px;
 	text-align: center;
 }
 
@@ -534,8 +535,8 @@ button:disabled {
 }
 
 .note-form textarea {
-	font-family: var(--mono);
-	font-size: 13px;
+	font-family: var(--font);
+	font-size: 15px;
 	resize: vertical;
 }
 
@@ -588,7 +589,7 @@ button:disabled {
 	padding: 8px 16px;
 	border-bottom: 1px solid var(--line);
 	color: var(--faint);
-	font-size: 13px;
+	font-size: 15px;
 }
 
 .chat-body {
@@ -604,7 +605,7 @@ button:disabled {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	font-size: 12px;
+	font-size: 14px;
 	font-weight: 700;
 }
 
@@ -636,8 +637,8 @@ button:disabled {
 
 .md code,
 .md-code {
-	font-family: var(--mono);
-	font-size: 13px;
+	font-family: var(--font);
+	font-size: 15px;
 }
 
 .md-code {
@@ -672,12 +673,6 @@ button:disabled {
 }
 
 .md-image,
-.note-images img {
-	display: block;
-	max-width: 100%;
-	margin: 6px 0;
-}
-
 /* 수식 (math.ts). 긴 수식은 화면을 밀지 않고 안에서 옆으로 */
 math {
 	font-size: 1.05em;
@@ -704,7 +699,7 @@ math {
 .tex-table caption {
 	padding-top: 6px;
 	color: var(--muted);
-	font-size: 13px;
+	font-size: 15px;
 	text-align: left;
 	caption-side: bottom;
 }
@@ -873,7 +868,7 @@ math {
 	border-radius: 8px;
 	background: var(--surface);
 	color: var(--white);
-	font: 12px/1.5 var(--mono);
+	font: 13px/1.5 var(--font);
 	white-space: pre-wrap;
 }
 
@@ -903,7 +898,7 @@ math {
 	margin: 4px 0 0 1.5em;
 	overflow: hidden;
 	color: var(--muted);
-	font-size: 13px;
+	font-size: 15px;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -920,3 +915,29 @@ math {
 	border-color: var(--cobalt);
 	color: var(--cobalt);
 }
+
+.note-read {
+	min-height: 120px;
+}
+
+.progress {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.progress summary {
+	cursor: pointer;
+}
+
+.progress .quote {
+	margin: 6px 0;
+	padding-left: 12px;
+	border-left: 2px solid var(--line);
+	color: var(--muted);
+}
+
+.progress li {
+	margin-bottom: 10px;
+}
+

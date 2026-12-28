@@ -8,6 +8,7 @@ import { tidy } from "../src/web/findings-routes.ts";
 import { splitBlocks } from "../src/work/blocks.ts";
 import { type AskModel, collectFindings, parsePicks, pickResults, replaceSection } from "../src/work/findings.ts";
 import { workHome } from "../src/work/homes.ts";
+import { parseProgress, progressSources, readProgress, updateProgress } from "../src/work/progress.ts";
 import { parseTurns } from "../src/work/turns.ts";
 
 const ANSWER = `정리했습니다.
@@ -180,5 +181,67 @@ describe("tidy", () => {
 		const jobs = { start: () => assert.fail("시작하면 안 된다") };
 		assert.equal(await tidy(context, jobs, engine), false);
 		assert.equal(await tidy(context, jobs, undefined), false);
+	});
+});
+
+describe("progress", () => {
+	const finding = (at: string, text: string) => ({
+		id: at,
+		session: "s",
+		at,
+		request: "점수 줘",
+		cwd: "/home/r/eeg",
+		branch: undefined,
+		place: undefined,
+		blocks: [{ heading: undefined, text }],
+		answerHash: "",
+	});
+	const findings = [
+		finding("2026-12-26T01:00:00.000Z", "BLEU-1은 17.7입니다."),
+		finding("2026-12-27T01:00:00.000Z", "문장은 1,234개입니다."),
+	];
+	const reply = (...items: object[]) => `\`\`\`json\n${JSON.stringify({ items })}\n\`\`\``;
+
+	it("drops sentences whose numbers are not in the answer they cite", () => {
+		const items = parseProgress(
+			reply(
+				{ source: 1, text: "문장은 1234개입니다." },
+				{ source: 1, text: "BLEU-1은 17.7입니다." },
+				{ source: 2, text: "BLEU-1이 18.7로 올랐습니다." },
+				{ source: 9, text: "근거가 없습니다." },
+			),
+			progressSources(findings),
+		);
+		assert.deepEqual(
+			items.map((item) => item.text),
+			["문장은 1234개입니다."],
+		);
+		assert.deepEqual(parseProgress("잘 모르겠습니다", progressSources(findings)), []);
+	});
+
+	it("asks the model only when there is something new, and keeps the last summary when the model fails", async () => {
+		const root = await mkdtemp(join(tmpdir(), "glados-progress-"));
+		try {
+			const ledgerPath = join(root, "ledger.json");
+			let asked = 0;
+			const run = (given: typeof findings, answer: string) =>
+				updateProgress({
+					project: "EEG",
+					findings: given,
+					ledgerPath,
+					now: new Date(),
+					ask: async () => {
+						asked++;
+						return answer;
+					},
+				});
+			await run(findings, reply({ source: 2, text: "BLEU-1은 17.7입니다." }));
+			await run(findings, "");
+			assert.equal(asked, 1);
+			await assert.rejects(run([...findings, finding("2026-12-28T01:00:00.000Z", "새 결과입니다.")], ""));
+			assert.equal((await readProgress(ledgerPath, "EEG"))?.items[0]?.text, "BLEU-1은 17.7입니다.");
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
 	});
 });
