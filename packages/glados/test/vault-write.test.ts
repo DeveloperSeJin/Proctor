@@ -1,9 +1,10 @@
 // 볼트 쓰기 시험: 할 일 고치기(순수 함수), 추적 쓰기, 연구노트. 연구원님 글은 그대로 남고 동시에 고친 것은 덮어쓰지 않는지.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import fsPromises, { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import { createNote, isSafeNoteFile, listNotes, readNote, saveNote } from "../src/vault/notes.ts";
 import { appendTask, nextTaskId, setTaskStatus } from "../src/vault/task-edit.ts";
 import { parseTasks } from "../src/vault/tasks.ts";
@@ -65,6 +66,24 @@ describe("tracked writes and notes", () => {
 		assert.equal(await readFile(path, "utf8"), "first");
 		const recorded = JSON.parse(await readFile(ledger, "utf8"));
 		assert.equal(recorded.files[path].hash, contentHash("first"));
+	});
+
+	it("creates files the same way on a disk without hard links, such as Google Drive", async () => {
+		const failing = mock.method(fsPromises, "link", async () => {
+			throw Object.assign(new Error("link"), { code: "EISDIR" });
+		});
+		syncBuiltinESMExports();
+		try {
+			const path = join(vault, "drive", "new.md");
+			assert.deepEqual(await createFile(path, "first", ledger), { kind: "ok", hash: contentHash("first") });
+			assert.deepEqual(await createFile(path, "second", ledger), { kind: "exists" });
+			assert.equal(failing.mock.callCount(), 2);
+			assert.equal(await readFile(path, "utf8"), "first");
+			assert.deepEqual(await readdir(join(vault, "drive")), ["new.md"]);
+		} finally {
+			failing.mock.restore();
+			syncBuiltinESMExports();
+		}
 	});
 
 	it("replaces only the version that was read", async () => {

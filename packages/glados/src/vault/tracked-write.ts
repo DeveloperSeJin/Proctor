@@ -3,7 +3,8 @@
 // - 고칠 때는 읽은 뒤 그사이 바뀌지 않았을 때만 쓴다 (Obsidian에서 동시에 고친 것을 지키려고)
 // - 임시 파일에 쓴 뒤 바꿔치기해 반쪽 파일이 남지 않게 한다
 import { createHash, randomBytes } from "node:crypto";
-import { link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -29,8 +30,7 @@ export async function createFile(path: string, content: string | Uint8Array, led
 	await mkdir(dirname(path), { recursive: true });
 	const temp = await writeTemp(path, content);
 	try {
-		// link는 대상이 있으면 실패한다: "확인하고 쓰기" 사이에 누가 만들어도 덮어쓰지 않는다
-		await link(temp, path);
+		await moveIfAbsent(temp, path);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "EEXIST") return { kind: "exists" };
 		throw error;
@@ -38,6 +38,17 @@ export async function createFile(path: string, content: string | Uint8Array, led
 		await unlink(temp).catch(() => {});
 	}
 	return record(path, content, "create", ledgerPath);
+}
+
+/** temp의 글로 path를 만든다. path가 이미 있으면 EEXIST로 실패한다: "확인하고 쓰기" 사이에 누가 만들어도 덮어쓰지 않는다. */
+async function moveIfAbsent(temp: string, path: string): Promise<void> {
+	try {
+		await link(temp, path);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "EEXIST") throw error;
+		// Google Drive 드라이브처럼 link가 없는 디스크 (12-27 진짜 볼트에서 확인, 오류 이름은 디스크마다 다르다)
+		await copyFile(temp, path, constants.COPYFILE_EXCL);
+	}
 }
 
 /** 파일의 지금 글이 expectedHash와 같을 때만 content로 바꾼다. */
