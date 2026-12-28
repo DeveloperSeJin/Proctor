@@ -129,6 +129,19 @@ export function newVenue(venue: { name: string; kind: VenueKind; url: string }):
 	return withTable(name, `${head}# ${name}\n\n${TABLE_START}\n${TABLE_END}\n\n## 메모\n- \n`);
 }
 
+/** 공식 페이지에서 확인한 날짜들을 더하고 확인한 날(checked:)을 적은 글. 더할 것이 없거나 안전하게 못 더하면 undefined. */
+export function addCheckedDates(name: string, text: string, dates: VenueDate[], checked: string): string | undefined {
+	const lines = text.split("\n");
+	const end = frontmatterEnd(lines);
+	if (end === undefined || dates.length === 0) return undefined;
+	const at = keyLine(lines, "checked", end);
+	lines.splice(at < 0 ? end : at, at < 0 ? 0 : 1, `checked: ${checked}`);
+	return dates.reduce<string | undefined>(
+		(current, date) => (current === undefined ? undefined : addVenueDate(name, current, date)),
+		lines.join("\n"),
+	);
+}
+
 /** 날짜 하나를 더한 글. 날짜가 맞지 않거나 안전하게 더할 수 없으면 undefined. */
 export function addVenueDate(name: string, text: string, added: VenueDate): string | undefined {
 	const { date, end, note } = added;

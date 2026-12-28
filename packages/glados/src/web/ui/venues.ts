@@ -1,9 +1,10 @@
 /// <reference lib="dom" />
 // 학회 화면(모든 학회·저널)과 프로젝트 개요의 "타겟 학회" 칸. 날짜는 볼트 40_Venues/의 앞머리에 적힌다.
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
+import { missingDates, presetFor, VENUE_PRESETS } from "../../vault/venue-presets.ts";
 import type { Venue, VenueDate } from "../../vault/venues.ts";
 import type { VenuesView } from "../venue-routes.ts";
-import { changeVenue, createVenue, fetchVenues, type SaveResult } from "./api.ts";
+import { changeVenue, createPresetVenue, createVenue, fetchVenues, type SaveResult } from "./api.ts";
 import { daysUntil, todayLocal } from "./dates.ts";
 import { renderInline } from "./markdown.ts";
 import { routeHash } from "./route.ts";
@@ -53,10 +54,17 @@ export function VenuesScreen(props: { refreshKey: number }): ReactNode {
 		view.venues.length === 0 ? h("p", { className: "faint" }, "아직 적은 학회가 없습니다.") : null,
 		...view.venues.map((venue) => h(VenueCard, { key: venue.name, venue, projects: view.projects, run })),
 		adding
-			? h(VenueForm, {
-					onCancel: () => setAdding(false),
-					onAdd: (venue: NewVenue) => run(createVenue(venue), () => setAdding(false)),
-				})
+			? h(
+					"section",
+					{ className: "section" },
+					h("h2", null, "학회 추가"),
+					h(PresetPicker, { venues: view.venues, run }),
+					h("h3", null, "목록에 없는 곳"),
+					h(VenueForm, {
+						onCancel: () => setAdding(false),
+						onAdd: (venue: NewVenue) => run(createVenue(venue), () => setAdding(false)),
+					}),
+				)
 			: h(
 					"div",
 					{ className: "buttons" },
@@ -72,6 +80,15 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 	const others = (view?.venues ?? []).filter((venue) => !targets.includes(venue.name));
 	const change = (method: "POST" | "DELETE", venue: string) =>
 		run(changeVenue(method, venue, "projects", { project }), props.onChanged);
+	// 아직 볼트에 없는 유명한 학회도 여기서 바로 고른다: 파일을 만들고 묶는다
+	const presets = VENUE_PRESETS.filter((preset) => !view?.venues.some((venue) => presetFor(venue.name) === preset));
+	const pick = (name: string) =>
+		presets.some((preset) => preset.name === name)
+			? run(
+					createPresetVenue(name).then(() => changeVenue("POST", name, "projects", { project })),
+					props.onChanged,
+				)
+			: change("POST", name);
 	return h(
 		"section",
 		{ className: "section" },
@@ -93,14 +110,23 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 				view !== undefined && venue === undefined
 					? h("p", { className: "faint small" }, "볼트의 40_Venues에 이 학회 파일이 없습니다.")
 					: null,
-				...(venue === undefined ? [] : [h(DateList, { key: "dates", venue })]),
+				...(venue === undefined
+					? []
+					: [
+							h(DateList, { key: "dates", venue }),
+							h(FillDates, {
+								key: "fill",
+								venue,
+								onFill: () => run(changeVenue("POST", name, "preset"), props.onChanged),
+							}),
+						]),
 			);
 		}),
 		message === undefined ? null : h("p", { className: "notice warning" }, message),
 		h(
 			"div",
 			{ className: "buttons" },
-			others.length === 0
+			view === undefined || others.length + presets.length === 0
 				? null
 				: h(
 						"select",
@@ -108,10 +134,10 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 							className: "pick",
 							value: "",
 							"aria-label": "이 프로젝트에 묶을 학회",
-							onChange: (event: { target: { value: string } }) => change("POST", event.target.value),
+							onChange: (event: { target: { value: string } }) => pick(event.target.value),
 						},
 						h("option", { value: "", disabled: true }, "학회 묶기"),
-						...others.map((venue) => h("option", { key: venue.name, value: venue.name }, venue.name)),
+						...[...others, ...presets].map(({ name }) => h("option", { key: name, value: name }, name)),
 					),
 			h("a", { className: "link", href: routeHash({ kind: "venues" }) }, "학회 날짜 고치기"),
 		),
@@ -186,6 +212,7 @@ function VenueCard(props: { venue: Venue; projects: VenuesView["projects"]; run:
 				: h(
 						"div",
 						{ className: "buttons" },
+						h(FillDates, { venue, onFill: () => run(changeVenue("POST", venue.name, "preset")) }),
 						button("날짜 추가", () => setAdding(true)),
 						button("학회 삭제", () => setDeleting(true), "link"),
 					),
@@ -209,7 +236,17 @@ function DateList(props: { venue: Venue; onDelete?: (date: VenueDate) => void })
 	return h(
 		"div",
 		null,
-		coming.length === 0 ? h("p", { className: "faint small" }, "남은 날짜가 없습니다.") : null,
+		coming.length > 0
+			? null
+			: h(
+					"p",
+					{ className: "faint small" },
+					past.length > 0
+						? "앞으로 남은 날짜가 없습니다. 적힌 날짜는 모두 지났습니다."
+						: props.venue.kind === "journal"
+							? "적힌 날짜가 없습니다."
+							: "날짜 확인 전입니다. [날짜 추가]로 적을 수 있습니다.",
+				),
 		...coming.map(line),
 		past.length === 0
 			? null
@@ -252,18 +289,56 @@ function countdown({ date, end }: VenueDate, today: string): string {
 
 type NewVenue = Parameters<typeof createVenue>[0];
 
-// 자주 노리는 곳 (docs/record.md 2장의 기본 목록 + ACL). 누르면 칸을 채운다. 연도는 연구원님이 붙인다
-const PRESETS: NewVenue[] = [
-	{ name: "ACL", kind: "conference", url: "https://www.aclweb.org/" },
-	{ name: "ICLR", kind: "conference", url: "https://iclr.cc/" },
-	{ name: "NeurIPS", kind: "conference", url: "https://neurips.cc/" },
-	{ name: "AAAI", kind: "conference", url: "https://aaai.org/" },
-	{ name: "ACII", kind: "conference", url: "https://acii-conf.net/" },
-	{ name: "TNSRE", kind: "journal", url: "https://www.embs.org/tnsre/" },
-	{ name: "JBHI", kind: "journal", url: "https://www.embs.org/jbhi/" },
-	{ name: "TAFFC", kind: "journal", url: "https://www.computer.org/csdl/journal/ta" },
-	{ name: "JNE", kind: "journal", url: "https://iopscience.iop.org/journal/1741-2552" },
-];
+/** 유명한 학회를 분야별로. 한 번 누르면 공식 날짜까지 들어간다. */
+function PresetPicker(props: { venues: Venue[]; run: Run }): ReactNode {
+	const today = todayLocal();
+	const fields = [...new Set(VENUE_PRESETS.map((preset) => preset.field))];
+	return h(
+		"div",
+		null,
+		h("p", { className: "faint small" }, "누르면 공식 사이트에서 확인한 날짜까지 들어갑니다."),
+		...fields.map((field) =>
+			h(
+				"div",
+				{ key: field, className: "preset-field" },
+				h("h3", null, field),
+				h(
+					"div",
+					{ className: "presets" },
+					...VENUE_PRESETS.filter((preset) => preset.field === field).map((preset) => {
+						const added = props.venues.some((venue) => presetFor(venue.name) === preset);
+						return h(
+							"button",
+							{
+								key: preset.name,
+								type: "button",
+								className: "preset",
+								disabled: added,
+								onClick: () => props.run(createPresetVenue(preset.name)),
+							},
+							h("span", null, preset.name),
+							h("span", { className: "faint small" }, added ? "추가됨" : nextDate(preset, today)),
+						);
+					}),
+				),
+			),
+		),
+	);
+}
+
+/** 목록의 학회 옆에 보일 다음 날짜: "논문 마감 D-25". */
+function nextDate(preset: Venue, today: string): string {
+	if (preset.kind === "journal") return "";
+	const next = preset.dates.find(({ date, end }) => (end ?? date) >= today);
+	return next === undefined ? "날짜 확인 전" : `${next.name} ${countdown(next, today)}`;
+}
+
+/** 목록에 공식 날짜가 있는데 파일에 빠져 있으면, 빠진 것만 채우는 버튼. */
+function FillDates(props: { venue: Venue; onFill: () => void }): ReactNode {
+	const count = missingDates(props.venue, todayLocal()).length;
+	if (count === 0) return null;
+	return h("button", { type: "button", className: "secondary", onClick: props.onFill }, `공식 날짜 ${count}개 채우기`);
+}
 
 function VenueForm(props: { onAdd: (venue: NewVenue) => void; onCancel: () => void }): ReactNode {
 	const [name, setName] = useState("");
@@ -278,26 +353,6 @@ function VenueForm(props: { onAdd: (venue: NewVenue) => void; onCancel: () => vo
 				props.onAdd({ name, url, kind });
 			},
 		},
-		h(
-			"div",
-			{ className: "presets" },
-			...PRESETS.map((preset) =>
-				h(
-					"button",
-					{
-						key: preset.name,
-						type: "button",
-						className: preset.url === url ? "preset active" : "preset",
-						onClick: () => {
-							setName(preset.name);
-							setUrl(preset.url);
-							setKind(preset.kind);
-						},
-					},
-					preset.name,
-				),
-			),
-		),
 		h(TextInput, { label: "이름 (예: ACL2027)", value: name, onChange: setName, required: true, autoFocus: true }),
 		h(TextInput, { label: "공식 사이트 주소 (선택)", value: url, onChange: setUrl, type: "url" }),
 		h(

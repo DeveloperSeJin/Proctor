@@ -151,11 +151,16 @@ export function createVenue(venue: { name: string; kind: "conference" | "journal
 	return writeVenue("POST", "/api/venues", venue);
 }
 
+/** 목록에 있는 유명한 학회를 날짜까지 넣는다. */
+export function createPresetVenue(preset: string): Promise<SaveResult> {
+	return writeVenue("POST", "/api/venues", { preset });
+}
+
 /** 학회의 날짜나 프로젝트를 더하고 뺀다. part가 없으면 학회 자체 (DELETE = .trash로). */
 export function changeVenue(
 	method: "POST" | "DELETE",
 	venue: string,
-	part?: "dates" | "projects",
+	part?: "dates" | "projects" | "preset",
 	body: object = {},
 ): Promise<SaveResult> {
 	return writeVenue(method, `/api/venues/${encodeURIComponent(venue)}${part === undefined ? "" : `/${part}`}`, body);

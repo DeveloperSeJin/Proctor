@@ -1048,19 +1048,30 @@ math {
 	gap: 8px;
 }
 
+.preset-field {
+	margin: 14px 0;
+}
+
 .preset {
-	min-height: 36px;
-	padding: 4px 14px;
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+	min-height: 40px;
+	padding: 6px 14px;
 	border: 1px solid var(--line);
-	border-radius: 18px;
+	border-radius: 20px;
 	background: none;
-	color: var(--muted);
+	color: var(--white);
 	font: inherit;
 	cursor: pointer;
 }
 
-.preset:hover,
-.preset.active {
+.preset:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.preset:not(:disabled):hover {
 	border-color: var(--faint);
 	color: var(--white);
 }

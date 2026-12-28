@@ -7,7 +7,8 @@ import { describe, it } from "node:test";
 import { addTarget, removeTarget } from "../src/vault/project.ts";
 import { buildProjectView } from "../src/vault/project-view.ts";
 import { buildToday } from "../src/vault/today.ts";
-import { addVenueDate, newVenue, parseVenue, removeVenueDate } from "../src/vault/venues.ts";
+import { missingDates, presetFor, VENUE_PRESETS } from "../src/vault/venue-presets.ts";
+import { addCheckedDates, addVenueDate, newVenue, parseVenue, removeVenueDate } from "../src/vault/venues.ts";
 import { localHosts } from "../src/web/security.ts";
 import { startServer } from "../src/web/server.ts";
 
@@ -65,6 +66,36 @@ describe("venue files", () => {
 		const added = addVenueDate("ICLR 2028", text, PAPER) ?? "";
 		assert.deepEqual(parseVenue("ICLR 2028", added).dates, [PAPER]);
 		assert.deepEqual(parseVenue("ICLR 2028", removeVenueDate("ICLR 2028", added, PAPER) ?? "x").dates, []);
+	});
+});
+
+describe("venue presets", () => {
+	it("holds only well-formed dates", () => {
+		for (const preset of VENUE_PRESETS) {
+			const empty = newVenue(preset) ?? "";
+			assert.notEqual(empty, "", preset.name);
+			if (preset.checked === undefined) continue;
+			const text = addCheckedDates(preset.name, empty, preset.dates, preset.checked) ?? "";
+			const { field: _field, ...venue } = preset;
+			assert.deepEqual(parseVenue(preset.name, text), venue);
+		}
+	});
+
+	it("fills only the coming dates that are missing", () => {
+		const venue = parseVenue("ACL2027", FILE);
+		const missing = missingDates(venue, "2027-02-20");
+		assert.deepEqual(
+			missing.map((date) => date.date),
+			["2027-03-15", "2027-05-07", "2027-05-21"],
+		);
+		const filled = parseVenue("ACL2027", addCheckedDates("ACL2027", FILE, missing, "2027-02-20") ?? "");
+		assert.equal(filled.checked, "2027-02-20");
+		assert.equal(filled.dates.length, venue.dates.length + 3);
+		assert.deepEqual(missingDates(filled, "2027-02-20"), []);
+		// 연도 없이 넣은 학회도 채운다. 다른 해나 다른 학회는 아니다
+		assert.equal(presetFor("ACL")?.name, "ACL2027");
+		assert.equal(presetFor("ACL2026"), undefined);
+		assert.equal(presetFor("NAACL")?.name, "NAACL2027");
 	});
 });
 

@@ -1,6 +1,8 @@
 // 학회·저널의 API (../vault/venues.ts). 쓰기는 모두 추적 쓰기.
 //   GET    /api/venues                 {venues, projects: [{name, title, targets}]}
 //   POST   /api/venues                 {name, kind, url?}
+//   POST   /api/venues                 {preset}  유명한 학회를 날짜까지 (../vault/venue-presets.ts)
+//   POST   /api/venues/<v>/preset      빠진 공식 날짜만 채움
 //   DELETE /api/venues/<v>             볼트의 .trash/로 옮김
 //   POST   /api/venues/<v>/dates       {name, date, end?, note?}
 //   DELETE /api/venues/<v>/dates       {name, date, end?, note?}  화면이 읽은 그 날짜
@@ -12,6 +14,7 @@ import { isNewProjectName } from "../vault/new-project.ts";
 import { PROJECT_FILE, projectDir } from "../vault/paths.ts";
 import { addTarget, listProjects, removeTarget } from "../vault/project.ts";
 import { isSafeProjectName } from "../vault/project-view.ts";
+import { localDate } from "../vault/today.ts";
 import {
 	contentHash,
 	createFile,
@@ -20,10 +23,13 @@ import {
 	trashIfUnchanged,
 	type WriteResult,
 } from "../vault/tracked-write.ts";
+import { missingDates, presetFor, VENUE_PRESETS } from "../vault/venue-presets.ts";
 import {
+	addCheckedDates,
 	addVenueDate,
 	listVenues,
 	newVenue,
+	parseVenue,
 	removeVenueDate,
 	type Venue,
 	type VenueDate,
@@ -59,6 +65,15 @@ export async function handleVenues(
 		}
 		if (request.method !== "POST") return sendJson(response, 404, { error: "not found" });
 		const body = await readJson(request);
+		const preset = VENUE_PRESETS.find((candidate) => candidate.name === body.preset);
+		if (preset !== undefined) {
+			const empty = newVenue(preset);
+			const { name, dates, checked } = preset;
+			const text =
+				empty === undefined || checked === undefined ? empty : addCheckedDates(name, empty, dates, checked);
+			if (text === undefined) return sendJson(response, 400, { error: "bad venue" });
+			return sendWriteResult(response, await createFile(venuePath(vaultRoot, name), text, ledgerPath), 201);
+		}
 		const name = (stringField(body, "name") ?? "").trim().normalize("NFC");
 		const kind = body.kind === "journal" ? "journal" : "conference";
 		const text = newVenue({ name, kind, url: (stringField(body, "url") ?? "").trim() });
@@ -82,6 +97,13 @@ export async function handleVenues(
 			if (addVenueDate("x", "---\ndeadlines: []\n---\n", added) === undefined)
 				return sendJson(response, 400, { error: "bad date" });
 			return send(await editFile(file, (text) => addVenueDate(venue, text, added), ledgerPath));
+		}
+		case "POST preset": {
+			const checked = presetFor(venue)?.checked;
+			if (checked === undefined) return sendJson(response, 404, { error: "not found" });
+			const fill = (text: string) =>
+				addCheckedDates(venue, text, missingDates(parseVenue(venue, text), localDate(new Date())), checked);
+			return send(await editFile(file, fill, ledgerPath));
 		}
 		case "DELETE dates":
 			return send(await editFile(file, (text) => removeVenueDate(venue, text, dateOf(body)), ledgerPath));
