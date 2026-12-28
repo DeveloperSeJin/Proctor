@@ -114,7 +114,7 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 	);
 	return h(
 		"div",
-		null,
+		{ className: "overview" },
 		h(
 			"section",
 			{ className: "section" },
@@ -160,14 +160,14 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 						{ className: "faint" },
 						"목표가 아직 없습니다. _project.md 본문에 연구 질문·가설·기여를 적어 주세요.",
 					)
-				: h(Goals, { text: view.goals }),
+				: h(Goals, { text: withoutTitle(view.goals, view.project.title) }),
 			view.project.code.length === 0
 				? null
 				: h(
-						"p",
-						{ className: "faint small" },
-						"작업 폴더: ",
-						...view.project.code.map((folder) => h("code", { key: folder }, `${folder} `)),
+						"details",
+						{ className: "folders faint small" },
+						h("summary", null, `작업 폴더 ${view.project.code.length}개`),
+						...view.project.code.map((folder) => h("div", { key: folder, className: "path" }, folder)),
 					),
 		),
 		h(
@@ -231,6 +231,12 @@ export function RecordLine(props: { record: DayRecord }): ReactNode {
 // 목표가 길면 처음 몇 줄만 보이고 접는다 (docs/design.md 8-1: 정보는 지우지 않고 접음. 12-02 진짜 볼트의 목표가 3,800자)
 const GOAL_LINES = 12;
 
+/** 맨 앞 제목이 화면 제목과 같으면 뺀다 (바로 위에 이미 크게 있다). */
+function withoutTitle(goals: string, title: string): string {
+	const [first, ...rest] = goals.split("\n");
+	return first.replace(/^#\s+/, "").trim() === title ? rest.join("\n").trimStart() : goals;
+}
+
 function Goals(props: { text: string }): ReactNode {
 	const [all, setAll] = useState(false);
 	const lines = props.text.split("\n");
@@ -238,7 +244,7 @@ function Goals(props: { text: string }): ReactNode {
 	return h(
 		"div",
 		null,
-		h("div", { className: "md" }, ...renderMarkdown(shown)),
+		h("div", { className: "md goals" }, ...renderMarkdown(shown)),
 		lines.length > GOAL_LINES
 			? h(
 					"button",

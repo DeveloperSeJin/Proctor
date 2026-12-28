@@ -57,54 +57,26 @@ export function ProgressSection(props: {
 		progress === undefined
 			? h("p", { className: "faint" }, "최근 연구노트와 에이전트들의 답을 AI가 몇 문장으로 요약합니다.")
 			: h(
-					"ul",
-					{ className: "progress" },
-					...progress.items.map((item) =>
-						h(
-							"li",
-							{ key: `${item.at}-${item.text}` },
-							h(
-								"details",
-								null,
-								h("summary", null, ...renderInline(item.text)),
-								h("div", { className: "md quote" }, ...renderMarkdown(item.quote)),
-								h(
-									"p",
-									{ className: "faint small" },
-									...(item.note === undefined
-										? renderInline(`시킨 일: ${item.request}`)
-										: [
-												h(
-													"a",
-													{
-														key: "note",
-														className: "link",
-														href: routeHash({
-															kind: "project",
-															name: props.project,
-															tab: "notes",
-															note: item.note,
-														}),
-													},
-													`연구노트: ${item.request}`,
-												),
-											]),
-								),
-							),
-							h(
-								"div",
-								{ className: "faint small" },
-								`${item.note === undefined ? "에이전트" : "연구노트"} · ${dayOf(item.at)}`,
-							),
-						),
-					),
+					"div",
+					null,
+					// 어디서 온 문장인지는 묶음 제목으로 한 번만 적는다
+					h(ProgressGroup, {
+						label: "연구노트",
+						project: props.project,
+						items: progress.items.filter((item) => item.note !== undefined),
+					}),
+					h(ProgressGroup, {
+						label: "에이전트",
+						project: props.project,
+						items: progress.items.filter((item) => item.note === undefined),
+					}),
 				),
 		progress === undefined
 			? null
 			: h(
 					"p",
 					{ className: "faint small" },
-					`위 일정과 할 일은 볼트 그대로이고, 문장들은 AI가 연구노트와 에이전트들의 답을 요약했습니다 · ${ago(progress.written)}. 틀릴 수 있으니 문장을 눌러 원문을 확인해 주세요.`,
+					`연구노트와 에이전트 문장은 AI 요약이라 틀릴 수 있습니다. 누르면 원문이 보입니다 · ${ago(progress.written)}`,
 				),
 		h(
 			"div",
@@ -124,6 +96,45 @@ export function ProgressSection(props: {
 		),
 		problem === undefined ? null : h("p", { className: "notice error" }, `요약하지 못했습니다: ${problem}`),
 		status?.result === undefined || running ? null : h("p", { className: "notice" }, summary(status.result)),
+	);
+}
+
+type ProgressItem = NonNullable<FindingsView["progress"]>["items"][number];
+
+/** 같은 곳에서 온 요약 문장들. 문장을 누르면 원문. */
+function ProgressGroup(props: { label: string; project: string; items: ProgressItem[] }): ReactNode {
+	if (props.items.length === 0) return null;
+	return h(
+		"div",
+		{ className: "progress" },
+		h("h3", null, props.label),
+		...props.items.map((item) =>
+			h(
+				"details",
+				{ key: `${item.at}-${item.text}` },
+				h(
+					"summary",
+					null,
+					h("span", { className: "grow" }, ...renderInline(item.text)),
+					h("span", { className: "faint small" }, dayOf(item.at)),
+				),
+				h("div", { className: "md quote" }, ...renderMarkdown(item.quote)),
+				item.note === undefined
+					? h("p", { className: "faint small quote-from" }, ...renderInline(`시킨 일: ${item.request}`))
+					: h(
+							"p",
+							{ className: "small quote-from" },
+							h(
+								"a",
+								{
+									className: "link",
+									href: routeHash({ kind: "project", name: props.project, tab: "notes", note: item.note }),
+								},
+								`연구노트: ${item.request}`,
+							),
+						),
+			),
+		),
 	);
 }
 
