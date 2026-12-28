@@ -18,9 +18,10 @@ import { isSafeProjectName } from "../vault/project-view.ts";
 import { buildToday, localDate } from "../vault/today.ts";
 import { defaultLedgerPath } from "../vault/tracked-write.ts";
 import { watchVault } from "../vault/watch.ts";
-import { listAgents } from "../work/agents.ts";
+import { ClaudeTurns } from "../work/claude-turns.ts";
 import { workHomesFromEnv } from "../work/homes.ts";
 import { runningRuns } from "../work/running.ts";
+import { handleAgents } from "./agent-routes.ts";
 import { type Engine, type EngineEvent, type EngineOptions, startEngine } from "./engine.ts";
 import { FindingsJobs, handleFindings, scheduleFindings } from "./findings-routes.ts";
 import { handleGitHub } from "./github-routes.ts";
@@ -71,6 +72,7 @@ export async function startServer(options: ServerOptions): Promise<{ close: () =
 		stops: [],
 		venueChecks: undefined,
 		stopVenues: () => {},
+		turns: new ClaudeTurns(() => sharedServersFromEnv(process.env)),
 		watch: new ServerWatch(),
 		screens: new Set(),
 	};
@@ -90,6 +92,7 @@ export async function startServer(options: ServerOptions): Promise<{ close: () =
 			for (const stop of state.stops) stop();
 			state.stopVenues();
 			state.engine?.dispose();
+			state.turns.dispose();
 			server.closeAllConnections();
 			await new Promise<void>((done) => server.close(() => done()));
 		},
@@ -191,6 +194,8 @@ interface ServerState {
 	/** 학회 공식 사이트 확인. 볼트가 있을 때만 */
 	venueChecks: VenueChecks | undefined;
 	stopVenues: () => void;
+	/** 웹에서 Claude 세션에 보낸 말들 */
+	turns: ClaudeTurns;
 	watch: ServerWatch;
 	/** 지금 붙어 있는 화면들 */
 	screens: Set<Screen>;
@@ -292,18 +297,18 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 			return postChat(request, response, state);
 		case "POST /api/answer":
 			return postAnswer(request, response, state);
-		case "GET /api/agents": {
-			const context = workContext(state);
-			if (context === undefined) return sendJson(response, 200, { agents: [], unreachable: [], servers: [] });
-			if (state.options.work?.daily === true) void state.watch.refresh(context.servers, Date.now());
-			return sendJson(response, 200, await listAgents({ ...context, now: new Date() }));
-		}
 		case "POST /api/work/collect": {
 			const context = workContext(state);
 			if (context === undefined) return sendJson(response, 400, { error: "no vault" });
 			return postCollect(request, response, context);
 		}
 		default:
+			if (/^\/api\/agents(?:\/|$)/.test(path)) {
+				const context = workContext(state);
+				if (context !== undefined && path === "/api/agents" && state.options.work?.daily === true)
+					void state.watch.refresh(context.servers, Date.now());
+				return handleAgents(request, response, path, context, state.turns);
+			}
 			if (path.startsWith("/api/github/")) {
 				const project = decodeURIComponent(path.slice("/api/github/".length));
 				const context = workContext(state);

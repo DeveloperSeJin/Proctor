@@ -1,11 +1,15 @@
 /// <reference lib="dom" />
-// 에이전트 칸: 연구원님이 켜 둔 AI 에이전트마다 한 줄 (연구원님 차례가 먼저). 누르면 시킨 일과 마지막 답을 모두 보인다. 읽기만 한다.
-import { createElement as h, type ReactNode, useEffect, useState } from "react";
+// 에이전트 칸: 연구원님이 켜 둔 AI 에이전트마다 한 줄 (연구원님 차례가 먼저). 누르면 시킨 일과 마지막 답을 모두 보이고, Claude 세션이면 말을 보낼 수 있다.
+import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
 import type { AgentList, AgentState, AgentStatus } from "../../work/agents.ts";
-import { fetchAgents } from "./api.ts";
+import type { TurnView } from "../../work/claude-turns.ts";
+import { SendForm, TurnStatus } from "./agent-turn.ts";
+import { fetchAgents, fetchTurns } from "./api.ts";
 import { renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 
 const REFRESH_MS = 10_000;
+// 보낸 일이 도는 동안은 답과 허락 요청이 곧 보이게
+const TURN_REFRESH_MS = 1500;
 
 const STATE_LABEL: Record<AgentState, string> = {
 	asking: "연구원님 차례",
@@ -43,6 +47,19 @@ export function AgentsSection(props: {
 		};
 	}, []);
 
+	const [turns, setTurns] = useState<TurnView[]>([]);
+	const loadTurns = useCallback(() => {
+		fetchTurns().then(setTurns, () => {});
+	}, []);
+	const running = turns.filter((turn) => turn.state === "running").length;
+	useEffect(() => {
+		loadTurns();
+		// 도는 일이 끝나면 새 답이 있는 목록도 바로 다시 읽는다
+		fetchAgents().then(setList, () => {});
+		const timer = setInterval(loadTurns, running > 0 ? TURN_REFRESH_MS : REFRESH_MS);
+		return () => clearInterval(timer);
+	}, [loadTurns, running]);
+
 	const agents = (list?.agents ?? []).filter(
 		(agent) => props.project === undefined || agent.project === props.project,
 	);
@@ -62,6 +79,8 @@ export function AgentsSection(props: {
 			h(AgentLine, {
 				key: agent.id,
 				agent,
+				turn: turnOf(agent, turns, list?.agents ?? []),
+				onChanged: loadTurns,
 				// 프로젝트 화면에서는 이름을 되풀이하지 않는다
 				project:
 					props.project !== undefined
@@ -82,8 +101,22 @@ export function AgentsSection(props: {
 	);
 }
 
-function AgentLine(props: { agent: AgentStatus; project: string | undefined }): ReactNode {
-	const { agent } = props;
+/** 이 줄에 보일 보낸 말. 이어받은 새 세션이 목록에 나타나면 그쪽 줄에만 보인다. */
+function turnOf(agent: AgentStatus, turns: TurnView[], agents: AgentStatus[]): TurnView | undefined {
+	return turns.find(({ sessionId, agentId }) =>
+		agents.some((other) => other.id === sessionId) ? sessionId === agent.id : agentId === agent.id,
+	);
+}
+
+function AgentLine(props: {
+	agent: AgentStatus;
+	project: string | undefined;
+	turn: TurnView | undefined;
+	onChanged: () => void;
+}): ReactNode {
+	const { agent, turn, onChanged } = props;
+	const isRunning = turn?.state === "running";
+	const state: AgentState = !isRunning ? agent.state : turn.asks.length > 0 ? "asking" : "working";
 	const place = [
 		props.project,
 		agent.tool,
@@ -94,9 +127,9 @@ function AgentLine(props: { agent: AgentStatus; project: string | undefined }): 
 		// 서버는 보고 있을 때 1분마다 본다. 그사이 바뀌었을 수 있다
 		agent.server === undefined ? undefined : `${ago(agent.server.checked)} 확인`,
 	];
-	return h(
+	const details = h(
 		"details",
-		{ className: "agent" },
+		null,
 		h(
 			"summary",
 			null,
@@ -104,7 +137,7 @@ function AgentLine(props: { agent: AgentStatus; project: string | undefined }): 
 				"span",
 				{ className: "row" },
 				h("span", { className: "title clip" }, ...renderFirstLine(agent.title)),
-				h("span", { className: agent.state === "asking" ? "pill turn" : "faint small" }, STATE_LABEL[agent.state]),
+				h("span", { className: state === "asking" ? "pill turn" : "faint small" }, STATE_LABEL[state]),
 				h("span", { className: "grow" }),
 				h(
 					"span",
@@ -123,8 +156,10 @@ function AgentLine(props: { agent: AgentStatus; project: string | undefined }): 
 			),
 			h("p", { className: "faint small" }, agent.state === "asking" ? "물어본 것" : "마지막 답"),
 			h("div", { className: "md" }, ...renderMarkdown(agent.answer ?? "아직 답이 없습니다")),
+			isRunning ? null : h(SendForm, { agent, onSent: onChanged }),
 		),
 	);
+	return h("div", { className: "agent" }, details, turn === undefined ? null : h(TurnStatus, { turn, onChanged }));
 }
 
 export function ago(at: string): string {

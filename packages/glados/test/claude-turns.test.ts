@@ -1,0 +1,128 @@
+// Claude 세션에 말 보내기 시험: 진짜 claude 대신 같은 JSON 줄로 말하는 가짜를 켠다.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { describe, it } from "node:test";
+import { ClaudeTurns, type TurnTarget, type TurnView } from "../src/work/claude-turns.ts";
+
+// 받은 말의 줄마다 Bash 호출 하나: 규칙 확인(hook) → 막히지 않으면 허락 요청. 결과를 모아 답한다
+const FAKE = `
+const lines = require("node:readline").createInterface({ input: process.stdin });
+const out = (message) => console.log(JSON.stringify(message));
+const waiting = new Map();
+let next = 0;
+const ask = (request) => new Promise((resolve) => {
+	const request_id = "r" + next++;
+	waiting.set(request_id, resolve);
+	out({ type: "control_request", request_id, request });
+});
+lines.on("line", async (line) => {
+	const message = JSON.parse(line);
+	if (message.type === "control_response") return waiting.get(message.response.request_id)(message.response.response);
+	if (message.type === "control_request" && message.request.subtype === "interrupt")
+		return out({ type: "result", subtype: "error_during_execution", is_error: true });
+	if (message.type !== "user") return;
+	out({ type: "system", subtype: "init", session_id: process.argv.includes("--fork-session") ? "new" : "old" });
+	const said = [];
+	for (const [index, text] of message.message.content.split("\\n").entries()) {
+		const tool_use_id = "t" + index;
+		if (text.startsWith("?")) {
+			const questions = [{ question: text, options: [{ label: "A" }, { label: "B" }] }];
+			const reply = await ask({ subtype: "can_use_tool", tool_name: "AskUserQuestion", input: { questions }, tool_use_id });
+			said.push(JSON.stringify(reply.updatedInput?.answers));
+			continue;
+		}
+		const input = { command: text };
+		const gate = await ask({ subtype: "hook_callback", callback_id: "gate", input: { tool_name: "Bash", tool_input: input, tool_use_id } });
+		if (gate.hookSpecificOutput?.permissionDecision === "deny") { said.push("blocked"); continue; }
+		said.push((await ask({ subtype: "can_use_tool", tool_name: "Bash", input, tool_use_id })).behavior);
+	}
+	out({ type: "assistant", message: { content: [{ type: "text", text: said.join(" ") }] } });
+	out({ type: "result", subtype: "success", is_error: false, result: "" });
+});
+lines.on("close", () => process.exit(0));
+`;
+
+const target: TurnTarget = {
+	id: "old",
+	tool: "Claude Code",
+	place: undefined,
+	server: undefined,
+	cwd: ".",
+	state: "closed",
+};
+
+function start(): { turns: ClaudeTurns; args: string[][] } {
+	const args: string[][] = [];
+	const turns = new ClaudeTurns(
+		() => ["gpu1"],
+		(_target, given) => {
+			args.push(given);
+			return spawn(process.execPath, ["-e", FAKE, "--", ...given]);
+		},
+	);
+	return { turns, args };
+}
+
+/** 보낸 말이 그 모습이 될 때까지 기다린다. */
+async function until(turns: ClaudeTurns, ready: (view: TurnView) => boolean): Promise<TurnView> {
+	for (let tries = 0; tries < 500; tries++) {
+		const view = turns.list().at(-1);
+		if (view !== undefined && ready(view)) return view;
+		await new Promise((done) => setTimeout(done, 10));
+	}
+	throw new Error(`timed out: ${JSON.stringify(turns.list())}`);
+}
+const asking = (text: string) => (view: TurnView) => view.asks[0]?.title.includes(text) === true;
+const ended = (view: TurnView) => view.state !== "running";
+
+describe("ClaudeTurns", () => {
+	it("asks before each command and still asks for irreversible ones after 'allow all'", async () => {
+		const { turns, args } = start();
+		assert.equal(turns.send(target, "ls\ncat a\nrm a\nssh gpu1 'kill 3'\nssh gpu1 'bash run_all.sh'"), undefined);
+		assert.equal(turns.send(target, "또"), "already running");
+		const [first] = (await until(turns, asking("ls"))).asks;
+		assert.equal(turns.answer(first.id, "없는 답"), false);
+		assert.equal(turns.answer(first.id, "이번 답 동안 모두 허락"), true);
+		const [remove] = (await until(turns, asking("rm a"))).asks;
+		assert.deepEqual(remove.options, ["실행하지 않음", "실행"]);
+		turns.answer(remove.id, "실행하지 않음");
+		const [run] = (await until(turns, asking("run_all.sh"))).asks;
+		assert.match(run.title, /공유 서버 gpu1/);
+		turns.answer(run.id, "실행");
+		const view = await until(turns, ended);
+		assert.equal(view.state, "done");
+		assert.equal(view.lines.at(-1)?.text, "allow allow deny blocked allow");
+		assert.ok(!args[0].includes("--fork-session"));
+	});
+
+	it("continues an open session in a new one, and passes on the answer to a question", async () => {
+		const { turns } = start();
+		turns.send({ ...target, state: "idle" }, "?어느 것");
+		const [ask] = (await until(turns, asking("어느 것"))).asks;
+		turns.answer(ask.id, "B");
+		const view = await until(turns, ended);
+		assert.deepEqual([view.sessionId, view.lines.at(-1)?.text], ["new", '{"?어느 것":"B"}']);
+	});
+
+	it("stops, and reports a claude that cannot start", async () => {
+		const { turns } = start();
+		turns.send(target, "ls");
+		await until(turns, asking("ls"));
+		assert.equal(turns.stop("old"), true);
+		const stopped = await until(turns, ended);
+		assert.deepEqual([stopped.state, stopped.asks], ["stopped", []]);
+
+		const broken = new ClaudeTurns(
+			() => [],
+			() => spawn("no-such-claude-command"),
+		);
+		broken.send(target, "ls");
+		assert.match((await until(broken, ended)).error ?? "", /찾지 못했습니다/);
+	});
+
+	it("refuses Codex and server sessions", () => {
+		const { turns } = start();
+		assert.equal(turns.send({ ...target, tool: "Codex" }, "ls"), "not claude");
+		assert.equal(turns.send({ ...target, server: { alias: "gpu1", checked: "" } }, "ls"), "on a server");
+	});
+});

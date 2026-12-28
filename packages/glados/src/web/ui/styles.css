@@ -935,8 +935,35 @@ math {
 	white-space: nowrap;
 }
 
-.agent[open] .preview {
+.agent details[open] .preview {
 	display: none;
+}
+
+.agent-turn {
+	margin: 8px 0 8px 1.5em;
+	padding-left: 12px;
+	border-left: 2px solid var(--cobalt);
+}
+
+.turn-lines {
+	max-height: 40vh;
+	margin: 8px 0;
+	overflow-y: auto;
+}
+
+/* 허락할 명령이나 파일 글이 길어도 버튼이 보이게 */
+.agent-turn .ask .text {
+	max-height: 40vh;
+	overflow-y: auto;
+}
+
+.agent-send {
+	margin-top: 12px;
+}
+
+.agent-send textarea {
+	width: 100%;
+	resize: vertical;
 }
 
 .agent-talk {

@@ -1,6 +1,6 @@
 # GLaDOS — Claude Code 작업 규칙
 
-이 저장소는 Pi(earendil-works/pi, MIT)의 포크다. **GLaDOS** = 연구원님 컴퓨터에서 도는 연구 기록 매니저 (11-30). 실험·코딩·논문 읽기는 연구원님이 다른 AI(Claude Code, Codex, 로컬 모델)에게 직접 맡기고, GLaDOS는 그 작업과 결과를 Obsidian 볼트(연구 기록)에 모아 정리한다. GLaDOS는 직접 실험하지 않고 일을 나눠 맡기지도 않는다.
+이 저장소는 Pi(earendil-works/pi, MIT)의 포크다. **GLaDOS** = 연구원님 컴퓨터에서 도는 연구 기록 매니저 (11-30). 실험·코딩·논문 읽기는 연구원님이 다른 AI(Claude Code, Codex, 로컬 모델)에게 직접 맡기고, GLaDOS는 그 작업과 결과를 Obsidian 볼트(연구 기록)에 모아 정리한다. GLaDOS는 직접 실험하지 않고 스스로 일을 나눠 맡기지도 않는다. 연구원님이 웹에서 적은 말은 Claude 세션에 보낸다 (12-28, `docs/plan.md` 4장 21번).
 
 설계와 결정은 모두 `docs/`(한국어)에 있다. 새 작업을 시작하면 `docs/README.md` → `docs/plan.md` 순서로 읽고, 맡은 일에 맞는 문서를 더 읽는다.
 

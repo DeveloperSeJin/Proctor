@@ -11,6 +11,7 @@ import type { SeenTask, TaskChange } from "../../vault/task-edit.ts";
 import type { TaskPriority, TaskStatus } from "../../vault/tasks.ts";
 import type { TodayData } from "../../vault/today.ts";
 import type { AgentList } from "../../work/agents.ts";
+import type { TurnView } from "../../work/claude-turns.ts";
 import type { CollectResult } from "../../work/collect.ts";
 import type { RunningRun } from "../../work/running.ts";
 import type { EngineEvent } from "../engine.ts";
@@ -313,6 +314,40 @@ export async function fetchAgents(): Promise<AgentList> {
 	const response = await fetch("/api/agents");
 	if (!response.ok) throw new Error(`agents: ${response.status}`);
 	return (await response.json()) as AgentList;
+}
+
+/** 웹에서 에이전트에게 보낸 말들. */
+export async function fetchTurns(): Promise<TurnView[]> {
+	const response = await fetch("/api/agents/turns");
+	if (!response.ok) throw new Error(`turns: ${response.status}`);
+	return (await response.json()) as TurnView[];
+}
+
+const SEND_ERRORS: Record<string, string> = {
+	"already running": "이 세션은 앞에 보낸 일을 하는 중입니다. 끝난 뒤에 보내거나 [멈추기]를 눌러 주세요.",
+	"no such agent": "이 세션을 찾지 못했습니다.",
+};
+
+async function postAgent(path: string, body: object): Promise<void> {
+	const response = await fetch(`/api/agents/${path}`, jsonRequest("POST", body));
+	if (response.ok) return;
+	const { error } = (await response.json()) as { error?: string };
+	throw new Error(SEND_ERRORS[error ?? ""] ?? error ?? "이미 끝난 일입니다.");
+}
+
+/** Claude 세션에 말을 보낸다. 답은 fetchTurns로 본다. */
+export function sendToAgent(id: string, text: string): Promise<void> {
+	return postAgent("send", { id, text });
+}
+
+/** 에이전트의 허락 카드에 답한다. */
+export function answerAgent(id: string, choice: string): Promise<void> {
+	return postAgent("answer", { id, choice });
+}
+
+/** 보낸 일을 멈춘다. */
+export function stopAgent(id: string): Promise<void> {
+	return postAgent("stop", { id });
 }
 
 /** GitHub 칸. refresh면 GitHub에서 새로 읽는다. */

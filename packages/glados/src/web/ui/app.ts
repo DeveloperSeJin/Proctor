@@ -3,6 +3,7 @@
 // JSX 없이 React.createElement(h)로 쓴다 (저장소의 루트 검사가 JSX를 받지 않음).
 import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type EngineStatus, fetchToday, followEvents, sendAnswer, sendChat, type TodayResponse } from "./api.ts";
+import { AskCard } from "./ask-card.ts";
 import { applyEvent, type ChatEntry, type ChatState, EMPTY_CHAT, type PendingAsk, removeAsk } from "./chat.ts";
 import { DocumentScreen } from "./document-screen.ts";
 import { renderInline, renderMarkdown } from "./markdown.ts";
@@ -272,38 +273,6 @@ function EntryView(props: { entry: ChatEntry }): ReactNode {
 		case "notice":
 			return h("p", { className: `notice ${entry.level}` }, entry.text);
 	}
-}
-
-// 카드가 뜬 직후 잘못 누르지 않게 누름을 받지 않는 시간 (docs/design.md 7장)
-const ASK_GUARD_MS = 800;
-
-/** 허락 카드 (코발트 테두리). 확장이 준 첫 선택지가 처음 자리다 ("실행하지 않음"). */
-function AskCard(props: { ask: PendingAsk; onAnswer: (ask: PendingAsk, choice: string) => void }): ReactNode {
-	const { ask } = props;
-	const [first, ...rest] = ask.options;
-	const choose = (choice: string) => {
-		if (Date.now() - ask.shownAt < ASK_GUARD_MS) return;
-		props.onAnswer(ask, choice);
-	};
-	return h(
-		"div",
-		{ className: "ask" },
-		h("div", { className: "text" }, ask.title),
-		h(
-			"div",
-			{ className: "buttons" },
-			first === undefined
-				? null
-				: h(
-						"button",
-						{ type: "button", className: "secondary", autoFocus: true, onClick: () => choose(first) },
-						first,
-					),
-			...rest.map((option) =>
-				h("button", { key: option, type: "button", className: "decide", onClick: () => choose(option) }, option),
-			),
-		),
-	);
 }
 
 function InputBar(props: {
