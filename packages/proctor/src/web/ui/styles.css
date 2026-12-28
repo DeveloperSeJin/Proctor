@@ -1788,28 +1788,43 @@ html:has(.screensaver) {
 
 .figure {
 	display: flex;
-	flex-direction: column-reverse;
+	flex-direction: column;
+	align-items: flex-start;
 	padding: 0 24px;
+	border: none;
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	text-align: left;
+}
+
+button.figure:is(:hover, :focus-visible) .label {
+	color: var(--cobalt);
+	text-decoration: underline;
+}
+
+.today .section {
+	scroll-margin-top: 20px;
+	outline: none;
 }
 
 .figure + .figure {
 	border-left: 1px solid var(--line);
 }
 
-.figure dt {
+.figure .label {
 	color: var(--faint);
 	font-size: 14px;
 }
 
-.figure dd {
-	margin: 0;
+.figure .value {
 	font-size: 30px;
 	font-weight: 700;
 	line-height: 1.2;
 	font-variant-numeric: lining-nums tabular-nums;
 }
 
-.figure.none dd {
+.figure.none .value {
 	color: var(--faint);
 	font-weight: 400;
 }

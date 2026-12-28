@@ -11,6 +11,8 @@ interface UnfoldProps {
 	/** 요소 이름 (기본 div) */
 	as?: "div" | "section";
 	className?: string;
+	/** 이 칸으로 내려갈 때 찾는 이름 */
+	id?: string;
 	/** 이것이 바뀔 때만 움직인다. 1분마다 다시 읽는 것 등에는 움직이지 않게 */
 	state: string | number | boolean;
 	children?: ReactNode;
@@ -101,8 +103,8 @@ export class Unfold extends Component<UnfoldProps> {
 	}
 
 	render(): ReactNode {
-		const { as = "div", className, children } = this.props;
-		return h(as, { className, ref: this.box }, children);
+		const { as = "div", className, id, children } = this.props;
+		return h(as, { className, id, tabIndex: id === undefined ? undefined : -1, ref: this.box }, children);
 	}
 }
 

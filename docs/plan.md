@@ -136,7 +136,8 @@
 25. **12-28: 이름을 GLaDOS에서 Proctor로 바꾸고, 비꼬는 말투를 없앰** (연구원님 결정). 문서의 옛 기록에 나오는 이름도 Proctor로 바꿔 적음 (v0 폴더 등 진짜 경로는 그대로)
     - 명령 `proctor`, 폴더 `packages/proctor`, 환경 변수 `PROCTOR_…`. 옛 이름은 `packages/proctor/src/old-names.ts` 한 곳에서 이어 읽음: `GLADOS_…` 환경 변수, `~/.glados` 폴더(있으면 계속 씀. `~/.proctor`로 이름을 바꾸면 그쪽), 감시 에이전트의 `~/.glados-agent`
     - 볼트와 세션에 남은 표시(`%% glados:start`, `glados-N` 할 일 번호, `(GLaDOS)` 단계, `[GLaDOS에서 보냄]`)도 읽음. 새로 쓰는 것은 모두 Proctor
-    - 아직 옛 이름: GitHub 저장소, 이 컴퓨터의 저장소 폴더, WSL에서 도는 감시 에이전트(`~/.glados-agent/glados_agent.py`), 볼트의 GLaDOS 프로젝트
+    - 같은 날 GitHub 저장소, 이 컴퓨터의 저장소 폴더, 볼트의 프로젝트 이름도 바꿈. 볼트의 `code:`에는 지난 세션을 찾게 옛 폴더 경로도 함께 둠
+    - 아직 옛 이름: WSL에서 도는 감시 에이전트(`~/.glados-agent/glados_agent.py`)와 WSL의 옛 저장소 폴더
 
 ## 5. 아직 정할 것
 

@@ -79,7 +79,7 @@
   - pytest 임시 폴더 경로가 김 (`C:\Users\Public\Documents\ESTsoft\CreatorTemp`)
   - Windows Terminal에서 한글 조합이 깨지기 쉬움 (화면을 다시 그리면 조합이 깨짐)
 - 볼트 경로는 OS마다 설정 (Research PM 기본 `~/research-vault`). 노트북과는 Syncthing으로 동기화했었음. Proctor는 웹의 설정 화면이나 환경 변수 `PROCTOR_VAULT`로 정함
-- 12-25: 개발 저장소는 연구원님 PC의 Windows `D:\workspace\code\GLaDOS` (연구원님 결정). 11-28~12-25에는 WSL(Ubuntu-24.04) `~/workspace/code/GLaDOS`에서 개발했음
+- 12-25: 개발 저장소는 연구원님 PC의 Windows `D:\workspace\code\Proctor` (연구원님 결정, 12-28까지 폴더 이름은 `GLaDOS`). 11-28~12-25에는 WSL(Ubuntu-24.04) `~/workspace/code/GLaDOS`에서 개발했음
   - Node.js 22.24.0을 winget으로 설치 (`OpenJS.NodeJS.22`). `npm ci --ignore-scripts` → `npm run build` → `npm run check`
   - `npm run build`는 그날의 모델 목록을 새로 받는다 (`packages/ai/src/providers/data/`, git에 없음). 12-25 목록에는 옛 모델이 빠져 Pi 시험의 타입 검사가 깨져서, 11-28 목록을 WSL 저장소에서 가져옴. 목록을 새로 받지 않으려면 `packages/ai`에서 `npm run build:offline`
 - 공유 서버 별칭은 저장소에 박지 않고 웹의 설정 화면이나 환경 변수 `PROCTOR_SHARED_SERVERS`(쉼표로 구분, 예: `gpu1,gpu2`)로

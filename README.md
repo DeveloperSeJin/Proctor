@@ -51,8 +51,8 @@ flowchart TB
 You need [Node.js](https://nodejs.org) 22.19 or newer, git, and a folder for your vault.
 
 ```bash
-git clone https://github.com/DeveloperSeJin/GLaDOS.git
-cd GLaDOS
+git clone https://github.com/DeveloperSeJin/Proctor.git
+cd Proctor
 npm ci --ignore-scripts
 npm run build
 ./proctor

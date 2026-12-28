@@ -37,12 +37,16 @@ export function TodayView(props: { data: TodayResponse }): ReactNode {
 		{ className: "overview today" },
 		h("h1", null, dateTitle(today.date)),
 		h(
-			"dl",
+			"div",
 			{ className: "figures" },
-			h(Figure, { label: t`돌고 있는 실험`, value: running.length }),
-			h(Figure, { label: t`남은 할 일`, value: today.tasks.length }),
-			h(Figure, { label: t`마감 지남`, value: overdue }),
-			h(Figure, { label: t`2주 안 일정`, value: today.events.length }),
+			h(Figure, {
+				label: t`돌고 있는 실험`,
+				value: running.length,
+				to: running.length > 0 ? RUNNING_ID : undefined,
+			}),
+			h(Figure, { label: t`남은 할 일`, value: today.tasks.length, to: TASKS_ID }),
+			h(Figure, { label: t`마감 지남`, value: overdue, to: overdue > 0 ? TASKS_ID : undefined }),
+			h(Figure, { label: t`2주 안 일정`, value: today.events.length, to: EVENTS_ID }),
 		),
 		h(ActivitySection, { refreshKey: props.data }),
 		limits.length === 0
@@ -69,20 +73,38 @@ export function TodayView(props: { data: TodayResponse }): ReactNode {
 	);
 }
 
-/** 위쪽의 숫자 하나. 0이면 흐리게. */
-function Figure(props: { label: string; value: number }): ReactNode {
-	return h(
-		"div",
-		{ className: props.value === 0 ? "figure none" : "figure" },
-		h("dt", null, props.label),
-		h("dd", null, props.value),
-	);
+// 위쪽 숫자를 누르면 내려갈 칸
+const RUNNING_ID = "today-running";
+const TASKS_ID = "today-tasks";
+const EVENTS_ID = "today-events";
+
+/** 위쪽의 숫자 하나. 누르면 to 칸으로 내려간다 (갈 곳이 없으면 글만). 0이면 흐리게. */
+function Figure(props: { label: string; value: number; to: string | undefined }): ReactNode {
+	const { to } = props;
+	const className = props.value === 0 ? "figure none" : "figure";
+	const inside = [
+		h("span", { key: "value", className: "value" }, props.value),
+		h("span", { key: "label", className: "label" }, props.label),
+	];
+	return to === undefined
+		? h("div", { className }, inside)
+		: h("button", { type: "button", className, onClick: () => goToSection(to) }, inside);
+}
+
+/** 그 칸으로 내려가고 테두리를 잠깐 밝힌다. 맨 아래 칸은 화면 위까지 오지 못해, 어느 칸인지 보이게. */
+function goToSection(id: string): void {
+	const section = document.getElementById(id);
+	if (section === null) return;
+	const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	section.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+	section.focus({ preventScroll: true });
+	section.animate({ borderColor: ["var(--cobalt)", "var(--cobalt)", "var(--line)"] }, 1600);
 }
 
 function RunningSection(props: { running: RunningRun[]; projects: { name: string; title: string }[] }): ReactNode {
 	return h(
 		"section",
-		{ className: "section" },
+		{ className: "section", id: RUNNING_ID, tabIndex: -1 },
 		h("h2", null, t`돌고 있는 것`),
 		...props.running.map((run) =>
 			h(
@@ -120,7 +142,7 @@ function TaskSection(props: { tasks: TodayTask[] }): ReactNode {
 	const shown = all ? props.tasks : props.tasks.slice(0, FIRST_TASKS);
 	return h(
 		Unfold,
-		{ as: "section", className: "section", state: all },
+		{ as: "section", className: "section", id: TASKS_ID, state: all },
 		h("h2", null, t`할 일`),
 		props.tasks.length === 0 ? h("p", { className: "faint" }, t`끝나지 않은 할 일이 없습니다.`) : null,
 		...shown.map((task, index) => h(TaskRow, { key: `${task.project}-${index}`, task })),
@@ -159,7 +181,7 @@ function EventSection(props: {
 		name === undefined ? t`볼트` : (props.projects.find((project) => project.name === name)?.title ?? name);
 	return h(
 		"section",
-		{ className: "section" },
+		{ className: "section", id: EVENTS_ID, tabIndex: -1 },
 		h("h2", null, t`일정`),
 		props.events.length === 0 ? h("p", { className: "faint" }, t`앞으로 2주 동안 일정이 없습니다.`) : null,
 		...props.events.map((event, index) =>
