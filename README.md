@@ -29,7 +29,7 @@ You run the experiments with Claude Code and Codex. GLaDOS reads what those agen
 - **Talk to them from the browser.** Pick an open session or start a new one, type, and press Enter. Requests for permission come back as cards. If the session is open in another window, you answer them there.
 - **Get a daily work log.** Sessions, experiment runs, git commits and pull requests become one Markdown page per project per day.
 - **Keep results traceable.** Reported results are copied word for word. In the progress summary, every sentence shows its source, and a sentence with a number that is not in its source is dropped.
-- **Write notes and plan.** Research notes have a calendar, LaTeX, pasted images and autosave. Tasks and events sit next to them.
+- **Write notes and plan.** Research notes have a calendar, LaTeX and pasted images. Tasks and events sit next to them.
 - **Track conference deadlines.** Pick a venue and link it to a project. GLaDOS can check the official site once a day for new dates.
 - **Ask about your records.** Chat in the browser or the terminal with the model you choose, including a small local one.
 

@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 // 프로젝트 · 연구노트 탭 (docs/design.md 8-2): 달력(노트 수만큼 점, 일정 있는 날 테두리) + 고른 날의 노트·하루 기록·일정,
-// 새 노트 쓰기, 노트 열어 고치기(자동 저장)와 버리기. 그사이 Obsidian에서 바뀌었으면 저장하지 않고 알린다. 이미지를 붙여 넣으면 attachments/에 저장하고 ![[파일]]로 넣는다.
+// 새 노트 쓰기, 노트 열어 고치기([저장]을 눌러야 저장)와 버리기. 그사이 Obsidian에서 바뀌었으면 저장하지 않고 알린다. 이미지를 붙여 넣으면 attachments/에 저장하고 ![[파일]]로 넣는다.
 
 import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { say, t } from "../../language.ts";
@@ -8,10 +8,10 @@ import { occurrencesBetween } from "../../vault/calendar.ts";
 import type { Note, NoteSummary } from "../../vault/notes.ts";
 import type { ProjectView } from "../../vault/project-view.ts";
 import { createNote, deleteNote, fetchNote, imageUrl, saveNote, uploadImage } from "./api.ts";
-import { AutoSaver, type SaveState } from "./auto-save.ts";
 import { addMonths, dateTitle, monthCells, monthTitle, todayLocal, weekdayNames } from "./dates.ts";
 import { EventList } from "./events.ts";
 import { hasLatex, imagesIn, renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
+import { draftOf, hasDrafts, keepDraft, NoteSaver, type SaveState } from "./note-save.ts";
 import { goBack, routeHash, useVisitDay } from "./route.ts";
 import { moveScreen, type ScreenMove } from "./screen-move.ts";
 import { Unfold } from "./unfold.ts";
@@ -214,6 +214,11 @@ export function NewNoteForm(props: {
 	);
 }
 
+/** 저장하지 않은 노트가 있으면, 창을 닫기 전에 브라우저가 묻게 한다. */
+function warnUnsaved(event: BeforeUnloadEvent): void {
+	if (hasDrafts()) event.preventDefault();
+}
+
 /** 앞머리(날짜·프로젝트)를 뺀 본문. */
 function noteBody(text: string): string {
 	return text.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
@@ -221,7 +226,8 @@ function noteBody(text: string): string {
 
 const SAVE_LABEL: Record<SaveState["kind"], string> = {
 	saved: "저장됨",
-	dirty: "저장 중",
+	dirty: "저장하지 않음",
+	saving: "저장 중",
 	changed: "저장하지 않음",
 	failed: "저장하지 못함",
 };
@@ -233,29 +239,41 @@ interface PasteEvent {
 	preventDefault: () => void;
 }
 
-/** 노트 하나. 그린 모습으로 열리고(빈 노트는 바로 고치기) [수정]을 누르면 글을 고친다. 고치다 잠시 멈추면 저장하고(auto-save.ts), 고치지 않는 동안 볼트에서 바뀌면 새 글을 보인다. */
+/** 노트 하나. 그린 모습으로 열리고(빈 노트는 바로 고치기) [수정]을 누르면 글을 고친다. [저장]을 눌러야 저장하고(note-save.ts), 고치지 않는 동안 볼트에서 바뀌면 새 글을 보인다. */
 function NoteScreen(props: { name: string; file: string; view: ProjectView; onClose: () => void }): ReactNode {
 	const { name, file } = props;
-	const saver = useRef<AutoSaver | undefined>(undefined);
+	const saver = useRef<NoteSaver | undefined>(undefined);
 	const [text, setText] = useState("");
 	const [state, setState] = useState<SaveState | undefined>(undefined);
 	const [missing, setMissing] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [editing, setEditing] = useState(false);
 	const [deleting, setDeleting] = useState(false);
+	const [closing, setClosing] = useState(false);
 	const open = useCallback(
 		(note: Note) => {
 			if (saver.current === undefined && noteBody(note.content).trim() === "") setEditing(true);
-			saver.current = new AutoSaver(note, (content, hash) => saveNote(name, file, content, hash), setState);
-			setText(note.content);
-			setState({ kind: "saved" });
+			// 전에 저장하지 않고 다른 화면으로 갔으면 그 글을 이어서 고친다
+			const draft = draftOf(name, file);
+			saver.current = new NoteSaver(
+				draft?.note ?? note,
+				(content, hash) => saveNote(name, file, content, hash),
+				setState,
+			);
+			saver.current.edit(draft?.text ?? note.content);
+			setText(draft?.text ?? note.content);
+			if (draft !== undefined) setEditing(true);
 			setError(undefined);
 		},
 		[name, file],
 	);
 	const load = () =>
 		fetchNote(name, file).then(
-			(note) => (note === undefined ? setMissing(true) : open(note)),
+			(note) => {
+				keepDraft(name, file, undefined);
+				if (note === undefined) setMissing(true);
+				else open(note);
+			},
 			(reason: unknown) => setError(t`읽지 못했습니다: ${String(reason)}`),
 		);
 	// 볼트가 바뀔 때마다 view가 새로 온다. 고치던 글이 있으면 건드리지 않는다 (저장할 때 부딪힘을 안다)
@@ -263,7 +281,7 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 		let current = true;
 		fetchNote(name, file).then(
 			(note) => {
-				if (!current || saver.current?.unsaved === true) return;
+				if (!current || saver.current?.draft !== undefined) return;
 				if (note === undefined) return setMissing(true);
 				setMissing(false);
 				if (note.hash !== saver.current?.hash) open(note);
@@ -276,20 +294,12 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 			current = false;
 		};
 	}, [name, file, open, props.view]);
-	// 다른 화면으로 가면 남은 글을 저장하고, 창을 닫으려 하면 브라우저가 한 번 묻게 한다
-	useEffect(() => {
-		const warn = (event: BeforeUnloadEvent) => {
-			if (saver.current?.unsaved === true) event.preventDefault();
-		};
-		window.addEventListener("beforeunload", warn);
-		return () => {
-			window.removeEventListener("beforeunload", warn);
-			void saver.current?.flush();
-		};
-	}, []);
+	// 이 노트를 떠나 있어도 남은 글이 있으면 묻게, 떼지 않는다 (같은 함수라 한 번만 붙는다)
+	useEffect(() => window.addEventListener("beforeunload", warnUnsaved), []);
 	const change = (next: string) => {
 		setText(next);
 		saver.current?.edit(next);
+		keepDraft(name, file, saver.current?.draft);
 	};
 	const paste = (event: PasteEvent) => {
 		const image = [...event.clipboardData.files].find((pasted) => pasted.type.startsWith("image/"));
@@ -305,22 +315,22 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 			(reason: unknown) => setError(t`이미지를 붙이지 못했습니다: ${String(reason)}`),
 		);
 	};
-	const close = async () => {
-		await saver.current?.flush();
-		if (saver.current?.unsaved !== true) props.onClose();
+	const discard = () => {
+		keepDraft(name, file, undefined);
+		props.onClose();
 	};
 	const save = async () => {
-		await saver.current?.flush();
-		if (saver.current?.unsaved !== true) setEditing(false);
+		setClosing(false);
+		await saver.current?.save();
+		keepDraft(name, file, saver.current?.draft);
+		if (saver.current?.draft === undefined) setEditing(false);
 	};
 	const remove = async () => {
 		setDeleting(false);
-		// 고치던 글까지 함께 휴지통에 남게 먼저 저장한다
-		await saver.current?.flush();
-		if (saver.current === undefined || saver.current.unsaved) return;
+		if (saver.current === undefined) return;
 		try {
 			const result = await deleteNote(name, file, saver.current.hash);
-			if (result.kind === "ok") props.onClose();
+			if (result.kind === "ok") discard();
 			else setError(t`그사이 볼트에서 이 노트가 바뀌어 지우지 않았습니다. 바뀐 글을 확인하고 다시 눌러 주세요.`);
 		} catch (reason) {
 			setError(t`지우지 못했습니다: ${String(reason)}`);
@@ -333,10 +343,9 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 			t`이 노트가 볼트에 없습니다.`,
 			h("button", { type: "button", className: "link", onClick: props.onClose }, t` 돌아가기`),
 		);
-	const stuck = state?.kind === "changed" || state?.kind === "failed";
 	return h(
 		Unfold,
-		{ className: "note-form", state: `${editing} ${deleting}` },
+		{ className: "note-form", state: `${editing} ${deleting} ${closing}` },
 		// 제목과 버튼은 긴 노트를 내려도 위에 붙어 있다
 		h(
 			"div",
@@ -347,7 +356,16 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 				: null,
 			// 볼 때는 [수정], 고치는 중에는 같은 자리에 [저장]만 보인다
 			editing
-				? h("button", { type: "button", className: "secondary", onClick: () => void save() }, t`저장`)
+				? h(
+						"button",
+						{
+							type: "button",
+							className: "secondary",
+							disabled: state?.kind === "saving",
+							onClick: () => void save(),
+						},
+						t`저장`,
+					)
 				: h(
 						"button",
 						{
@@ -412,10 +430,32 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 		h(
 			"div",
 			{ className: "note-foot" },
-			h("button", { type: "button", className: "secondary", onClick: () => void close() }, t`닫기`),
-			stuck
-				? h("button", { type: "button", className: "link", onClick: props.onClose }, t`저장하지 않고 닫기`)
-				: null,
+			...(closing
+				? [
+						h("span", { key: "ask", className: "small" }, t`저장하지 않은 글이 있습니다. 닫으면 사라집니다.`),
+						h(
+							"button",
+							{ key: "discard", type: "button", className: "secondary", onClick: discard },
+							t`저장하지 않고 닫기`,
+						),
+						h(
+							"button",
+							{ key: "stay", type: "button", className: "link", onClick: () => setClosing(false) },
+							t`계속 고치기`,
+						),
+					]
+				: [
+						h(
+							"button",
+							{
+								key: "close",
+								type: "button",
+								className: "secondary",
+								onClick: () => (saver.current?.draft === undefined ? discard() : setClosing(true)),
+							},
+							t`닫기`,
+						),
+					]),
 		),
 	);
 }

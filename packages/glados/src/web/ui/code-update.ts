@@ -5,6 +5,7 @@ import { createElement as h, type ReactNode, useEffect, useState } from "react";
 import { t } from "../../language.ts";
 import type { CodeEvent } from "../code-watch.ts";
 import { applyCode } from "./api.ts";
+import { hasDrafts } from "./note-save.ts";
 
 const CHECK_MS = 1000;
 
@@ -21,7 +22,7 @@ export function CodeUpdate(props: { code: CodeEvent | undefined; hasChat: boolea
 	useEffect(() => {
 		if (!isOld) return;
 		const reload = () => {
-			if (applying || (!hasChat && !isTyping())) location.reload();
+			if (applying || (!hasChat && !isTyping() && !hasDrafts())) location.reload();
 		};
 		reload();
 		const timer = setInterval(reload, CHECK_MS);

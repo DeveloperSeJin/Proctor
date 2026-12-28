@@ -261,6 +261,8 @@ export const ENGLISH: Record<string, string> = {
 		"This note changed in the vault (e.g. in Obsidian) meanwhile, so it was not saved. Your text is still in the box above. ",
 	"볼트 판 다시 읽기 (고친 글은 사라짐)": "Reload the vault version (loses your text)",
 	"저장하지 않고 닫기": "Close without saving",
+	"저장하지 않은 글이 있습니다. 닫으면 사라집니다.": "You have unsaved text. Closing discards it.",
+	"계속 고치기": "Keep editing",
 
 	// 할 일 (project-tasks.ts)
 	"진행 중": "In progress",

@@ -80,7 +80,7 @@ cd packages/glados && npm test
 | `src/web/security.ts` | 접근 규칙: 토큰(주소 → 쿠키) + Host·Origin 검사 (`docs/design.md` 10장) |
 | `src/web/engine.ts` | 서버 안의 Pi 세션 하나 + GLaDOS 확장. 답·도구·허락 요청을 화면 사건으로 |
 | `src/web/settings.ts` | 설정 화면 데이터 (보기만) |
-| `src/web/ui/` | 화면 (React, JSX 없이 `createElement`). `app.ts` 뼈대·대화, `today-screen.ts` 오늘, `project*.ts` 프로젝트 탭, `search-screen.ts` 검색, `document-screen.ts` 볼트의 글 읽기, `settings-screen.ts` 설정, `auto-save.ts` 연구노트 자동 저장, `screen-move.ts` 화면이 넘어가는 움직임, `unfold.ts` 칸이 열리고 닫히는 움직임, `route.ts` 주소(`#/p/<프로젝트>/<탭>`, `#/s/<검색어>`, `#/f/<글>`, `#/settings`), `markdown.ts` 답의 마크다운을 요소로만, `math.ts` 수식(`$…$`, `$$…$$`)을 Temml로 읽어 MathML로. 서버가 켤 때 esbuild로 묶음 |
+| `src/web/ui/` | 화면 (React, JSX 없이 `createElement`). `app.ts` 뼈대·대화, `today-screen.ts` 오늘, `project*.ts` 프로젝트 탭, `search-screen.ts` 검색, `document-screen.ts` 볼트의 글 읽기, `settings-screen.ts` 설정, `note-save.ts` 연구노트 저장([저장]을 누를 때만)과 저장하지 않은 글, `screen-move.ts` 화면이 넘어가는 움직임, `unfold.ts` 칸이 열리고 닫히는 움직임, `route.ts` 주소(`#/p/<프로젝트>/<탭>`, `#/s/<검색어>`, `#/f/<글>`, `#/settings`), `markdown.ts` 답의 마크다운을 요소로만, `math.ts` 수식(`$…$`, `$$…$$`)을 Temml로 읽어 MathML로. 서버가 켤 때 esbuild로 묶음 |
 | `src/language.ts`, `src/english.ts` | 화면 글의 언어. 코드에는 한국어를 적고 t`…`로 감싸면 영어를 고른 때 `english.ts`의 글로 바뀜. 빠진 글은 `test/language.test.ts`가 찾음 |
 | `src/web/ui/sidebar-toggle.ts` | 왼쪽 메뉴 접고 펴기 (단추, Ctrl+B). 접은 것은 브라우저가 기억함 |
 | `src/web/ui/screensaver.ts`, `eye.ts` | 화면 보호기: 처음 열 때 잠깐, 그리고 설정한 시간(기본 5분, 0 = 끔) 동안 아무것도 하지 않으면 GLaDOS의 눈을 보임. 여기저기를 보고 깜박이며, GLaDOS가 일할 때는 고리가 빨리 돎 |
