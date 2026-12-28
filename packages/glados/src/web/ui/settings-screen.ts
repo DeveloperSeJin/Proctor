@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 // 설정 화면 (docs/design.md 8-2): 모델·볼트·작업 기록·서버·접속. 저장하면 다시 켜지 않아도 바로 적용된다.
 import { createElement as h, type ReactNode, useEffect, useState } from "react";
+import { MAX_SCREENSAVER_MINUTES } from "../../screensaver-minutes.ts";
 import type { Settings } from "../../settings-file.ts";
 import type { SettingsView } from "../settings.ts";
 import { type EngineStatus, fetchSettings, saveSettings } from "./api.ts";
@@ -18,7 +19,7 @@ type ListField = "otherHomes" | "agentServers" | "sharedServers" | "webHosts";
 const NOTHING_TYPED: Record<ListField, string> = { otherHomes: "", agentServers: "", sharedServers: "", webHosts: "" };
 
 /** 설정 화면. */
-export function SettingsScreen(props: { engine: EngineStatus }): ReactNode {
+export function SettingsScreen(props: { engine: EngineStatus; onShowSaver: () => void }): ReactNode {
 	const [view, setView] = useState<SettingsView | undefined>(undefined);
 	const [draft, setDraft] = useState<Settings | undefined>(undefined);
 	// 추가 칸에 적고 있는 글. [추가]를 누르지 않고 저장해도 함께 저장한다
@@ -113,6 +114,34 @@ export function SettingsScreen(props: { engine: EngineStatus }): ReactNode {
 				...models.map((model) => h("option", { key: model, value: model }, model)),
 			),
 			props.engine.message === undefined ? null : h("p", { className: "notice error" }, props.engine.message),
+		),
+		h(
+			Field,
+			{
+				title: "화면 보호기",
+				state: settings.screensaverMinutes === 0 ? "꺼짐" : `${settings.screensaverMinutes}분`,
+			},
+			h(
+				"div",
+				{ className: "add" },
+				h("input", {
+					type: "number",
+					min: 0,
+					max: MAX_SCREENSAVER_MINUTES,
+					step: 1,
+					required: true,
+					"aria-label": "화면 보호기가 뜨기까지의 분",
+					value: Number.isNaN(draft.screensaverMinutes) ? "" : draft.screensaverMinutes,
+					// 다 지운 칸은 0(끔)이 아니라 빈 칸으로 둔다
+					onChange: (event: Change) => change({ screensaverMinutes: Number.parseInt(event.target.value, 10) }),
+				}),
+				h("button", { type: "button", className: "secondary", onClick: props.onShowSaver }, "지금 보기"),
+			),
+			h(
+				"p",
+				{ className: "faint small" },
+				"이만큼(분) 아무것도 하지 않으면 뜹니다. GLaDOS를 처음 열 때도 잠깐 뜹니다. 0이면 둘 다 끕니다.",
+			),
 		),
 		h(
 			Field,

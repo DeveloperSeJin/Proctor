@@ -18,6 +18,7 @@ import type { CodeEvent } from "../code-watch.ts";
 import type { EngineEvent } from "../engine.ts";
 import type { FindingsView } from "../findings-routes.ts";
 import type { GitHubView } from "../github-routes.ts";
+import type { ScreensaverEvent } from "../server.ts";
 import type { SettingsView } from "../settings.ts";
 import type { VenueCheck } from "../venue-checks.ts";
 import type { VenuesView } from "../venue-routes.ts";
@@ -34,7 +35,12 @@ export type TodayResponse =
 	| { vault: "ok"; today: TodayData; running: { runs: RunningRun[]; limits: string[] }; engine: EngineStatus };
 
 /** SSE로 오는 사건: 엔진 사건 + 엔진 상태(붙을 때, 켜졌을 때) + 볼트가 바뀜 + GLaDOS 코드가 바뀜. */
-export type StreamEvent = EngineEvent | ({ type: "engine" } & EngineStatus) | { type: "vault" } | CodeEvent;
+export type StreamEvent =
+	| EngineEvent
+	| ({ type: "engine" } & EngineStatus)
+	| { type: "vault" }
+	| CodeEvent
+	| ScreensaverEvent;
 
 /** 오늘 데이터를 받는다. */
 export async function fetchToday(): Promise<TodayResponse> {
@@ -258,6 +264,7 @@ export async function fetchSettings(): Promise<SettingsView> {
 }
 
 const SETTING_NAME: Record<string, string> = {
+	screensaverMinutes: "화면 보호기 시간은 0부터 1440까지의 분으로 적어 주세요",
 	model: "모델",
 	vault: "볼트 폴더를 찾지 못했습니다",
 	otherHomes: "홈 폴더",

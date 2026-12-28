@@ -11,6 +11,7 @@ import { build } from "esbuild";
 import { defaultGitHubDir } from "../github/activity.ts";
 import { githubFromEnv } from "../github/client.ts";
 import { sharedServersFromEnv } from "../irreversible.ts";
+import { isScreensaverMinutes, SCREENSAVER_MINUTES } from "../screensaver-minutes.ts";
 import { searchVault } from "../search/search.ts";
 import { readVaultDocument } from "../search/vault-files.ts";
 import { agentServersFromEnv } from "../servers/agent-runs.ts";
@@ -56,6 +57,8 @@ export interface ServerOptions {
 	work: (Omit<WorkContext, "vaultRoot" | "ledgerPath"> & { daily: boolean }) | undefined;
 	/** 학회 공식 사이트를 하루 한 번 저절로 확인할지와, 결과를 둘 파일 */
 	venueCheck: { auto: boolean; statePath: string };
+	/** 화면 보호기가 뜨기까지의 분. 없으면 기본값, 0 = 끔 */
+	screensaverMinutes?: number;
 	/** 화면에서 바꾼 설정을 둘 파일과, 저장한 뒤 설정을 다시 만드는 함수. 없으면 화면에서 바꾸지 못한다 */
 	settings?: { path: string; reread: () => ServerOptions };
 	/** 이 프로그램을 새 코드로 다시 켠다. 토큰을 넘겨 열린 화면이 그대로 이어진다. 없으면(start.mjs로 켜지 않음) 서버 코드는 다시 켜야 적용된다 */
@@ -221,10 +224,20 @@ function applyOptions(state: ServerState, next: ServerOptions): void {
 	}
 	if (differs(work)) startWork(state);
 	if (differs(({ vaultRoot, venueCheck }) => [vaultRoot, venueCheck])) startVenueChecks(state);
+	for (const screen of state.screens) screen.write(screensaverEvent(state));
+}
+
+/** 화면이 화면 보호기 시간을 아는 길: 처음 열 때는 HTML에, 바뀌면 이 사건으로. */
+export interface ScreensaverEvent {
+	type: "screensaver";
+	minutes: number;
+}
+
+function screensaverEvent(state: ServerState): ScreensaverEvent {
+	return { type: "screensaver", minutes: state.options.screensaverMinutes ?? SCREENSAVER_MINUTES };
 }
 
 interface Assets {
-	html: string;
 	js: string;
 	css: string;
 	mathFont: Uint8Array;
@@ -257,7 +270,9 @@ interface ServerState {
 
 /** 사건 줄(SSE)에 붙은 화면 하나. */
 interface Screen {
-	write: (event: EngineEvent | CodeEvent | { type: "vault" } | ({ type: "engine" } & EngineStatus)) => void;
+	write: (
+		event: EngineEvent | CodeEvent | ScreensaverEvent | { type: "vault" } | ({ type: "engine" } & EngineStatus),
+	) => void;
 	unsubscribe: (() => void) | undefined;
 	end: () => void;
 }
@@ -287,8 +302,11 @@ async function buildAssets(): Promise<Assets> {
 		readFile(math("Temml.woff2")),
 	]);
 	const css = `${mathCss}\n${ourCss}`;
-	const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GLaDOS</title><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>`;
-	return { html, js: result.outputFiles[0].text, css, mathFont };
+	return { js: result.outputFiles[0].text, css, mathFont };
+}
+
+function page(screensaverMinutes: number): string {
+	return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GLaDOS</title><link rel="stylesheet" href="/app.css"></head><body><div id="root" data-screensaver="${screensaverMinutes}"></div><script type="module" src="/app.js"></script></body></html>`;
 }
 
 async function handle(request: IncomingMessage, response: ServerResponse, state: ServerState): Promise<void> {
@@ -325,7 +343,7 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 	const key = `${request.method} ${path}`;
 	switch (key) {
 		case "GET /":
-			return sendText(response, 200, "text/html; charset=utf-8", state.assets.html);
+			return sendText(response, 200, "text/html; charset=utf-8", page(screensaverEvent(state).minutes));
 		case "GET /app.js":
 			return sendText(response, 200, "text/javascript; charset=utf-8", state.assets.js);
 		case "GET /app.css":
@@ -427,6 +445,7 @@ async function sendSettings(response: ServerResponse, state: ServerState): Promi
 			sharedServers: sharedServersFromEnv(process.env),
 			agentServers: options.work?.servers.map((server) => server.alias) ?? [],
 			webHosts: options.access.allowedHosts.filter((host) => !local.includes(host)),
+			screensaverMinutes: screensaverEvent(state).minutes,
 		},
 		homes,
 		githubSent: options.work?.github?.sent,
@@ -488,6 +507,7 @@ function streamEvents(request: IncomingMessage, response: ServerResponse, state:
 	};
 	state.screens.add(screen);
 	screen.write(codeEvent(state));
+	screen.write(screensaverEvent(state));
 	followEngine(screen, state);
 	const stopWatching =
 		state.options.vaultRoot === undefined
@@ -545,6 +565,7 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv, saved
 	const model = (saved ? undefined : values.model) ?? env.GLADOS_MODEL;
 	const daily = (saved || !values["no-daily"]) && env.GLADOS_DAILY !== "off";
 	const port = Number(values.port);
+	const minutes = Number(env.GLADOS_SCREENSAVER ?? SCREENSAVER_MINUTES);
 	const extraHosts = (env.GLADOS_WEB_HOSTS ?? "")
 		.split(",")
 		.map((host) => host.trim().toLowerCase())
@@ -569,6 +590,7 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv, saved
 			daily,
 		},
 		venueCheck: { auto: env.GLADOS_VENUE_CHECK !== "off", statePath: defaultVenueChecksPath() },
+		screensaverMinutes: isScreensaverMinutes(minutes) ? minutes : SCREENSAVER_MINUTES,
 	};
 }
 

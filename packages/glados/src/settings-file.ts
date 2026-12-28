@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { isScreensaverMinutes, SCREENSAVER_MINUTES } from "./screensaver-minutes.ts";
 
 /** 화면에서 바꿀 수 있는 설정 전부. 화면은 늘 전부를 한 번에 저장한다. */
 export interface Settings {
@@ -24,6 +25,8 @@ export interface Settings {
 	agentServers: string[];
 	/** 127.0.0.1 말고 화면을 열 수 있는 주소들 */
 	webHosts: string[];
+	/** 화면 보호기가 뜨기까지 가만히 둘 분. 0 = 끔 */
+	screensaverMinutes: number;
 }
 
 /** 설정 파일 자리. */
@@ -51,18 +54,20 @@ export function savedEnv(path: string): Record<string, string> {
 		GLADOS_SHARED_SERVERS: settings.sharedServers.join(","),
 		GLADOS_AGENT_SERVERS: settings.agentServers.join(","),
 		GLADOS_WEB_HOSTS: settings.webHosts.join(","),
+		GLADOS_SCREENSAVER: String(settings.screensaverMinutes),
 	};
 }
 
 /** 밖에서 온 값(화면, 파일)이 설정 모양이면 다듬어서, 아니면 undefined. */
 export function readSettings(value: unknown): Settings | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	// venueCheck는 나중에 생겨, 전에 저장한 파일에는 없다
+	// venueCheck와 screensaverMinutes는 나중에 생겨, 전에 저장한 파일에는 없다
 	const {
 		model,
 		vault,
 		daily,
 		venueCheck = true,
+		screensaverMinutes = SCREENSAVER_MINUTES,
 		otherHomes,
 		sharedServers,
 		agentServers,
@@ -70,7 +75,7 @@ export function readSettings(value: unknown): Settings | undefined {
 	} = value as Record<string, unknown>;
 	const lists = [otherHomes, sharedServers, agentServers, webHosts].map(textList);
 	if (typeof model !== "string" || typeof vault !== "string" || typeof daily !== "boolean") return undefined;
-	if (typeof venueCheck !== "boolean") return undefined;
+	if (typeof venueCheck !== "boolean" || typeof screensaverMinutes !== "number") return undefined;
 	const [homes, shared, agents, hosts] = lists;
 	if (homes === undefined || shared === undefined || agents === undefined || hosts === undefined) return undefined;
 	return {
@@ -82,6 +87,7 @@ export function readSettings(value: unknown): Settings | undefined {
 		sharedServers: shared,
 		agentServers: agents,
 		webHosts: hosts.map((host) => host.toLowerCase()),
+		screensaverMinutes,
 	};
 }
 
@@ -103,6 +109,8 @@ export async function badSetting(settings: Settings): Promise<{ field: keyof Set
 		const server = settings[field].find((name) => !SERVER_NAME.test(name));
 		if (server !== undefined) return { field, value: server };
 	}
+	const minutes = settings.screensaverMinutes;
+	if (!isScreensaverMinutes(minutes)) return { field: "screensaverMinutes", value: String(minutes) };
 	const host = settings.webHosts.find((name) => !HOST.test(name));
 	return host === undefined ? undefined : { field: "webHosts", value: host };
 }

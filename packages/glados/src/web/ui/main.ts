@@ -44,4 +44,5 @@ window.addEventListener("error", (event) => showCrash(event.error ?? event.messa
 window.addEventListener("unhandledrejection", (event) => showCrash(event.reason));
 
 const root = document.getElementById("root");
-if (root !== null) createRoot(root).render(h(ErrorBoundary, null, h(App)));
+if (root !== null)
+	createRoot(root).render(h(ErrorBoundary, null, h(App, { screensaverMinutes: Number(root.dataset.screensaver) })));

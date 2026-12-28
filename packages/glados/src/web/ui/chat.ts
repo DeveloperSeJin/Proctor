@@ -32,10 +32,6 @@ export function applyEvent(state: ChatState, event: StreamEvent, now: number): C
 	switch (event.type) {
 		case "engine":
 			return { ...state, engine: { state: event.state, message: event.message } };
-		case "vault":
-		case "code":
-			// 대화와 상관없다 (app.ts가 화면을 다시 읽는다)
-			return state;
 		case "busy":
 			return { ...state, busy: true };
 		case "idle":
@@ -64,6 +60,10 @@ export function applyEvent(state: ChatState, event: StreamEvent, now: number): C
 			return { ...state, entries: [...state.entries, { kind: "notice", level: event.level, text: event.message }] };
 		case "error":
 			return { ...state, entries: [...state.entries, { kind: "notice", level: "error", text: event.message }] };
+		default:
+			// 대화와 상관없는 것(볼트, 코드, 화면 보호기)과, 이 화면보다 새 서버가 보낸 모르는 사건.
+			// 서버가 새 코드로 다시 켜지면 열려 있던 옛 화면이 새로 열리기 전에 받는다 (12-28 "reading 'length'")
+			return state;
 	}
 }
 

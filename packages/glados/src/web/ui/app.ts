@@ -12,13 +12,17 @@ import { renderInline, renderMarkdown } from "./markdown.ts";
 import { NewProjectScreen } from "./new-project.ts";
 import { ProjectScreen } from "./project.ts";
 import { type Route, routeHash, screenForModel, screenLabel, useRoute, useScrollMemory } from "./route.ts";
+import { Screensaver } from "./screensaver.ts";
 import { SearchScreen } from "./search-screen.ts";
 import { SettingsScreen } from "./settings-screen.ts";
+import { SidebarToggle, useSidebar } from "./sidebar-toggle.ts";
 import { TodayView } from "./today-screen.ts";
 import { VenuesScreen } from "./venues.ts";
 
 /** 화면 전체. */
-export function App(): ReactNode {
+export function App(props: { screensaverMinutes: number }): ReactNode {
+	const [saverMinutes, setSaverMinutes] = useState(props.screensaverMinutes);
+	const [saverPreview, setSaverPreview] = useState(0);
 	const [today, setToday] = useState<TodayResponse | undefined>(undefined);
 	const [loadError, setLoadError] = useState<string | undefined>(undefined);
 	const [chat, setChat] = useState<ChatState>(EMPTY_CHAT);
@@ -28,6 +32,7 @@ export function App(): ReactNode {
 	const [refreshKey, setRefreshKey] = useState(0);
 	const [code, setCode] = useState<CodeEvent | undefined>(undefined);
 	const route = useRoute();
+	const sidebar = useSidebar();
 	useScrollMemory();
 	const projects = today?.vault === "ok" ? today.today.projects : [];
 	const screen = screenLabel(
@@ -61,6 +66,7 @@ export function App(): ReactNode {
 				}
 				if (event.type === "ask") setChatOpen(true);
 				if (event.type === "code") setCode(event);
+				if (event.type === "screensaver") setSaverMinutes(event.minutes);
 			}, setConnected),
 		[reload],
 	);
@@ -78,8 +84,9 @@ export function App(): ReactNode {
 
 	return h(
 		"div",
-		{ className: "shell" },
+		{ className: sidebar.open ? "shell" : "shell menu-closed" },
 		h(CodeUpdate, { code, hasChat: chat.entries.length > 0 }),
+		h(SidebarToggle, { open: sidebar.open, onToggle: sidebar.toggle }),
 		h(Sidebar, { projects, route }),
 		h(
 			"main",
@@ -94,6 +101,7 @@ export function App(): ReactNode {
 				engine: chat.engine,
 				onVaultChanged: reload,
 				onAsk: chat.engine.state === "ready" ? send : undefined,
+				onShowSaver: () => setSaverPreview((count) => count + 1),
 			}),
 		),
 		h(
@@ -115,6 +123,12 @@ export function App(): ReactNode {
 						onOpen: chatOpen ? undefined : () => setChatOpen(true),
 					}),
 		),
+		h(Screensaver, {
+			minutes: saverMinutes,
+			working: chat.busy,
+			asking: chat.asks.length > 0,
+			preview: saverPreview,
+		}),
 	);
 }
 
@@ -126,6 +140,7 @@ function Screen(props: {
 	engine: EngineStatus;
 	onVaultChanged: () => void;
 	onAsk: ((text: string) => void) | undefined;
+	onShowSaver: () => void;
 }): ReactNode {
 	const { route, today, refreshKey } = props;
 	switch (route.kind) {
@@ -148,7 +163,7 @@ function Screen(props: {
 		case "document":
 			return h(DocumentScreen, { path: route.path, refreshKey });
 		case "settings":
-			return h(SettingsScreen, { engine: props.engine });
+			return h(SettingsScreen, { engine: props.engine, onShowSaver: props.onShowSaver });
 		case "venues":
 			return h(VenuesScreen, { refreshKey });
 		case "new-project":
@@ -162,7 +177,7 @@ function Sidebar(props: { projects: { name: string; title: string }[]; route: Ro
 	const { projects, route } = props;
 	return h(
 		"nav",
-		{ className: "sidebar" },
+		{ id: "sidebar", className: "sidebar" },
 		h("div", { className: "brand" }, h("span", { className: "dot" }), "GLaDOS"),
 		h(
 			"a",

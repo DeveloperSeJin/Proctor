@@ -46,6 +46,7 @@ describe("settings from the web screen", () => {
 			sharedServers: ["gpu1"],
 			agentServers: [],
 			webHosts: ["Lab.example.ts.net:8787"],
+			screensaverMinutes: 12,
 		};
 	});
 	after(async () => {
@@ -72,6 +73,9 @@ describe("settings from the web screen", () => {
 			[{ webHosts: ["http://x/"] }, "webHosts"],
 			[{ model: "none/none" }, "model"],
 			[{ daily: "yes" }, undefined],
+			[{ screensaverMinutes: -1 }, "screensaverMinutes"],
+			[{ screensaverMinutes: 1.5 }, "screensaverMinutes"],
+			[{ screensaverMinutes: null }, undefined],
 		];
 		for (const [part, field] of wrong) {
 			const { status, body } = await call("POST", "/api/settings", { ...settings, ...part });
@@ -87,6 +91,9 @@ describe("settings from the web screen", () => {
 		assert.equal((await call("GET", "/api/projects/old")).status, 404);
 		assert.deepEqual((await view()).settings.webHosts, ["lab.example.ts.net:8787"]);
 		assert.deepEqual((await view()).localHosts, localHosts(port));
+		assert.equal((await view()).settings.screensaverMinutes, 12);
+		const page = await fetch(base, { headers: { cookie: `glados_token=${token}` } });
+		assert.match(await page.text(), /data-screensaver="12"/);
 		assert.doesNotMatch(await readFile(path, "utf8"), /token/i);
 	});
 
@@ -99,5 +106,8 @@ describe("settings from the web screen", () => {
 		assert.equal(parseServerOptions(argv, saved, true).engine?.model, "c/d");
 		assert.equal(parseServerOptions(["--no-daily"], saved, true).work?.daily, true);
 		assert.equal(parseServerOptions([], env).work?.daily, false);
+		assert.equal(parseServerOptions([], {}).screensaverMinutes, 5);
+		assert.equal(parseServerOptions([], { GLADOS_SCREENSAVER: "x" }).screensaverMinutes, 5);
+		assert.equal(parseServerOptions([], { GLADOS_SCREENSAVER: "0" }).screensaverMinutes, 0);
 	});
 });

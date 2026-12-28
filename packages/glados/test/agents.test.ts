@@ -73,6 +73,26 @@ describe("readTail", () => {
 		assert.deepEqual(readTail(text).requests, ["그림 <b>8</b> 고쳐", "/goal 끝까지"]);
 	});
 
+	it("finds the command that is still running", () => {
+		const call = (answer: string, id: string, command: string, timestamp = AT) => ({
+			...assistant(),
+			timestamp,
+			message: { id: answer, content: [{ type: "tool_use", id, name: "Bash", input: { command } }] },
+		});
+		const done = (id: string) =>
+			user([{ type: "tool_result", tool_use_id: id, content: "ok" }], { origin: undefined });
+		const LATER = "2026-12-27T06:01:00.000Z";
+		const both = [user("일"), call("m1", "a", "ls"), call("m1", "b", "API_KEY=abcdef123456 sleep 600", LATER)];
+		assert.deepEqual(readTail(lines(...both, done("a"), queued("어디까지?", "human"))).doing, {
+			tool: "Bash",
+			text: "API_KEY=[가림] sleep 600",
+			since: LATER,
+		});
+		assert.equal(readTail(lines(...both, done("a"), done("b"))).doing, undefined);
+		// 중단되어 결과가 없는 것은 다음 답이 시작되면 끝난 것이다
+		assert.equal(readTail(lines(...both, call("m2", "c", "pwd"), done("c"))).doing, undefined);
+	});
+
 	it("shows a question until it is answered", () => {
 		const ask = assistant({
 			type: "tool_use",

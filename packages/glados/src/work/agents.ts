@@ -38,6 +38,17 @@ export interface AgentStatus {
 	requests: string[];
 	/** 마지막으로 시킨 뒤에 한 마지막 말. asking이면 물어본 것 */
 	answer: string | undefined;
+	/** 도는 중이면 아직 끝나지 않은 명령(도구). 이것이 끝나야 새로 보낸 말을 읽는다. Codex의 기록에는 끝난 뒤에야 남아 없다 */
+	doing?: Doing;
+}
+
+/** 끝나지 않은 도구 호출 하나. */
+export interface Doing {
+	tool: string;
+	/** 명령이나 파일, 비밀을 가린 뒤의 것 */
+	text: string;
+	/** 시작한 때 (ISO) */
+	since: string;
 }
 
 /** 에이전트들과, 읽지 못한 홈 폴더. */
@@ -330,6 +341,7 @@ async function claudeAgents(home: WorkHome, since: number): Promise<FoundAgent[]
 				at: talk.at ?? new Date(mtimeMs).toISOString(),
 				requests: talk.requests,
 				answer: state === "asking" ? (talk.question ?? talk.answer) : talk.answer,
+				doing: state === "working" ? talk.doing : undefined,
 			};
 		}),
 	);
@@ -414,6 +426,8 @@ export interface Talk {
 	answer: string | undefined;
 	/** 아직 답을 받지 못한 질문 (고르기, 계획 승인) */
 	question: string | undefined;
+	/** 아직 결과가 없는 도구 호출 중 먼저 시작한 것 */
+	doing: Doing | undefined;
 }
 
 // 세션 기록은 수십 MB까지 자라고 WSL 폴더는 읽기가 느리다. 끝에서부터, 최근 요청들이 나올 때까지만 넓혀 읽는다
@@ -457,9 +471,12 @@ export function readTail(text: string): Talk {
 		requests: [],
 		answer: undefined,
 		question: undefined,
+		doing: undefined,
 	};
 	let customTitle: string | undefined;
 	let asked: { id: unknown; text: string } | undefined;
+	// 한 답(message.id)이 도구 여럿을 함께 부를 수 있다
+	let calls: { answer: unknown; waiting: Map<unknown, Doing> } = { answer: undefined, waiting: new Map() };
 	for (const entry of jsonLines(text)) {
 		if (entry.type === "ai-title" && typeof entry.aiTitle === "string") talk.title = entry.aiTitle;
 		if (entry.type === "custom-title" && typeof entry.customTitle === "string") customTitle = entry.customTitle;
@@ -476,10 +493,20 @@ export function readTail(text: string): Talk {
 				talk.answer = undefined;
 				asked = undefined;
 			}
+			for (const part of content) if (part.type === "tool_result") calls.waiting.delete(part.tool_use_id);
 			if (content.some((part) => part.type === "tool_result" && part.tool_use_id === asked?.id)) asked = undefined;
 			continue;
 		}
+		// 다음 답이 시작됐으면 앞의 도구는 결과가 남지 않았어도(중단 등) 끝난 것이다
+		const answer = isRecord(entry.message) ? entry.message.id : undefined;
+		if (answer !== calls.answer) calls = { answer, waiting: new Map() };
 		for (const part of content) {
+			if (part.type === "tool_use")
+				calls.waiting.set(part.id, {
+					tool: String(part.name),
+					text: shorten(toolText(part.input)),
+					since: String(entry.timestamp),
+				});
 			const said = saidText(entry, part);
 			if (said !== undefined) talk.answer = shorten(said);
 			if (part.type === "tool_use" && typeof part.name === "string" && ASKING_TOOLS.has(part.name))
@@ -489,7 +516,14 @@ export function readTail(text: string): Talk {
 	talk.title = customTitle ?? talk.title;
 	if (talk.title !== undefined) talk.title = withoutMark(maskSecrets(talk.title));
 	talk.question = asked?.text;
+	talk.doing = [...calls.waiting.values()][0];
 	return talk;
+}
+
+/** 도구가 하는 일: 명령, 파일, 그 밖은 넘긴 값 그대로. */
+function toolText(input: unknown): string {
+	const main = isRecord(input) ? (input.command ?? input.file_path) : undefined;
+	return typeof main === "string" ? main : (JSON.stringify(input) ?? "");
 }
 
 function longest(texts: string[]): string | undefined {

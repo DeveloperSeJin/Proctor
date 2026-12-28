@@ -2,7 +2,7 @@
 // 에이전트 칸: 연구원님이 켜 둔 AI 에이전트마다 한 줄 (연구원님 차례가 먼저). 누르면 시킨 일과 마지막 답을 모두 보이고, 말을 보낼 수 있다.
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
 import type { TurnView } from "../../work/agent-turn.ts";
-import type { AgentList, AgentState, AgentStatus } from "../../work/agents.ts";
+import type { AgentList, AgentState, AgentStatus, Doing } from "../../work/agents.ts";
 import { AgentPicker, type Picked, PickedAgent } from "./agent-picker.ts";
 import { OpenCommand, SendForm, SessionId, TurnStatus } from "./agent-turn.ts";
 import { fetchAgents, fetchTurns } from "./api.ts";
@@ -190,6 +190,9 @@ function AgentLine(props: {
 				),
 			),
 			h("div", { className: "preview" }, ...renderFirstLine(agent.answer ?? noAnswer(agent.state))),
+			agent.doing === undefined
+				? null
+				: h("div", { className: "preview doing" }, `${doingLabel(agent.doing)} · ${agent.doing.text}`),
 		),
 		h(
 			"div",
@@ -201,11 +204,31 @@ function AgentLine(props: {
 			),
 			h("p", { className: "faint small" }, agent.state === "asking" ? "물어본 것" : "마지막 답"),
 			h("div", { className: "md" }, ...renderMarkdown(agent.answer ?? noAnswer(agent.state))),
+			agent.doing === undefined
+				? null
+				: h(
+						"div",
+						null,
+						h("p", { className: "faint small" }, `${doingLabel(agent.doing)}. 끝나야 새로 보낸 말을 읽습니다`),
+						h("pre", { className: "doing-command small" }, agent.doing.text),
+					),
 			isRunning ? null : h(OpenCommand, { agent }),
 			isRunning ? null : h(SendForm, { agent, to: { id: agent.id }, onSent: onChanged }),
 		),
 	);
 	return h("div", { className: "agent" }, details, turn === undefined ? null : h(TurnStatus, { turn, onChanged }));
+}
+
+/** "명령 도는 중 · 6분째". 명령이 아니면 도구 이름. */
+function doingLabel({ tool, since }: Doing): string {
+	const minutes = Math.floor((Date.now() - Date.parse(since)) / 60_000);
+	const time =
+		minutes < 1
+			? "방금 시작"
+			: minutes < 60
+				? `${minutes}분째`
+				: `${Math.floor(minutes / 60)}시간 ${minutes % 60}분째`;
+	return `${tool === "Bash" || tool === "PowerShell" ? "명령" : tool} 도는 중 · ${time}`;
 }
 
 /** 답이 없을 때의 글. 도는 중이면 보낸 말은 하던 명령이 끝난 뒤에야 읽힌다. */
