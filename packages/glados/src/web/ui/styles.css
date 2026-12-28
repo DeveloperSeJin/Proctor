@@ -1646,6 +1646,38 @@ button.picker-item.chosen {
 	}
 }
 
+/* 화면 안에서 열리고 닫히는 칸 (unfold.ts). 움직이는 동안만 붙는다 */
+.unfolding {
+	overflow: clip;
+	overflow-clip-margin: 4px;
+}
+
+.leaving:not(.dock) {
+	position: relative;
+}
+
+/* 접히는 글 (▸ 단추). 아직 못 하는 브라우저에서는 바로 열린다 */
+@media (prefers-reduced-motion: no-preference) {
+	details {
+		interpolate-size: allow-keywords;
+	}
+
+	details::details-content {
+		height: 0;
+		overflow: clip;
+		opacity: 0;
+		transition:
+			height 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+			opacity 0.18s ease,
+			content-visibility 0.24s allow-discrete;
+	}
+
+	details[open]::details-content {
+		height: auto;
+		opacity: 1;
+	}
+}
+
 /* 화면 보호기 (screensaver.ts). 화면 오류만 이 위에 보인다. 눈금은 오실로스코프의 것 */
 .screensaver {
 	position: fixed;

@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 // 프로젝트 · 연구노트 탭 (docs/design.md 8-2): 달력(노트 수만큼 점, 일정 있는 날 테두리) + 고른 날의 노트·하루 기록·일정,
 // 새 노트 쓰기, 노트 열어 고치기(자동 저장)와 버리기. 그사이 Obsidian에서 바뀌었으면 저장하지 않고 알린다. 이미지를 붙여 넣으면 attachments/에 저장하고 ![[파일]]로 넣는다.
+
 import { createElement as h, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { occurrencesBetween } from "../../vault/calendar.ts";
 import type { Note, NoteSummary } from "../../vault/notes.ts";
@@ -11,6 +12,15 @@ import { addMonths, dateTitle, monthCells, todayLocal } from "./dates.ts";
 import { EventList } from "./events.ts";
 import { hasLatex, imagesIn, renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 import { goBack, routeHash, useVisitDay } from "./route.ts";
+import { moveScreen, type ScreenMove } from "./screen-move.ts";
+import { Unfold } from "./unfold.ts";
+
+type Editing = { kind: "new" } | { kind: "open"; file: string };
+
+function editingMove(from: Editing | undefined, to: Editing | undefined): ScreenMove {
+	if (to === undefined) return "back";
+	return from === undefined ? "forward" : "switch";
+}
 
 /** 연구노트 탭. note가 있으면 그 노트를 연 채로 시작한다. onChanged는 쓴 뒤 볼트를 다시 읽는다. */
 export function NotesTab(props: {
@@ -22,9 +32,11 @@ export function NotesTab(props: {
 	const today = todayLocal();
 	const [selected, setSelected] = useVisitDay(today);
 	const [month, setMonth] = useState(selected.slice(0, 7));
-	const [editing, setEditing] = useState<{ kind: "new" } | { kind: "open"; file: string } | undefined>(
+	const [editing, showEditing] = useState<Editing | undefined>(
 		props.note === undefined ? undefined : { kind: "open", file: props.note },
 	);
+	// 달력과 노트는 주소가 같지만 다른 화면처럼 넘어간다
+	const setEditing = (next: Editing | undefined) => moveScreen(editingMove(editing, next), () => showEditing(next));
 	const notesOn = (date: string) => props.view.notes.filter((note) => note.date === date);
 	const events = occurrencesBetween(props.view.events, `${month}-01`, `${month}-31`);
 	const close = () => {
@@ -69,8 +81,8 @@ export function NotesTab(props: {
 			),
 		),
 		h(
-			"div",
-			{ className: "calendar" },
+			Unfold,
+			{ className: "calendar", state: month },
 			...["일", "월", "화", "수", "목", "금", "토"].map((day) => h("div", { key: day, className: "weekday" }, day)),
 			...monthCells(month).map((date, index) =>
 				date === undefined
@@ -87,8 +99,8 @@ export function NotesTab(props: {
 			),
 		),
 		h(
-			"section",
-			{ className: "section day-box" },
+			Unfold,
+			{ as: "section", className: "section day-box", state: selected },
 			h("h2", null, dateTitle(selected)),
 			...notesOn(selected).map((note) =>
 				h(NoteLine, { key: note.file, note, onOpen: () => setEditing({ kind: "open", file: note.file }) }),
@@ -322,8 +334,8 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 		);
 	const stuck = state?.kind === "changed" || state?.kind === "failed";
 	return h(
-		"div",
-		{ className: "note-form" },
+		Unfold,
+		{ className: "note-form", state: `${editing} ${deleting}` },
 		// 제목과 버튼은 긴 노트를 내려도 위에 붙어 있다
 		h(
 			"div",

@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 // 학회 화면(모든 학회·저널)과 프로젝트 개요의 "타겟 학회" 칸. 날짜는 볼트 40_Venues/의 앞머리에 적힌다.
+
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
 import { presetFor, VENUE_PRESETS } from "../../vault/venue-presets.ts";
 import type { Venue, VenueDate } from "../../vault/venues.ts";
@@ -9,6 +10,7 @@ import { changeVenue, checkVenue, createPresetVenue, createVenue, fetchVenues, t
 import { dayOf, daysUntil, todayLocal } from "./dates.ts";
 import { renderInline } from "./markdown.ts";
 import { routeHash } from "./route.ts";
+import { Unfold } from "./unfold.ts";
 
 /** 학회 데이터와, 쓰고 나서 다시 읽는 함수. refreshKey가 바뀌면 다시 읽는다. */
 function useVenues(refreshKey: unknown): {
@@ -43,8 +45,8 @@ export function VenuesScreen(props: { refreshKey: number }): ReactNode {
 	const [adding, setAdding] = useState(false);
 	if (view === undefined) return h("p", { className: "faint" }, message ?? "읽는 중");
 	return h(
-		"div",
-		null,
+		Unfold,
+		{ state: `${adding} ${view.venues.map((venue) => venue.name).join("\n")}` },
 		h("h1", null, "학회"),
 		h(
 			"p",
@@ -108,8 +110,8 @@ export function TargetSection(props: { project: string; targets: string[]; onCha
 				)
 			: change("POST", name);
 	return h(
-		"section",
-		{ className: "section" },
+		Unfold,
+		{ as: "section", className: "section", state: targets.join("\n") },
 		h("h2", null, "타겟 학회"),
 		targets.length === 0 ? h("p", { className: "faint" }, "묶은 학회가 없습니다.") : null,
 		...targets.map((name) => {
@@ -237,8 +239,8 @@ function VenueCard(props: {
 	const button = (label: string, onClick: () => void, className = "secondary") =>
 		h("button", { type: "button", className, onClick }, label);
 	return h(
-		"section",
-		{ className: "section venue" },
+		Unfold,
+		{ as: "section", className: "section venue", state: `${adding} ${deleting} ${venue.dates.length}` },
 		h(
 			"div",
 			{ className: "row venue-head" },
@@ -317,8 +319,8 @@ function DateList(props: { venue: Venue; onDelete?: (date: VenueDate) => void })
 	const line = (date: VenueDate, index: number) =>
 		h(DateLine, { key: `${index}-${date.date}-${date.name}`, date, today, onDelete: props.onDelete });
 	return h(
-		"div",
-		null,
+		Unfold,
+		{ state: props.venue.dates.length },
 		coming.length > 0
 			? null
 			: h(
@@ -343,8 +345,8 @@ function DateLine(props: { date: VenueDate; today: string; onDelete?: (date: Ven
 	const link = (label: string, onClick: () => void) =>
 		h("button", { key: label, type: "button", className: "link", onClick }, label);
 	return h(
-		"div",
-		{ className: "row" },
+		Unfold,
+		{ className: "row", state: asking },
 		h("span", { className: "date" }, date.end === undefined ? date.date : `${date.date} ~ ${date.end}`),
 		h("span", { className: "title" }, ...renderInline(date.name)),
 		h("span", { className: "pill" }, countdown(date, today)),

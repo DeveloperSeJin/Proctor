@@ -17,6 +17,7 @@ import { SearchScreen } from "./search-screen.ts";
 import { SettingsScreen } from "./settings-screen.ts";
 import { SidebarToggle, useSidebar } from "./sidebar-toggle.ts";
 import { TodayView } from "./today-screen.ts";
+import { Unfold } from "./unfold.ts";
 import { VenuesScreen } from "./venues.ts";
 
 /** 화면 전체. */
@@ -105,8 +106,8 @@ export function App(props: { screensaverMinutes: number }): ReactNode {
 			}),
 		),
 		h(
-			"div",
-			{ className: "dock" },
+			Unfold,
+			{ className: "dock", state: chatOpen },
 			chatOpen ? h(ChatPanel, { chat, screen, onClose: () => setChatOpen(false), onAnswer: answer }) : null,
 			// 검색 화면에서는 검색 상자가 입력창이다 (docs/design.md 8-1)
 			route.kind === "search"

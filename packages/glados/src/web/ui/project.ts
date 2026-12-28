@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 // 프로젝트 화면 (docs/design.md 8-2): 이름·태그 + 탭(개요 · 할 일 · 연구노트). 개요는 이 파일, 나머지 탭은 project-tasks.ts·project-notes.ts.
+
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
 import { addDays, occurrencesBetween } from "../../vault/calendar.ts";
 import type { DayRecord, ProjectTask, ProjectView } from "../../vault/project-view.ts";
@@ -14,6 +15,7 @@ import { NewNoteForm, NotesTab } from "./project-notes.ts";
 import { TasksTab } from "./project-tasks.ts";
 import { goBack, type ProjectTab, replaceRoute, routeHash, TABS, tabLabel } from "./route.ts";
 import { byDue, STATUS_ICON } from "./task-display.ts";
+import { Unfold } from "./unfold.ts";
 import { TargetSection } from "./venues.ts";
 
 /** 프로젝트 화면. refreshKey가 바뀌면(GLaDOS 답이 끝남 등) 볼트를 다시 읽는다. */
@@ -201,8 +203,8 @@ function RecordSection(props: { records: DayRecord[] }): ReactNode {
 	const [all, setAll] = useState(false);
 	const shown = all ? props.records : props.records.slice(0, RECENT_RECORDS);
 	return h(
-		"section",
-		{ className: "section" },
+		Unfold,
+		{ as: "section", className: "section", state: all },
 		h("h2", null, "작업 기록"),
 		props.records.length === 0
 			? h("p", { className: "faint" }, "작업 기록이 없습니다. 오늘 화면에서 모을 수 있습니다.")
@@ -242,8 +244,8 @@ function Goals(props: { text: string }): ReactNode {
 	const lines = props.text.split("\n");
 	const shown = all ? props.text : lines.slice(0, GOAL_LINES).join("\n");
 	return h(
-		"div",
-		null,
+		Unfold,
+		{ state: all },
 		h("div", { className: "md goals" }, ...renderMarkdown(shown)),
 		lines.length > GOAL_LINES
 			? h(

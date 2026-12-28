@@ -80,7 +80,7 @@ cd packages/glados && npm test
 | `src/web/security.ts` | 접근 규칙: 토큰(주소 → 쿠키) + Host·Origin 검사 (`docs/design.md` 10장) |
 | `src/web/engine.ts` | 서버 안의 Pi 세션 하나 + GLaDOS 확장. 답·도구·허락 요청을 화면 사건으로 |
 | `src/web/settings.ts` | 설정 화면 데이터 (보기만) |
-| `src/web/ui/` | 화면 (React, JSX 없이 `createElement`). `app.ts` 뼈대·대화, `today-screen.ts` 오늘, `project*.ts` 프로젝트 탭, `search-screen.ts` 검색, `document-screen.ts` 볼트의 글 읽기, `settings-screen.ts` 설정, `auto-save.ts` 연구노트 자동 저장, `screen-move.ts` 화면이 넘어가는 움직임, `route.ts` 주소(`#/p/<프로젝트>/<탭>`, `#/s/<검색어>`, `#/f/<글>`, `#/settings`), `markdown.ts` 답의 마크다운을 요소로만, `math.ts` 수식(`$…$`, `$$…$$`)을 Temml로 읽어 MathML로. 서버가 켤 때 esbuild로 묶음 |
+| `src/web/ui/` | 화면 (React, JSX 없이 `createElement`). `app.ts` 뼈대·대화, `today-screen.ts` 오늘, `project*.ts` 프로젝트 탭, `search-screen.ts` 검색, `document-screen.ts` 볼트의 글 읽기, `settings-screen.ts` 설정, `auto-save.ts` 연구노트 자동 저장, `screen-move.ts` 화면이 넘어가는 움직임, `unfold.ts` 칸이 열리고 닫히는 움직임, `route.ts` 주소(`#/p/<프로젝트>/<탭>`, `#/s/<검색어>`, `#/f/<글>`, `#/settings`), `markdown.ts` 답의 마크다운을 요소로만, `math.ts` 수식(`$…$`, `$$…$$`)을 Temml로 읽어 MathML로. 서버가 켤 때 esbuild로 묶음 |
 | `src/web/ui/sidebar-toggle.ts` | 왼쪽 메뉴 접고 펴기 (단추, Ctrl+B). 접은 것은 브라우저가 기억함 |
 | `src/web/ui/screensaver.ts`, `eye.ts` | 화면 보호기: 처음 열 때 잠깐, 그리고 설정한 시간(기본 5분, 0 = 끔) 동안 아무것도 하지 않으면 GLaDOS의 눈을 보임. 여기저기를 보고 깜박이며, GLaDOS가 일할 때는 고리가 빨리 돎 |
 | `src/web/ui/markdown.ts`, `math.ts`, `latex.ts` | 화면의 모든 글에 적용: 마크다운, 수식(`$…$`, `\(…\)`, `\[…\]`, `equation` 등, `$` 없이 적은 `\lambda=0`), LaTeX 표(`table`·`tabular`). 읽지 못하면 쓰인 그대로 보임 |

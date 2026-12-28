@@ -1,11 +1,13 @@
 /// <reference lib="dom" />
 // 에이전트 옆의 +: 서버 » 프로그램 » 세션(또는 새 세션 » 폴더)을 옆으로 차례로 열어 고르고, 고른 세션에 말을 보낸다.
+
 import { createElement as h, type ReactNode, useEffect, useRef, useState } from "react";
 import type { AgentChoices, AgentPlace, AgentStatus, NewSession } from "../../work/agents.ts";
 import { SendForm, SessionId } from "./agent-turn.ts";
 import { ago, noAnswer, placeParts, STATE_LABEL } from "./agents-section.ts";
 import { fetchAgentChoices, fetchAgentPlaces } from "./api.ts";
 import { renderFirstLine, renderInline } from "./markdown.ts";
+import { Unfold } from "./unfold.ts";
 
 /** 고른 것: 있는 세션, 또는 새 세션을 켤 폴더. */
 export type Picked = { kind: "session"; agent: AgentStatus } | { kind: "new"; place: string; folder: NewSession };
@@ -39,26 +41,30 @@ export function AgentPicker(props: {
 		"div",
 		{ className: "picker", ref: root },
 		h(
-			"button",
-			{
-				type: "button",
-				className: "plus",
-				"aria-label": "세션을 골라 말 보내기",
-				title: "세션을 골라 말 보내기",
-				"aria-expanded": isOpen,
-				onClick: () => setOpen(!isOpen),
-			},
-			h("svg", { viewBox: "0 0 24 24", "aria-hidden": true }, h("path", { d: "M12 5.5v13M5.5 12h13" })),
+			Unfold,
+			{ state: isOpen },
+			h(
+				"button",
+				{
+					type: "button",
+					className: "plus",
+					"aria-label": "세션을 골라 말 보내기",
+					title: "세션을 골라 말 보내기",
+					"aria-expanded": isOpen,
+					onClick: () => setOpen(!isOpen),
+				},
+				h("svg", { viewBox: "0 0 24 24", "aria-hidden": true }, h("path", { d: "M12 5.5v13M5.5 12h13" })),
+			),
+			isOpen
+				? h(PickerMenu, {
+						...props,
+						onPick: (picked: Picked) => {
+							setOpen(false);
+							props.onPick(picked);
+						},
+					})
+				: null,
 		),
-		isOpen
-			? h(PickerMenu, {
-					...props,
-					onPick: (picked: Picked) => {
-						setOpen(false);
-						props.onPick(picked);
-					},
-				})
-			: null,
 	);
 }
 

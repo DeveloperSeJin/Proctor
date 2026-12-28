@@ -6,6 +6,7 @@ import { addEvent, deleteEvent, type SaveResult } from "./api.ts";
 import { todayLocal, weekdayName } from "./dates.ts";
 import { renderInline } from "./markdown.ts";
 import { routeHash } from "./route.ts";
+import { Unfold } from "./unfold.ts";
 
 /** 일정 줄들과 [일정 추가]. date는 새 일정의 처음 날짜, showDate면 줄마다 날짜를 적는다. */
 export function EventList(props: {
@@ -31,8 +32,8 @@ export function EventList(props: {
 			(error: unknown) => setMessage(error instanceof Error ? error.message : String(error)),
 		);
 	return h(
-		"div",
-		null,
+		Unfold,
+		{ state: [props.date, adding, ...props.events.map((event) => `${event.date} ${event.raw}`)].join("\n") },
 		...props.events.map((event) =>
 			h(EventRow, {
 				key: `${event.date} ${event.raw}`,
@@ -63,8 +64,8 @@ function EventRow(props: { event: Occurrence; showDate: boolean; onDelete: () =>
 	const [asking, setAsking] = useState(false);
 	const end = event.end === undefined ? "" : ` ~ ${event.end.slice(5)}`;
 	return h(
-		"div",
-		{ className: "row" },
+		Unfold,
+		{ className: "row", state: asking },
 		props.showDate
 			? h("span", { className: "date" }, `${event.date === todayLocal() ? "오늘" : event.date.slice(5)}${end}`)
 			: null,

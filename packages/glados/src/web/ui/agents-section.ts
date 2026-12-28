@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 // 에이전트 칸: 연구원님이 켜 둔 AI 에이전트마다 한 줄 (연구원님 차례가 먼저). 누르면 시킨 일과 마지막 답을 모두 보이고, 말을 보낼 수 있다.
+
 import { createElement as h, type ReactNode, useCallback, useEffect, useState } from "react";
 import type { TurnView } from "../../work/agent-turn.ts";
 import type { AgentList, AgentState, AgentStatus, Doing } from "../../work/agents.ts";
@@ -7,6 +8,7 @@ import { AgentPicker, type Picked, PickedAgent } from "./agent-picker.ts";
 import { OpenCommand, SendForm, SessionId, TurnStatus } from "./agent-turn.ts";
 import { fetchAgents, fetchTurns } from "./api.ts";
 import { renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
+import { Unfold } from "./unfold.ts";
 
 const REFRESH_MS = 10_000;
 // 보낸 일이 도는 동안은 답과 허락 요청이 곧 보이게
@@ -62,6 +64,12 @@ export function AgentsSection(props: {
 	}, [loadTurns, running]);
 
 	const [picked, setPicked] = useState<Picked | undefined>(undefined);
+	const pickedKey =
+		picked === undefined
+			? ""
+			: picked.kind === "session"
+				? picked.agent.id
+				: `${picked.place} ${picked.folder.tool} ${picked.folder.cwd}`;
 	// 방금 켠 세션이나 오래전 세션은 아직 목록에 없다
 	const unlisted = turns.filter(
 		({ agentId, target, state }) =>
@@ -74,8 +82,8 @@ export function AgentsSection(props: {
 		(agent) => props.project === undefined || agent.project === props.project,
 	);
 	return h(
-		"section",
-		{ className: "section" },
+		Unfold,
+		{ as: "section", className: "section", state: pickedKey },
 		h(
 			"div",
 			{ className: "agents-head" },
@@ -85,10 +93,7 @@ export function AgentsSection(props: {
 		picked === undefined
 			? null
 			: h(PickedAgent, {
-					key:
-						picked.kind === "session"
-							? picked.agent.id
-							: `${picked.place} ${picked.folder.tool} ${picked.folder.cwd}`,
+					key: pickedKey,
 					picked,
 					onClose: () => setPicked(undefined),
 					onSent: () => {

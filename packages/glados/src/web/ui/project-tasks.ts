@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 // 프로젝트 · 할 일 탭 (docs/design.md 8-2): 추가 칸, 진행 중 · 할 일 · 검토 · 끝남(접힘) 묶음, 줄을 펼치면 설명, 그 할 일로 쓴 연구노트(앞머리 task:), 상태 버튼, 수정과 삭제.
 // 쓰기는 서버가 tasks.md의 그 할 일만 바꾼다. 그사이 Obsidian에서 바뀌었으면 쓰지 않고 다시 읽는다.
+
 import { createElement as h, type ReactNode, useState } from "react";
 import type { NoteSummary } from "../../vault/notes.ts";
 import type { ProjectTask, ProjectView } from "../../vault/project-view.ts";
@@ -11,6 +12,7 @@ import { todayLocal } from "./dates.ts";
 import { renderInline, renderMarkdown } from "./markdown.ts";
 import { routeHash } from "./route.ts";
 import { byDue, STATUS_ICON } from "./task-display.ts";
+import { Unfold } from "./unfold.ts";
 
 type SettableStatus = Exclude<TaskStatus, "other">;
 
@@ -139,8 +141,8 @@ function TaskGroup(props: { label: string; collapsed: boolean; tasks: ProjectTas
 	const { label, collapsed: _collapsed, tasks, ...actions } = props;
 	if (tasks.length === 0) return null;
 	return h(
-		"section",
-		{ className: "section" },
+		Unfold,
+		{ as: "section", className: "section", state: `${open} ${tasks.map((task) => task.id ?? task.raw).join("\n")}` },
 		h(
 			"h2",
 			null,
@@ -166,8 +168,8 @@ function TaskRow(props: { task: ProjectTask } & TaskActions): ReactNode {
 	const notes = task.id === undefined ? [] : props.notes.filter((note) => note.task === task.id);
 	const urgent = task.priority === "high" || task.priority === "highest";
 	return h(
-		"div",
-		{ className: "task" },
+		Unfold,
+		{ className: "task", state: `${expanded} ${mode}` },
 		h(
 			"button",
 			{
@@ -204,8 +206,8 @@ function TaskRow(props: { task: ProjectTask } & TaskActions): ReactNode {
 			: null,
 		expanded && mode !== "edit"
 			? h(
-					"div",
-					{ className: "task-detail" },
+					Unfold,
+					{ className: "task-detail", state: mode },
 					...(task.description.length === 0
 						? [h("p", { key: "none", className: "faint small" }, "설명 없음 ([수정]에서 적을 수 있습니다)")]
 						: [

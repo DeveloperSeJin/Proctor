@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 // 오늘 화면 (docs/design.md 8-2): 날짜 + 한 줄 요약, 돌고 있는 실험, 모든 프로젝트의 할 일(마감 순, 누르면 그 프로젝트의 할 일 탭), 앞으로 2주 일정.
+
 import { createElement as h, type ReactNode, useState } from "react";
 import type { TodayEvent, TodayTask } from "../../vault/today.ts";
 import type { RunningRun } from "../../work/running.ts";
@@ -9,6 +10,7 @@ import { dateTitle } from "./dates.ts";
 import { renderInline } from "./markdown.ts";
 import { routeHash } from "./route.ts";
 import { STATUS_ICON } from "./task-display.ts";
+import { Unfold } from "./unfold.ts";
 import { WorkSection } from "./work-section.ts";
 
 /** 오늘 화면. */
@@ -101,8 +103,8 @@ function TaskSection(props: { tasks: TodayTask[] }): ReactNode {
 	const [all, setAll] = useState(false);
 	const shown = all ? props.tasks : props.tasks.slice(0, FIRST_TASKS);
 	return h(
-		"section",
-		{ className: "section" },
+		Unfold,
+		{ as: "section", className: "section", state: all },
 		h("h2", null, "할 일"),
 		props.tasks.length === 0 ? h("p", { className: "faint" }, "끝나지 않은 할 일이 없습니다.") : null,
 		...shown.map((task, index) => h(TaskRow, { key: `${task.project}-${index}`, task })),
