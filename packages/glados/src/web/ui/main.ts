@@ -29,9 +29,12 @@ class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
 /** 그리기 밖(사건 처리 등)에서 난 오류도 화면 위에 보인다. textContent라 글 속 태그는 실행되지 않는다. */
 function showCrash(error: unknown): void {
+	const text = crashText(error);
+	// 되풀이되는 같은 오류는 한 번만
+	if ([...document.querySelectorAll(".crash")].some((shown) => shown.textContent === text)) return;
 	const box = document.createElement("pre");
 	box.className = "crash";
-	box.textContent = crashText(error);
+	box.textContent = text;
 	document.body.appendChild(box);
 }
 
