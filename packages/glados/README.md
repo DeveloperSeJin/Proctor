@@ -41,6 +41,9 @@ cd packages/glados && npm test
 | `src/vault/today.ts` | "오늘" 요약: 모든 프로젝트의 열린 할 일(마감 순·마감 지남), 앞으로 2주 일정. 웹과 도구가 같이 씀 |
 | `src/vault/tool.ts` | 모델 도구 `research_today`: 위 요약을 영어 글로 (날짜 계산은 코드가) |
 | `src/vault/tracked-write.ts` | 볼트에 쓰는 유일한 길: 새 파일은 없을 때만, 고치기는 읽은 판 그대로일 때만, 임시 파일 → 바꿔치기, 쓴 해시를 `~/.glados/vault-writes.json`에 |
+| `src/vault/organize.ts`, `src/vault/organize-tools.ts` | 노트 정리: 목록·읽기·고치기·덧붙이기·옮기기(링크까지)·버리기 도구. 연구원님 글이 바뀌면 묻고, 앞 글을 `.trash/`에 남김. Pi의 `edit`·`write`가 볼트에 바로 쓰는 것을 막음 |
+| `src/vault/shell.ts` | 셸 명령이 읽기만 하는지 (아니면 볼트에서 돌리기 전에 물음) |
+| `src/vault/show.ts`, `src/vault/show-tool.ts` | "보여줘"라고 하면 노트나 제목을 골라 화면에 띄움: 말이 오면 먼저 가리는 훅과 `show_note` 도구 |
 | `src/vault/watch.ts` | 화면이 열려 있는 동안 3초마다 볼트가 바뀌었는지 보고 알림 |
 | `src/vault/task-edit.ts` | `tasks.md` 고치기: 한 줄 붙이기(`🆔 glados-N`), 한 줄의 상태 글자만 바꾸기(끝냄이면 `✅ 날짜`), 할 일 하나를 설명까지 고치기·지우기(번호·반복 표시는 지킴) |
 | `src/vault/notes.ts` | 연구노트 `log/<날짜> <제목>.md` 목록·읽기·새로 쓰기·고치기·버리기(볼트의 `.trash/`로) (폴더 밖 이름은 거절) |

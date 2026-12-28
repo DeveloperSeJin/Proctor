@@ -7,6 +7,9 @@ export const LOOKUPS_AFTER_SEARCH = 8;
 
 const LIMIT_REASON = `NOT EXECUTED. You have looked ${LOOKUPS_AFTER_SEARCH} more times since searching the vault, which is the limit for one question. Answer the Researcher now with what you found. If the records do not contain it, say it is not recorded.`;
 
+// 이것을 부르면 찾는 질문이 아니라 정리하는 일이다
+const WRITING_TOOLS = new Set(["edit", "write", "edit_note", "add_to_note", "move_note", "delete_note"]);
+
 /** 질문 하나 동안의 도구 부름을 센다. search_vault를 부르기 전에는 세지 않고, 파일을 쓰기 시작하면 찾는 질문이 아니므로 그만 센다. */
 export class LookupCounter {
 	private left: number | undefined;
@@ -18,10 +21,12 @@ export class LookupCounter {
 
 	/** 이 도구를 불러도 되는가. */
 	allows(toolName: string): boolean {
-		if (toolName === "edit" || toolName === "write") {
+		if (WRITING_TOOLS.has(toolName)) {
 			this.left = undefined;
 			return true;
 		}
+		// 찾은 것을 화면에 띄우는 것은 찾기가 아니라 답이다
+		if (toolName === "show_note") return true;
 		if (this.left === undefined) {
 			if (toolName === "search_vault") this.left = LOOKUPS_AFTER_SEARCH;
 			return true;

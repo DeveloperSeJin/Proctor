@@ -546,6 +546,21 @@ export const ENGLISH: Record<string, string> = {
 	"공유 서버에서 도구를 씁니다": "Uses a tool on the shared server",
 	"공유 서버에서 명령을 실행합니다": "Runs a command on the shared server",
 
+	// 볼트 정리 (vault/organize.ts)
+	허락: "Allow",
+	"바꾸지 않음": "Don't change",
+	"(지움)": "(removed)",
+	"새 노트를 만듭니다.\n\n{0}\n\n{1}\n\n만들까요?": "Creates a note.\n\n{0}\n\n{1}\n\nCreate it?",
+	"볼트에서 명령을 실행합니다. 노트가 바뀔 수 있고, 바뀌기 전의 글은 남지 않습니다.\n\n  {0}\n\n실행할까요?":
+		"Runs a command in the vault. It can change notes, and the old text is not kept.\n\n  {0}\n\nRun it?",
+	"고치기 전": "before edit",
+	"{0}의 글을 고칩니다.\n\n지금:\n{1}\n\n바꾼 뒤:\n{2}\n\n고칠까요?":
+		"Edits {0}.\n\nNow:\n{1}\n\nAfter:\n{2}\n\nGo ahead?",
+	"\n링크를 고칠 노트 {0}개: {1}": "\nUpdates links in {0} {0:note|notes}: {1}",
+	"노트를 옮깁니다.\n\n{0}\n→ {1}{2}\n\n옮길까요?": "Moves a note.\n\n{0}\n→ {1}{2}\n\nMove it?",
+	"노트를 볼트의 .trash 폴더로 옮깁니다. 거기서 되살릴 수 있습니다.\n\n{0}\n\n옮길까요?":
+		"Moves a note to the vault's .trash folder. You can bring it back from there.\n\n{0}\n\nMove it?",
+
 	// 에이전트에게 보낸 일 (work/)
 	"{0}\n\n폴더: {1}\n보낼 말: {2}\n\n보낼까요?": "{0}\n\nFolder: {1}\nMessage: {2}\n\nSend it?",
 	"서버에서 이 세션을 찾지 못했습니다": "Session not found on the server",

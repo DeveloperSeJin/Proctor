@@ -8,7 +8,7 @@
 //   #/settings       설정
 //   #/venues         학회
 //   #/new            새 프로젝트
-//   #/f/<볼트 안 경로>   볼트의 글 하나 읽기 (작업 기록, 찾은 파일)
+//   #/f/<볼트 안 경로>/<제목>   볼트의 글 하나 읽기 (작업 기록, 찾은 파일). 제목이 있으면 그 자리부터
 
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { say, t } from "../../language.ts";
@@ -22,7 +22,7 @@ export type Route =
 	| { kind: "today" }
 	| { kind: "project"; name: string; tab: ProjectTab; note?: string; newNote?: true }
 	| { kind: "search"; query: string; project: string | undefined }
-	| { kind: "document"; path: string }
+	| { kind: "document"; path: string; heading?: string }
 	| { kind: "settings" }
 	| { kind: "venues" }
 	| { kind: "new-project" };
@@ -41,8 +41,13 @@ export function parseRoute(hash: string): Route {
 	if (hash === "#/settings") return { kind: "settings" };
 	if (hash === "#/venues") return { kind: "venues" };
 	if (hash === "#/new") return { kind: "new-project" };
-	const document = /^#\/f\/([^/]+)$/.exec(hash);
-	if (document !== null) return { kind: "document", path: decodeURIComponent(document[1]) };
+	const document = /^#\/f\/([^/]+)(?:\/([^/]+))?$/.exec(hash);
+	if (document !== null) {
+		const path = decodeURIComponent(document[1]);
+		return document[2] === undefined
+			? { kind: "document", path }
+			: { kind: "document", path, heading: decodeURIComponent(document[2]) };
+	}
 	const found = /^#\/p\/([^/]+)(?:\/([a-z]+)(?:\/([^/]+))?)?$/.exec(hash);
 	if (found === null) return { kind: "today" };
 	const tab = TABS.find((candidate) => candidate === found[2]) ?? "overview";
@@ -61,7 +66,7 @@ export function routeHash(route: Route): string {
 		case "search":
 			return `#/s/${encodeURIComponent(route.query)}${route.project === undefined ? "" : `/${encodeURIComponent(route.project)}`}`;
 		case "document":
-			return `#/f/${encodeURIComponent(route.path)}`;
+			return `#/f/${encodeURIComponent(route.path)}${route.heading === undefined ? "" : `/${encodeURIComponent(route.heading)}`}`;
 		case "settings":
 			return "#/settings";
 		case "venues":
@@ -74,6 +79,20 @@ export function routeHash(route: Route): string {
 function notePart(route: Route & { kind: "project" }): string {
 	if (route.newNote) return "/+";
 	return route.note === undefined ? "" : `/${encodeURIComponent(route.note)}`;
+}
+
+/** GLaDOS가 띄운 노트의 화면. 할 일과 연구노트는 바로 고칠 수 있는 그 탭에서, 제목이 있거나 다른 글이면 읽기 화면에서. */
+export function noteRoute(path: string, heading: string | undefined): Route {
+	const tasks = /^10_Projects\/([^/]+)\/tasks\.md$/.exec(path);
+	if (tasks !== null) return { kind: "project", name: tasks[1], tab: "tasks" };
+	const log = /^10_Projects\/([^/]+)\/log\/([^/]+\.md)$/.exec(path);
+	if (log !== null && heading === undefined) return { kind: "project", name: log[1], tab: "notes", note: log[2] };
+	return heading === undefined ? { kind: "document", path } : { kind: "document", path, heading };
+}
+
+/** 이 자리에 돌아온 것인가 (보던 세로 위치가 있다). */
+export function isReturning(): boolean {
+	return visit().scroll !== undefined;
 }
 
 /** 지금 화면을 방문 기록에 남기지 않고 route로 바꾼다 (돌아가기가 이 화면을 건너뛴다). */

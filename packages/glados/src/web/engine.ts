@@ -10,6 +10,7 @@ import {
 	getAgentDir,
 	ModelRuntime,
 } from "@earendil-works/pi-coding-agent";
+import { SHOWN_MESSAGE, screenLine } from "../vault/show-tool.ts";
 
 /** 화면으로 보내는 사건. 모두 JSON으로 SSE에 실린다. */
 export type EngineEvent =
@@ -20,6 +21,8 @@ export type EngineEvent =
 	| { type: "tool"; name: string; summary: string }
 	| { type: "tool_end"; name: string; isError: boolean; summary: string }
 	| { type: "ask"; id: string; title: string; options: string[] }
+	/** GLaDOS가 띄운 노트 (show_note). 물어본 화면만 넘어간다 */
+	| { type: "show"; path: string; heading?: string }
 	| { type: "notify"; level: "info" | "warning" | "error"; message: string }
 	| { type: "error"; message: string };
 
@@ -104,14 +107,16 @@ class WebEngine implements Engine {
 		this.unsubscribe = session.subscribe((event) => {
 			const converted = toEngineEvent(event);
 			if (converted !== undefined) this.emit(converted);
+			const shown = shownNote(event);
+			if (shown !== undefined) this.emit(shown);
 		});
 		void session.bindExtensions({ uiContext: this.uiContext(), mode: "rpc" });
 	}
 
 	send(text: string, screen: string | undefined): void {
 		this.emit({ type: "user", text });
-		// 화면에는 연구원님 말 그대로, 모델에게는 보고 있는 화면을 한 줄 앞에 붙인다
-		const prompt = screen === undefined ? text : `[The Researcher is looking at: ${screen}]\n${text}`;
+		// 화면에는 연구원님 말 그대로, 모델에게는 보고 있는 화면을 한 줄 앞에 붙인다.
+		const prompt = screen === undefined ? text : `${screenLine(screen)}${text}`;
 		this.session.prompt(prompt, { streamingBehavior: "followUp" }).catch((error: unknown) => {
 			this.emit({ type: "error", message: error instanceof Error ? error.message : String(error) });
 		});
@@ -216,6 +221,18 @@ const NO_THEME = new Proxy({} as ExtensionUIContext["theme"], {
 	},
 });
 
+/** 노트를 띄웠으면(말을 받자마자, 또는 show_note로) 그 노트. */
+function shownNote(event: AgentSessionEvent): EngineEvent | undefined {
+	const details =
+		event.type === "message_end" && event.message.role === "custom" && event.message.customType === SHOWN_MESSAGE
+			? event.message.details
+			: event.type === "tool_execution_end" && event.toolName === "show_note" && !event.isError
+				? event.result.details
+				: undefined;
+	const { path, heading } = (details ?? {}) as { path?: string; heading?: string };
+	return path === undefined ? undefined : { type: "show", path, heading };
+}
+
 // 도구 인자를 화면 한 줄로 보일 때의 상한
 const SUMMARY_LIMIT = 160;
 
@@ -245,7 +262,7 @@ function toEngineEvent(event: AgentSessionEvent): EngineEvent | undefined {
 
 /** 도구 인자·결과를 한 줄로: bash는 명령, 결과는 글 부분, 그 밖은 JSON. 바깥에서 온 값이라 모양을 하나씩 확인한다. */
 function summarize(value: unknown): string {
-	const text = commandOf(value) ?? contentText(value) ?? JSON.stringify(value) ?? "";
+	const text = commandOf(value) ?? pathsOf(value) ?? contentText(value) ?? JSON.stringify(value) ?? "";
 	const oneLine = text.replace(/\s+/g, " ").trim();
 	return oneLine.length > SUMMARY_LIMIT ? `${oneLine.slice(0, SUMMARY_LIMIT)}…` : oneLine;
 }
@@ -254,6 +271,14 @@ function commandOf(value: unknown): string | undefined {
 	return typeof value === "object" && value !== null && "command" in value && typeof value.command === "string"
 		? value.command
 		: undefined;
+}
+
+/** 볼트 도구의 인자: 어느 노트인지만 (바꿀 글은 허락 카드에 있다). */
+function pathsOf(value: unknown): string | undefined {
+	if (typeof value !== "object" || value === null) return undefined;
+	const { path, from, to } = value as Record<string, unknown>;
+	if (typeof from === "string" && typeof to === "string") return `${from} → ${to}`;
+	return typeof path === "string" ? path : undefined;
 }
 
 function contentText(value: unknown): string | undefined {

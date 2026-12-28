@@ -41,5 +41,7 @@ export function describeSearch(query: string, result: SearchResult, vaultRoot: s
 			join(vaultRoot, hit.path),
 			...hit.lines.map((line) => `  ${line.line}: ${line.text}`),
 		]),
+		// 찾은 뒤 화면에 띄우지 않고 말로 옮겨 적었다 (12-28 시험)
+		"If the Researcher asked to see one of these, open it on their screen with show_note.",
 	].join("\n");
 }

@@ -637,6 +637,15 @@ button:disabled {
 	}
 }
 
+.md-heading {
+	scroll-margin-top: 24px;
+}
+
+.md-heading.found {
+	padding-left: 10px;
+	border-left: 2px solid var(--cobalt);
+}
+
 .chat,
 .input {
 	width: 100%;
@@ -1062,7 +1071,7 @@ math {
 }
 
 /* 허락할 명령이나 파일 글이 길어도 버튼이 보이게 */
-.agent-turn .ask .text {
+.ask .text {
 	max-height: 40vh;
 	overflow-y: auto;
 }

@@ -39,7 +39,7 @@ export async function searchVault(vaultRoot: string, query: string, project?: st
 const KEEP_RATIO = 0.5;
 
 /**
- * 파일들에서 찾는다. 드문 낱말일수록, 제목에 있으면 두 배로 친다:
+ * 파일들에서 찾는다. 드문 낱말일수록, 파일 이름이나 글 속 제목에 있으면 두 배로 친다:
  * 12-25 시험에서 모델이 "2026-12-24 work log entry"로 찾자, 맞은 낱말 수만 세던 때는 날짜가 다른 파일이 이겼다.
  */
 export function searchFiles(files: VaultFile[], query: string, project?: string): SearchResult {
@@ -100,15 +100,22 @@ function score(file: VaultFile, terms: string[]) {
 	const path = fold(file.path);
 	const title = fold(titleOf(file.path));
 	const matched = new Set(terms.filter((term) => path.includes(term)));
+	const inTitle = new Set(terms.filter((term) => title.includes(term)));
 	const lines: ScoredLine[] = [];
 	for (const [index, text] of file.text.split("\n").entries()) {
 		const folded = fold(text);
 		const inLine = terms.filter((term) => folded.includes(term));
 		if (inLine.length === 0) continue;
-		for (const term of inLine) matched.add(term);
-		lines.push({ line: index + 1, text: clip(text, folded.indexOf(inLine[0])), matches: inLine.length });
+		const isHeading = /^#{1,6}\s/.test(text);
+		for (const term of inLine) {
+			matched.add(term);
+			if (isHeading) inTitle.add(term);
+		}
+		// 같은 수가 맞았으면 제목 줄을 먼저 보인다
+		const matches = inLine.length + (isHeading ? 0.5 : 0);
+		lines.push({ line: index + 1, text: clip(text, folded.indexOf(inLine[0])), matches });
 	}
-	return { file, matched: [...matched], inTitle: terms.filter((term) => title.includes(term)), lines };
+	return { file, matched: [...matched], inTitle: [...inTitle], lines };
 }
 
 /** 낱말이 많이 든 줄을 골라 파일 순서대로. */

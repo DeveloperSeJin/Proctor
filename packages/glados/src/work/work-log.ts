@@ -11,6 +11,12 @@ export function workLogFile(date: string): string {
 	return `${date} 작업 기록.md`;
 }
 
+/** 작업 기록 파일 이름이면 그 날짜. */
+export function workLogDate(file: string): string | undefined {
+	const date = file.slice(0, 10);
+	return /^\d{4}-\d{2}-\d{2}$/.test(date) && file.normalize("NFC") === workLogFile(date) ? date : undefined;
+}
+
 // 길게 옮기지 않는다: 원본은 세션 파일에 있고, 기록은 찾아가는 길이다
 const TITLE_CHARS = 50;
 const PROMPT_CHARS = 150;

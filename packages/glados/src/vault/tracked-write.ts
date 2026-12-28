@@ -29,7 +29,12 @@ export function contentHash(text: string | Uint8Array): string {
 }
 
 /** 없을 때만 새 파일을 만든다. 폴더가 없으면 만든다. */
-export async function createFile(path: string, content: string | Uint8Array, ledgerPath: string): Promise<WriteResult> {
+export async function createFile(
+	path: string,
+	content: string | Uint8Array,
+	ledgerPath: string,
+	action: LedgerEntry["action"] = "create",
+): Promise<WriteResult> {
 	await mkdir(dirname(path), { recursive: true });
 	const temp = await writeTemp(path, content);
 	try {
@@ -40,7 +45,7 @@ export async function createFile(path: string, content: string | Uint8Array, led
 	} finally {
 		await unlink(temp).catch(() => {});
 	}
-	return record(path, content, "create", ledgerPath);
+	return record(path, content, action, ledgerPath);
 }
 
 /** temp의 글로 path를 만든다. path가 이미 있으면 EEXIST로 실패한다: "확인하고 쓰기" 사이에 누가 만들어도 덮어쓰지 않는다. */
@@ -60,12 +65,13 @@ export async function replaceIfUnchanged(
 	expectedHash: string,
 	content: string,
 	ledgerPath: string,
+	action: LedgerEntry["action"] = "replace",
 ): Promise<WriteResult> {
 	const current = await readCurrent(path);
 	if (current === undefined) return { kind: "missing" };
 	if (contentHash(current) !== expectedHash) return { kind: "conflict" };
 	await rename(await writeTemp(path, content), path);
-	return record(path, content, "replace", ledgerPath);
+	return record(path, content, action, ledgerPath);
 }
 
 /** 파일의 지금 글이 expectedHash와 같을 때만 볼트의 .trash/로 옮긴다 (Obsidian의 볼트 휴지통과 같은 곳, 지우지 않는다). */
@@ -83,6 +89,34 @@ export async function trashIfUnchanged(
 	const target = await freePath(trash, basename(path));
 	await rename(path, target);
 	return record(target, current, "trash", ledgerPath);
+}
+
+/** 파일의 지금 글이 expectedHash와 같을 때만 to로 옮긴다. to가 이미 있으면 exists. */
+export async function moveIfUnchanged(
+	path: string,
+	to: string,
+	expectedHash: string,
+	ledgerPath: string,
+): Promise<WriteResult> {
+	const current = await readCurrent(path);
+	if (current === undefined) return { kind: "missing" };
+	if (contentHash(current) !== expectedHash) return { kind: "conflict" };
+	await mkdir(dirname(to), { recursive: true });
+	try {
+		await moveIfAbsent(path, to);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "EEXIST") return { kind: "exists" };
+		throw error;
+	}
+	await unlink(path);
+	return record(to, current, "edit", ledgerPath);
+}
+
+/** 고치기 전의 글을 볼트의 .trash/에 name으로 남긴다. */
+export async function keepCopy(vaultRoot: string, name: string, content: string, ledgerPath: string): Promise<void> {
+	const trash = join(vaultRoot, TRASH_DIR);
+	await mkdir(trash, { recursive: true });
+	await createFile(await freePath(trash, name), content, ledgerPath, "trash");
 }
 
 /** 폴더 안에서 아직 없는 이름. 있으면 " (2)", " (3)"…을 붙인다 (앞서 버린 같은 이름의 글을 덮지 않게). */
@@ -132,12 +166,14 @@ async function writeTemp(path: string, content: string | Uint8Array): Promise<st
 interface LedgerEntry {
 	hash: string;
 	at: string;
-	action: "create" | "replace" | "trash";
+	/** edit = 연구원님이 GLaDOS에게 시켜 고침. 저절로 쓴 글이 아니라 연구원님 글로 친다 */
+	action: "create" | "replace" | "trash" | "edit";
 }
 
-/** GLaDOS가 이 파일에 마지막으로 쓴 글의 해시. 쓴 적이 없으면 undefined. */
+/** GLaDOS가 저절로 쓴 글(작업 기록 등)의 해시. 쓴 적이 없거나, 그 뒤 연구원님이 시켜 고쳤으면 undefined (다시 써서 지우지 않게). */
 export async function recordedHash(path: string, ledgerPath: string): Promise<string | undefined> {
-	return (await readLedger(ledgerPath))[path]?.hash;
+	const entry = (await readLedger(ledgerPath))[path];
+	return entry?.action === "edit" ? undefined : entry?.hash;
 }
 
 /** 쓰기 기록을 읽는다. 깨졌으면 빈 기록 (기록은 캐시, 볼트가 원본). */

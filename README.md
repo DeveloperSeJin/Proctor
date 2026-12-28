@@ -77,6 +77,8 @@ The daily work logs that GLaDOS writes to the vault are in Korean in both langua
 
 ## Your data
 
+- **Ask to see it, and it opens.** Say "show me the introduction" and GLaDOS finds that section in your notes and opens it on the screen.
+- **It tidies your notes when you ask.** It can edit, add to, move and delete notes. Before your own text changes, you see the old and new text and decide. The old version is kept in the vault's `.trash` folder.
 - **The vault is the original.** Records are plain Markdown that you can edit in Obsidian. If a file changed in the meantime, GLaDOS does not overwrite it.
 - **The web screen stays on your machine.** It listens on `127.0.0.1` only and needs a token that changes on each start.
 - **It asks before anything irreversible:** permanent deletion, sending data out, or starting a run on a shared server.

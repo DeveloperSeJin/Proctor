@@ -13,7 +13,7 @@ import { DocumentScreen } from "./document-screen.ts";
 import { renderInline, renderMarkdown } from "./markdown.ts";
 import { NewProjectScreen } from "./new-project.ts";
 import { ProjectScreen } from "./project.ts";
-import { type Route, routeHash, screenForModel, screenLabel, useRoute, useScrollMemory } from "./route.ts";
+import { noteRoute, type Route, routeHash, screenForModel, screenLabel, useRoute, useScrollMemory } from "./route.ts";
 import { Screensaver } from "./screensaver.ts";
 import { SearchScreen } from "./search-screen.ts";
 import { SettingsScreen } from "./settings-screen.ts";
@@ -35,6 +35,8 @@ export function App(props: { screensaverMinutes: number }): ReactNode {
 	// GLaDOS 답이 끝나거나 볼트가 바뀔 때마다 늘려 프로젝트 화면도 볼트를 다시 읽게 한다
 	const [refreshKey, setRefreshKey] = useState(0);
 	const [code, setCode] = useState<CodeEvent | undefined>(undefined);
+	// 이 화면에서 물은 답이 오는 중인가 (다른 기기에서 물은 답으로 이 화면이 넘어가지 않게)
+	const askedHere = useRef(false);
 	const route = useRoute();
 	const sidebar = useSidebar();
 	useScrollMemory(route);
@@ -68,6 +70,12 @@ export function App(props: { screensaverMinutes: number }): ReactNode {
 					reload();
 					setRefreshKey((key) => key + 1);
 				}
+				if (event.type === "idle") askedHere.current = false;
+				if (event.type === "show" && askedHere.current) {
+					window.location.hash = routeHash(noteRoute(event.path, event.heading));
+					// 띄운 글을 가리지 않게. 답은 [대화 펴기]로 본다
+					setChatOpen(false);
+				}
 				if (event.type === "ask") setChatOpen(true);
 				if (event.type === "code") setCode(event);
 				if (event.type === "screen-settings") {
@@ -82,6 +90,7 @@ export function App(props: { screensaverMinutes: number }): ReactNode {
 
 	const send = (text: string) => {
 		setChatOpen(true);
+		askedHere.current = true;
 		sendChat(text, screenForModel(route)).catch((error: unknown) =>
 			setChat((state) => applyEvent(state, { type: "error", message: String(error) }, Date.now())),
 		);
@@ -170,7 +179,7 @@ function Screen(props: {
 				onAsk: props.onAsk,
 			});
 		case "document":
-			return h(DocumentScreen, { path: route.path, refreshKey });
+			return h(DocumentScreen, { path: route.path, heading: route.heading, refreshKey });
 		case "settings":
 			return h(SettingsScreen, { engine: props.engine, onShowSaver: props.onShowSaver });
 		case "venues":

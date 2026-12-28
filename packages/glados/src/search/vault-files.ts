@@ -85,7 +85,8 @@ export async function readVaultDocument(vaultRoot: string, path: string): Promis
 	}
 }
 
-function isVaultPath(path: string): boolean {
+/** 볼트 안 마크다운의 경로 모양인가 (구분자 /, 숨은 폴더 아님). */
+export function isVaultPath(path: string): boolean {
 	return (
 		path.endsWith(".md") &&
 		!/[\\:\0]/.test(path) &&

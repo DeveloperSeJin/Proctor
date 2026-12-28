@@ -12,7 +12,7 @@ import type { ProjectView } from "../src/vault/project-view.ts";
 import { localHosts } from "../src/web/security.ts";
 import { startServer } from "../src/web/server.ts";
 import type { SettingsView } from "../src/web/settings.ts";
-import { parseRoute, type Route, routeHash } from "../src/web/ui/route.ts";
+import { noteRoute, parseRoute, type Route, routeHash } from "../src/web/ui/route.ts";
 import { describeCollect } from "../src/work/tool.ts";
 
 const file = (path: string, text: string, modified = 0): VaultFile => ({ path, text, modified });
@@ -51,6 +51,13 @@ describe("searchFiles", () => {
 		assert.equal(searchFiles(logs, "2026-12-24 work log").hits[0].title, "2026-12-24 기록");
 	});
 
+	it("puts a file with the word in a heading above one that only mentions it", () => {
+		const drafts = [file("m.md", "intro intro\nintro\nintro"), file("p.md", "글\nintro 앞\n## Introduction\n글")];
+		const { hits } = searchFiles(drafts, "intro introduction");
+		assert.equal(hits[0].path, "p.md");
+		assert.ok(hits[0].lines.some(({ text }) => text === "## Introduction"));
+	});
+
 	it("limits to one project and reports words found nowhere", () => {
 		const result = searchFiles(files, "ICA 트랜스포머", "B");
 		assert.deepEqual(
@@ -67,7 +74,8 @@ describe("searchFiles", () => {
 	it("gives the model paths with line numbers, or says nothing is recorded", () => {
 		assert.equal(
 			describeSearch("필터", searchFiles(files, "필터"), "vault"),
-			`Vault files matching "필터": 1 (showing 1)\n${join("vault", "10_Projects/A/log/2026-12-01 전처리.md")}\n  1: 필터를 바꿈`,
+			`Vault files matching "필터": 1 (showing 1)\n${join("vault", "10_Projects/A/log/2026-12-01 전처리.md")}\n  1: 필터를 바꿈
+If the Researcher asked to see one of these, open it on their screen with show_note.`,
 		);
 		assert.match(describeSearch("없음", searchFiles(files, "없음"), "vault"), /No vault file matches/);
 	});
@@ -87,6 +95,7 @@ describe("routes", () => {
 			{ kind: "search", query: "", project: undefined },
 			{ kind: "search", query: "a/b 전처리", project: "EEG 1" },
 			{ kind: "document", path: "10_Projects/EEG/experiments/2026-12-01 작업 기록.md" },
+			{ kind: "document", path: "a.md", heading: "1/2 서론" },
 		];
 		for (const route of routes) assert.deepEqual(parseRoute(routeHash(route)), route);
 	});
@@ -260,5 +269,15 @@ describe("search and document API", () => {
 	it("lists the day records in the project view", async () => {
 		const { body } = await get("/api/projects/EEG", {});
 		assert.deepEqual((body as ProjectView).records, [{ date: "2026-12-01", title: "작업 기록", path: record }]);
+	});
+});
+
+describe("noteRoute", () => {
+	it("opens research notes where they can be edited, and others or a heading in the reader", () => {
+		const log = "10_Projects/A/log/x.md";
+		assert.deepEqual(noteRoute(log, undefined), { kind: "project", name: "A", tab: "notes", note: "x.md" });
+		assert.deepEqual(noteRoute(log, "서론"), { kind: "document", path: log, heading: "서론" });
+		assert.deepEqual(noteRoute("10_Projects/A/tasks.md", undefined), { kind: "project", name: "A", tab: "tasks" });
+		assert.deepEqual(noteRoute("a.md", undefined), { kind: "document", path: "a.md" });
 	});
 });
