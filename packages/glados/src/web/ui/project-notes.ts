@@ -332,21 +332,19 @@ function NoteScreen(props: { name: string; file: string; view: ProjectView; onCl
 			editing && state !== undefined
 				? h("span", { className: "faint small", role: "status" }, SAVE_LABEL[state.kind])
 				: null,
-			h(
-				"button",
-				{
-					type: "button",
-					className: "secondary",
-					disabled: editing || state === undefined,
-					onClick: () => setEditing(true),
-				},
-				"수정",
-			),
-			h(
-				"button",
-				{ type: "button", className: "secondary", disabled: !editing, onClick: () => void save() },
-				"저장",
-			),
+			// 볼 때는 [수정], 고치는 중에는 같은 자리에 [저장]만 보인다
+			editing
+				? h("button", { type: "button", className: "secondary", onClick: () => void save() }, "저장")
+				: h(
+						"button",
+						{
+							type: "button",
+							className: "secondary",
+							disabled: state === undefined,
+							onClick: () => setEditing(true),
+						},
+						"수정",
+					),
 			h(
 				"button",
 				{ type: "button", className: "secondary", disabled: state === undefined, onClick: () => setDeleting(true) },

@@ -9,7 +9,8 @@
 //   #/venues         학회
 //   #/new            새 프로젝트
 //   #/f/<볼트 안 경로>   볼트의 글 하나 읽기 (작업 기록, 찾은 파일)
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { moveScreen, screenMove } from "./screen-move.ts";
 
 /** 프로젝트 탭. 실험 탭은 11-30에 뺐다 (docs/plan.md 4장 12번). */
 export type ProjectTab = "overview" | "tasks" | "notes" | "agents";
@@ -78,13 +79,28 @@ export function replaceRoute(route: Route): void {
 	window.location.replace(routeHash(route));
 }
 
-/** 주소가 바뀌면 다시 그린다. */
+/** 주소가 바뀌면 화면이 넘어가는 움직임과 함께 다시 그린다. */
 export function useRoute(): Route {
 	const [route, setRoute] = useState(() => parseRoute(window.location.hash));
 	useEffect(() => {
-		const update = () => setRoute(parseRoute(window.location.hash));
+		let shown = parseRoute(window.location.hash);
+		// 휴대폰에서 밀어서 돌아가면 브라우저가 이미 움직임을 보였다. 두 번 움직이지 않게 한다
+		let browserMoved = false;
+		const onPop = (event: PopStateEvent) => {
+			browserMoved = event.hasUAVisualTransition === true;
+		};
+		const update = () => {
+			const next = parseRoute(window.location.hash);
+			moveScreen(browserMoved ? undefined : screenMove(shown, next), () => setRoute(next));
+			shown = next;
+			browserMoved = false;
+		};
+		window.addEventListener("popstate", onPop);
 		window.addEventListener("hashchange", update);
-		return () => window.removeEventListener("hashchange", update);
+		return () => {
+			window.removeEventListener("popstate", onPop);
+			window.removeEventListener("hashchange", update);
+		};
 	}, []);
 	return route;
 }
@@ -125,41 +141,36 @@ export function useVisitDay(today: string): [string, (day: string) => void] {
 // 화면 글은 늦게 온다. 그 자리까지 길어지기를 이만큼 기다린다
 const SCROLL_WAIT_MS = 3000;
 
-/** 돌아온 화면은 보던 자리로, 새로 연 화면은 맨 위로. */
-export function useScrollMemory(): void {
+/** 돌아온 화면은 보던 자리로, 새로 연 화면은 맨 위로. route는 주소가 바뀔 때마다 새 값이다. */
+export function useScrollMemory(route: Route): void {
 	useEffect(() => {
 		window.history.scrollRestoration = "manual";
-		let restoring: ReturnType<typeof setInterval> | undefined;
-		const stopRestoring = () => {
-			clearInterval(restoring);
-			restoring = undefined;
-		};
-		const restore = () => {
-			stopRestoring();
-			const target = visit().scroll ?? 0;
-			const until = Date.now() + SCROLL_WAIT_MS;
-			const step = () => {
-				window.scrollTo(0, target);
-				if (Math.abs(window.scrollY - target) < 2 || Date.now() > until) stopRestoring();
-			};
-			restoring = setInterval(step, 50);
-		};
 		// 화면은 늘 눌러서 옮긴다. 옮기기 전에 먼저 적는다 (capture)
 		const save = () => remember({ scroll: window.scrollY });
-		restore();
-		window.addEventListener("hashchange", restore);
 		window.addEventListener("click", save, true);
+		return () => window.removeEventListener("click", save, true);
+	}, []);
+	// 새 화면을 그린 바로 그때 옮긴다. 먼저 옮기면 비키는 앞 화면이 튀어 보인다
+	useLayoutEffect(() => {
+		const target = visit().scroll ?? 0;
+		const until = Date.now() + SCROLL_WAIT_MS;
+		let restoring: ReturnType<typeof setInterval> | undefined;
+		const stopRestoring = () => clearInterval(restoring);
+		const step = () => {
+			window.scrollTo(0, target);
+			if (Math.abs(window.scrollY - target) < 2 || Date.now() > until) stopRestoring();
+		};
+		restoring = setInterval(step, 50);
+		step();
 		// 기다리는 동안 연구원님이 움직이면 그만둔다
 		window.addEventListener("wheel", stopRestoring);
 		window.addEventListener("keydown", stopRestoring);
 		return () => {
 			stopRestoring();
-			window.removeEventListener("hashchange", restore);
-			window.removeEventListener("click", save, true);
 			window.removeEventListener("wheel", stopRestoring);
 			window.removeEventListener("keydown", stopRestoring);
 		};
-	}, []);
+	}, [route]);
 }
 
 const TAB_LABEL: Record<ProjectTab, string> = {

@@ -1586,6 +1586,66 @@ button.picker-item.chosen {
 	}
 }
 
+/* 화면 넘어가기 (screen-move.ts). 본문만 짧게 밀리며 바뀌고, 이름을 붙인 메뉴와 입력창은 제자리에 있다 */
+.sidebar {
+	view-transition-name: sidebar;
+}
+
+.sidebar-toggle {
+	view-transition-name: sidebar-toggle;
+}
+
+.dock {
+	view-transition-name: dock;
+}
+
+/* 움직이는 동안에도 바로 누를 수 있다 */
+::view-transition {
+	background: var(--void);
+	pointer-events: none;
+}
+
+::view-transition-group(*) {
+	animation: none;
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+	animation-duration: 0.18s;
+}
+
+::view-transition-old(root) {
+	animation: screen-out 0.14s ease-in both;
+}
+
+::view-transition-new(root) {
+	animation: screen-in 0.32s 0.06s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+:root[data-move="forward"] {
+	--move-in: 36px;
+	--move-out: -14px;
+}
+
+:root[data-move="back"] {
+	--move-in: -36px;
+	--move-out: 14px;
+}
+
+@keyframes screen-out {
+	to {
+		opacity: 0;
+		transform: translateX(var(--move-out, 0));
+	}
+}
+
+@keyframes screen-in {
+	from {
+		opacity: 0;
+		transform: translateX(var(--move-in, 0));
+	}
+}
+
 /* 화면 보호기 (screensaver.ts). 화면 오류만 이 위에 보인다. 눈금은 오실로스코프의 것 */
 .screensaver {
 	position: fixed;

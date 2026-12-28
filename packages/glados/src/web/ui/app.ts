@@ -33,7 +33,7 @@ export function App(props: { screensaverMinutes: number }): ReactNode {
 	const [code, setCode] = useState<CodeEvent | undefined>(undefined);
 	const route = useRoute();
 	const sidebar = useSidebar();
-	useScrollMemory();
+	useScrollMemory(route);
 	const projects = today?.vault === "ok" ? today.today.projects : [];
 	const screen = screenLabel(
 		route,
