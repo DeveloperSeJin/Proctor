@@ -1,7 +1,8 @@
 /// <reference lib="dom" />
-// GLaDOS 답의 마크다운을 화면 요소로: 제목·목록·코드 블록·인용(접힌 콜아웃 포함)·표 줄·굵게·코드만 다룬다.
+// GLaDOS 답의 마크다운을 화면 요소로: 제목·목록·코드 블록·인용(접힌 콜아웃 포함)·표 줄·굵게·코드·수식($…$, $$…$$)만 다룬다.
 // 모델 글을 HTML로 넣지 않고 React 요소(글은 React가 이스케이프)로만 만들어, 글 속 태그·스크립트가 실행되지 않는다.
 import { createElement as h, type ReactNode } from "react";
+import { renderMath } from "./math.ts";
 
 // Obsidian 이미지 줄: ![[파일.png]] 또는 ![[파일.png|300]]. 폴더가 붙어 있으면 파일 이름만 (attachments/에서 찾는다)
 const IMAGE = /!\[\[(?:[^\]|]*\/)?([^\]|/]+\.(?:png|jpe?g|gif|webp))(?:\|[^\]]*)?\]\]/gi;
@@ -23,6 +24,15 @@ export function renderMarkdown(text: string, imageUrl?: (file: string) => string
 				code.push(lines[index]);
 			blocks.push(h("pre", { key: blocks.length, className: "md-code" }, code.join("\n")));
 			continue;
+		}
+		if (/^\s*\$\$/.test(line) && line.split("$$").length === 2) {
+			// 여러 줄에 걸친 $$ 수식. 닫는 $$가 없으면 글 그대로 둔다
+			const end = lines.findIndex((other, at) => at > index && other.includes("$$"));
+			if (end > 0) {
+				blocks.push(h("div", { key: blocks.length }, ...renderInline(lines.slice(index, end + 1).join("\n"))));
+				index = end;
+				continue;
+			}
 		}
 		if (line.startsWith(">")) {
 			const quoted: string[] = [];
@@ -68,7 +78,11 @@ function renderLine(line: string, key: number): ReactNode {
 	if (/^\s*\|.*\|\s*$/.test(line)) {
 		// 표의 구분 줄(|---|)은 빼고, 칸 사이를 넓게
 		if (/^\s*\|[\s:|-]+\|\s*$/.test(line)) return null;
-		const cells = line.trim().slice(1, -1).split("|");
+		const cells = line
+			.trim()
+			.slice(1, -1)
+			.split(/(?<!\\)\|/)
+			.map((cell) => cell.replaceAll("\\|", "|"));
 		return h(
 			"div",
 			{ key, className: "md-row" },
@@ -81,19 +95,28 @@ function renderLine(line: string, key: number): ReactNode {
 	return h("div", { key }, ...renderInline(line));
 }
 
-/** 줄 안의 `코드`와 **굵게**. 짝이 맞지 않으면 글 그대로. */
+// 코드, $$수식$$, $수식$, 굵게 순서로 찾는다 (코드 안의 $는 수식이 아니다).
+// $수식$은 Obsidian처럼 $ 바로 안쪽이 빈칸이 아니고 닫는 $ 뒤가 숫자가 아닐 때만: "$5에서 $6"은 돈이다
+const INLINE =
+	/`(?<code>[^`]+)`|(?<!\\)\$\$(?<display>[^$]+)\$\$|(?<![\\$])\$(?<math>(?![\s$])(?:\\.|[^$\\\n])*(?<!\s))\$(?![\d$])|\*\*(?<bold>(?:(?!\*\*).)+)\*\*/g;
+
+/** 줄 안의 `코드`, 수식, **굵게**. 짝이 맞지 않거나 읽을 수 없는 수식이면 글 그대로. */
 export function renderInline(text: string): ReactNode[] {
 	const parts: ReactNode[] = [];
-	const pattern = /`([^`]+)`|\*\*([^*]+)\*\*/g;
 	let last = 0;
-	for (const found of text.matchAll(pattern)) {
-		const start = found.index ?? 0;
-		if (start > last) parts.push(text.slice(last, start));
-		parts.push(
-			found[1] !== undefined ? h("code", { key: start }, found[1]) : h("strong", { key: start }, found[2] ?? ""),
-		);
-		last = start + found[0].length;
+	for (const found of text.matchAll(INLINE)) {
+		const element = inlineElement(found.groups ?? {}, found.index);
+		if (element === undefined) continue;
+		if (found.index > last) parts.push(text.slice(last, found.index));
+		parts.push(element);
+		last = found.index + found[0].length;
 	}
 	if (last < text.length) parts.push(text.slice(last));
 	return parts;
+}
+
+function inlineElement(found: Record<string, string | undefined>, key: number): ReactNode {
+	if (found.code !== undefined) return h("code", { key }, found.code);
+	if (found.bold !== undefined) return h("strong", { key }, ...renderInline(found.bold));
+	return renderMath(found.display ?? found.math ?? "", found.display !== undefined, key);
 }

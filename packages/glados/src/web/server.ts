@@ -102,6 +102,7 @@ interface Assets {
 	html: string;
 	js: string;
 	css: string;
+	mathFont: Uint8Array;
 }
 
 interface ServerState {
@@ -138,9 +139,16 @@ async function buildAssets(): Promise<Assets> {
 		minify: false,
 		define: { "process.env.NODE_ENV": '"production"' },
 	});
-	const css = await readFile(join(UI_DIR, "styles.css"), "utf8");
+	// 수식(ui/math.ts)의 모양은 Temml의 CSS로. 우리 것이 뒤에 와서 이긴다
+	const math = (file: string) => fileURLToPath(import.meta.resolve(`temml/dist/${file}`));
+	const [mathCss, ourCss, mathFont] = await Promise.all([
+		readFile(math("Temml-Local.css"), "utf8"),
+		readFile(join(UI_DIR, "styles.css"), "utf8"),
+		readFile(math("Temml.woff2")),
+	]);
+	const css = `${mathCss}\n${ourCss}`;
 	const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GLaDOS</title><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>`;
-	return { html, js: result.outputFiles[0].text, css };
+	return { html, js: result.outputFiles[0].text, css, mathFont };
 }
 
 async function handle(request: IncomingMessage, response: ServerResponse, state: ServerState): Promise<void> {
@@ -182,6 +190,8 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 			return sendText(response, 200, "text/javascript; charset=utf-8", state.assets.js);
 		case "GET /app.css":
 			return sendText(response, 200, "text/css; charset=utf-8", state.assets.css);
+		case "GET /Temml.woff2":
+			return sendText(response, 200, "font/woff2", state.assets.mathFont);
 		case "GET /api/today":
 			return sendToday(response, state);
 		case "GET /api/settings":
