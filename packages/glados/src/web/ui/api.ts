@@ -106,6 +106,25 @@ export function addTask(
 	return write("POST", `${projectUrl(name)}/tasks`, task);
 }
 
+/** 일정을 calendar.md에 붙인다. weekly면 date의 요일마다. */
+export async function addEvent(
+	name: string,
+	event: { title: string; date: string; end: string | undefined; time: string | undefined; weekly: boolean },
+): Promise<SaveResult> {
+	try {
+		return await write("POST", `${projectUrl(name)}/events`, event);
+	} catch (error) {
+		if (error instanceof Error && error.message === "bad event")
+			throw new Error("일정 이름을 적고, 끝나는 날이 날짜보다 앞서지 않게 해 주세요.");
+		throw error;
+	}
+}
+
+/** 일정 한 줄을 지운다. raw는 화면이 읽은 그 줄 (그사이 바뀌었으면 changed). */
+export function deleteEvent(name: string, raw: string): Promise<SaveResult> {
+	return write("DELETE", `${projectUrl(name)}/events`, { raw });
+}
+
 /** 할 일 한 줄의 상태를 바꾼다. line·raw는 화면이 읽은 그 줄 (그사이 바뀌었으면 changed). */
 export function setTaskStatus(
 	name: string,

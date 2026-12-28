@@ -1,4 +1,5 @@
 // 화면에서 쓰는 날짜 도구 (브라우저 시간대 기준 YYYY-MM-DD). 서버 쪽은 vault/today.ts의 localDate.
+import { WEEKDAYS, weekdayOf } from "../../vault/calendar.ts";
 
 /** 브라우저 시간대의 오늘. */
 export function todayLocal(): string {
@@ -7,13 +8,15 @@ export function todayLocal(): string {
 	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
-
 /** "12월 1일 화요일". */
 export function dateTitle(date: string): string {
-	const [year, month, day] = date.split("-").map(Number);
-	const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-	return `${month}월 ${day}일 ${WEEKDAY[weekday]}요일`;
+	const [, month, day] = date.split("-").map(Number);
+	return `${month}월 ${day}일 ${weekdayName(date)}요일`;
+}
+
+/** "화". */
+export function weekdayName(date: string): string {
+	return WEEKDAYS[weekdayOf(date)];
 }
 
 /** 그 달(YYYY-MM)의 달력 칸: 일요일부터, 앞뒤 빈칸은 undefined. */

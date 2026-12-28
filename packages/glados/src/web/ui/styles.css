@@ -111,7 +111,7 @@ body {
 	flex: 1;
 	max-width: 760px;
 	margin: 0 auto;
-	padding: 32px 24px calc(var(--dock-height) + 32px);
+	padding: 32px 24px calc(var(--dock-height) + 86px);
 }
 
 h1 {
@@ -572,6 +572,26 @@ button:disabled {
 	max-width: 760px;
 }
 
+.new-note {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	margin-top: 10px;
+	border: 1px solid var(--faint);
+	border-radius: 50%;
+	background: var(--surface);
+	color: var(--white);
+	font-size: 26px;
+	line-height: 1;
+	text-decoration: none;
+}
+
+.new-note:hover {
+	border-color: var(--white);
+}
+
 .chat {
 	display: flex;
 	flex-direction: column;
@@ -941,3 +961,26 @@ math {
 	margin-bottom: 10px;
 }
 
+.event-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 12px;
+	margin-top: 12px;
+}
+
+.event-form .event-title,
+.event-form .buttons {
+	flex-basis: 100%;
+	margin-top: 0;
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.day-box h2:not(:first-child) {
+	margin-top: 28px;
+}

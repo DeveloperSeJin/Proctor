@@ -103,6 +103,18 @@ export function App(): ReactNode {
 						onSend: send,
 						onOpen: chatOpen ? undefined : () => setChatOpen(true),
 					}),
+			route.kind === "project" && route.tab === "overview"
+				? h(
+						"a",
+						{
+							className: "new-note",
+							href: routeHash({ kind: "project", name: route.name, tab: "notes", newNote: true }),
+							"aria-label": "오늘 연구노트 쓰기",
+							title: "오늘 연구노트 쓰기",
+						},
+						"+",
+					)
+				: null,
 		),
 	);
 }
@@ -119,7 +131,14 @@ function Screen(props: {
 	const { route, today, refreshKey } = props;
 	switch (route.kind) {
 		case "project":
-			return h(ProjectScreen, { key: route.name, name: route.name, tab: route.tab, note: route.note, refreshKey });
+			return h(ProjectScreen, {
+				key: route.name,
+				name: route.name,
+				tab: route.tab,
+				note: route.note,
+				newNote: route.newNote === true,
+				refreshKey,
+			});
 		case "search":
 			return h(SearchScreen, {
 				query: route.query,

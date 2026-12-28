@@ -8,6 +8,7 @@ import type { ProjectView } from "../../vault/project-view.ts";
 import { createNote, deleteNote, fetchNote, imageUrl, saveNote, uploadImage } from "./api.ts";
 import { AutoSaver, type SaveState } from "./auto-save.ts";
 import { addMonths, dateTitle, monthCells, todayLocal } from "./dates.ts";
+import { EventList } from "./events.ts";
 import { hasLatex, imagesIn, renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 import { goBack, routeHash, useVisitDay } from "./route.ts";
 
@@ -105,22 +106,20 @@ export function NotesTab(props: {
 						h("span", { className: "title" }, ...renderInline(record.title)),
 					),
 				),
-			...events
-				.filter((event) => event.date === selected)
-				.map((event, index) =>
-					h(
-						"div",
-						{ key: `event-${index}`, className: "row" },
-						h("span", { className: "time mono faint" }, event.time ?? ""),
-						h("span", { className: "title" }, ...renderInline(event.title)),
-					),
-				),
 			notesOn(selected).length === 0 ? h("p", { className: "faint small" }, "이 날의 연구노트가 없습니다.") : null,
 			h(
 				"button",
 				{ type: "button", className: "secondary", onClick: () => setEditing({ kind: "new" }) },
 				"이 날짜에 연구노트 쓰기",
 			),
+			h("h2", null, "일정"),
+			h(EventList, {
+				project: props.name,
+				events: occurrencesBetween(props.view.events, selected, selected),
+				date: selected,
+				showDate: false,
+				onChanged: props.onChanged,
+			}),
 		),
 	);
 }
@@ -159,7 +158,12 @@ function NoteLine(props: { note: NoteSummary; onOpen: () => void }): ReactNode {
 	);
 }
 
-function NewNoteForm(props: { name: string; date: string; onDone: (file: string | undefined) => void }): ReactNode {
+/** 새 노트 쓰기. onDone은 만든 파일 이름, 취소면 undefined. */
+export function NewNoteForm(props: {
+	name: string;
+	date: string;
+	onDone: (file: string | undefined) => void;
+}): ReactNode {
 	const [title, setTitle] = useState("");
 	const [body, setBody] = useState("");
 	const [error, setError] = useState<string | undefined>(undefined);
@@ -177,6 +181,7 @@ function NewNoteForm(props: { name: string; date: string; onDone: (file: string 
 		h("h2", null, `${dateTitle(props.date)} · 새 연구노트`),
 		h("input", {
 			placeholder: "제목",
+			autoFocus: true,
 			value: title,
 			onChange: (event: { target: { value: string } }) => setTitle(event.target.value),
 		}),

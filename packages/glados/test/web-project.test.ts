@@ -106,6 +106,18 @@ describe("project API", () => {
 		assert.equal(await readFile(tasksPath, "utf8"), "- [/] 첫째 (Obsidian에서 고침) 🆔 rpm-1\n");
 	});
 
+	it("adds events to calendar.md and removes them", async () => {
+		const path = "/api/projects/EEG/events";
+		const calendar = join(vault, "10_Projects", "EEG", "calendar.md");
+		assert.equal((await call("POST", path, { title: "발표", date: "2026-12-29", time: "14:00" })).status, 201);
+		assert.equal((await call("POST", path, { title: "랩미팅", date: "2026-12-29", weekly: true })).status, 201);
+		assert.equal((await call("POST", path, { title: "", date: "2026-12-29" })).status, 400);
+		assert.equal(await readFile(calendar, "utf8"), "# 일정\n\n- 2026-12-29 14:00 발표\n- 매주 화 랩미팅\n");
+		assert.equal((await call("DELETE", path, { raw: "- 2026-12-29 14:00 발표" })).status, 200);
+		assert.equal((await call("DELETE", path, { raw: "- 2026-12-29 14:00 발표" })).status, 409);
+		assert.equal(await readFile(calendar, "utf8"), "# 일정\n\n- 매주 화 랩미팅\n");
+	});
+
 	it("creates and edits notes, refusing stale edits", async () => {
 		const created = await call("POST", "/api/projects/EEG/notes", {
 			date: "2026-12-01",

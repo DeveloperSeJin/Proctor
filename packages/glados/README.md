@@ -33,6 +33,7 @@ cd packages/glados && npm test
 | `src/vault/new-project.ts` | 새 프로젝트의 `_project.md` 만들기 (볼트의 `90_Templates/Project.md` 틀이 있으면 그것으로). 웹의 "+ 새 프로젝트" (`#/new`) |
 | `src/vault/tasks.ts` | `tasks.md` 읽기 (Obsidian Tasks 형식, 상태 `[ ]` `[/]` `[r]` `[x]` `[-]`) |
 | `src/vault/calendar.ts` | `calendar.md` 일정 읽기, 기간 안 날짜별로 펴기 |
+| `src/vault/calendar-edit.ts` | `calendar.md`에 일정 한 줄 붙이기·지우기 (다시 읽을 수 있는 줄만 쓴다) |
 | `src/vault/today.ts` | "오늘" 요약: 모든 프로젝트의 열린 할 일(마감 순·마감 지남), 앞으로 2주 일정. 웹과 도구가 같이 씀 |
 | `src/vault/tool.ts` | 모델 도구 `research_today`: 위 요약을 영어 글로 (날짜 계산은 코드가) |
 | `src/vault/tracked-write.ts` | 볼트에 쓰는 유일한 길: 새 파일은 없을 때만, 고치기는 읽은 판 그대로일 때만, 임시 파일 → 바꿔치기, 쓴 해시를 `~/.glados/vault-writes.json`에 |

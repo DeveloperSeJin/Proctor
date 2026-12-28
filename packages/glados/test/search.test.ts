@@ -76,6 +76,8 @@ describe("searchFiles", () => {
 describe("routes", () => {
 	it("round-trips search and document addresses, including slashes in the text", () => {
 		const routes: Route[] = [
+			{ kind: "project", name: "EEG", tab: "notes", newNote: true },
+			{ kind: "project", name: "EEG", tab: "notes", note: "+.md" },
 			{ kind: "today" },
 			{ kind: "settings" },
 			{ kind: "project", name: "EEG 1", tab: "tasks" },

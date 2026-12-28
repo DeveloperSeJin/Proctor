@@ -3,6 +3,7 @@
 //   #/              오늘
 //   #/p/<프로젝트>/<탭>   프로젝트 (탭: overview · tasks · notes)
 //   #/p/<프로젝트>/notes/<파일>   연구노트 하나 열기
+//   #/p/<프로젝트>/notes/+        오늘 연구노트 새로 쓰기 (파일 이름의 +는 %2B라 겹치지 않는다)
 //   #/s/<검색어>/<프로젝트>   검색 (프로젝트가 없으면 볼트 전체)
 //   #/settings       설정
 //   #/new            새 프로젝트
@@ -15,7 +16,7 @@ export type ProjectTab = "overview" | "tasks" | "notes";
 /** 지금 화면. */
 export type Route =
 	| { kind: "today" }
-	| { kind: "project"; name: string; tab: ProjectTab; note?: string }
+	| { kind: "project"; name: string; tab: ProjectTab; note?: string; newNote?: true }
 	| { kind: "search"; query: string; project: string | undefined }
 	| { kind: "document"; path: string }
 	| { kind: "settings" }
@@ -40,6 +41,7 @@ export function parseRoute(hash: string): Route {
 	if (found === null) return { kind: "today" };
 	const tab = TABS.find((candidate) => candidate === found[2]) ?? "overview";
 	const project = { kind: "project" as const, name: decodeURIComponent(found[1]), tab };
+	if (tab === "notes" && found[3] === "+") return { ...project, newNote: true };
 	return tab === "notes" && found[3] !== undefined ? { ...project, note: decodeURIComponent(found[3]) } : project;
 }
 
@@ -49,7 +51,7 @@ export function routeHash(route: Route): string {
 		case "today":
 			return "#/";
 		case "project":
-			return `#/p/${encodeURIComponent(route.name)}/${route.tab}${route.note === undefined ? "" : `/${encodeURIComponent(route.note)}`}`;
+			return `#/p/${encodeURIComponent(route.name)}/${route.tab}${notePart(route)}`;
 		case "search":
 			return `#/s/${encodeURIComponent(route.query)}${route.project === undefined ? "" : `/${encodeURIComponent(route.project)}`}`;
 		case "document":
@@ -59,6 +61,16 @@ export function routeHash(route: Route): string {
 		case "new-project":
 			return "#/new";
 	}
+}
+
+function notePart(route: Route & { kind: "project" }): string {
+	if (route.newNote) return "/+";
+	return route.note === undefined ? "" : `/${encodeURIComponent(route.note)}`;
+}
+
+/** 지금 화면을 방문 기록에 남기지 않고 route로 바꾼다 (돌아가기가 이 화면을 건너뛴다). */
+export function replaceRoute(route: Route): void {
+	window.location.replace(routeHash(route));
 }
 
 /** 주소가 바뀌면 다시 그린다. */

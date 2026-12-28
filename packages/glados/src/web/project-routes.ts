@@ -1,8 +1,10 @@
-// 프로젝트 화면의 API: 읽기, 할 일 추가·상태 바꾸기, 연구노트 읽기·쓰기·고치기. 쓰기는 모두 추적 쓰기(vault/tracked-write.ts).
+// 프로젝트 화면의 API: 읽기, 할 일 추가·상태 바꾸기, 일정 추가·지우기, 연구노트 읽기·쓰기·고치기. 쓰기는 모두 추적 쓰기(vault/tracked-write.ts).
 //   POST /api/projects                        {name, code?, github?}  새 프로젝트 (_project.md)
 //   GET  /api/projects/<p>                    화면 데이터
 //   POST /api/projects/<p>/tasks              {title, due?, priority?}
 //   POST /api/projects/<p>/tasks/status       {line, raw, status}
+//   POST /api/projects/<p>/events             {title, date, end?, time?, weekly?}  calendar.md에 한 줄
+//   DELETE /api/projects/<p>/events           {raw}
 //   GET  /api/projects/<p>/notes/<file>       {file, content, hash}
 //   POST /api/projects/<p>/notes              {date, title, body, task?}
 //   PUT  /api/projects/<p>/notes/<file>       {content, baseHash}
@@ -14,9 +16,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { repoName } from "../github/activity.ts";
 import { readImage, saveImage } from "../vault/attachments.ts";
+import { appendEvent, eventLine, removeEvent } from "../vault/calendar-edit.ts";
 import { createProject, isNewProjectName } from "../vault/new-project.ts";
 import { createNote, readNote, saveNote, trashNote } from "../vault/notes.ts";
-import { PROJECT_FILE, projectDir, TASKS_FILE } from "../vault/paths.ts";
+import { CALENDAR_FILE, PROJECT_FILE, projectDir, TASKS_FILE } from "../vault/paths.ts";
 import { addCodeFolder } from "../vault/project.ts";
 import { buildProjectView, isSafeProjectName } from "../vault/project-view.ts";
 import { appendTask, isSettableStatus, setTaskStatus } from "../vault/task-edit.ts";
@@ -34,7 +37,8 @@ export interface ProjectApiContext {
 	homeDirs: string[];
 }
 
-const PROJECT_PATH = /^\/api\/projects\/([^/]+)(?:\/(tasks\/status|tasks|notes|code|attachments)(?:\/([^/]+))?)?$/;
+const PROJECT_PATH =
+	/^\/api\/projects\/([^/]+)(?:\/(tasks\/status|tasks|events|notes|code|attachments)(?:\/([^/]+))?)?$/;
 
 /** /api/projects/... 요청이면 처리하고 true, 아니면 false. */
 export async function handleProjectApi(
@@ -69,6 +73,17 @@ export async function handleProjectApi(
 		case "POST tasks/status":
 			await changeStatus(request, response, project, today, context);
 			return true;
+		case "POST events":
+			await addEvent(request, response, project, context);
+			return true;
+		case "DELETE events": {
+			const raw = stringField(await readJson(request), "raw");
+			const path = join(projectDir(context.vaultRoot, project), CALENDAR_FILE);
+			if (raw === undefined) sendJson(response, 400, { error: "bad event" });
+			else
+				sendWriteResult(response, await editFile(path, (text) => removeEvent(text, raw), context.ledgerPath), 200);
+			return true;
+		}
 		case "GET notes/*": {
 			const note = await readNote(context.vaultRoot, project, file ?? "");
 			sendJson(response, note === undefined ? 404 : 200, note ?? { error: "no such note" });
@@ -161,13 +176,41 @@ async function addTask(
 		return sendJson(response, 400, { error: "bad due date" });
 	const path = join(projectDir(context.vaultRoot, project), TASKS_FILE);
 	const task = { title, due: due === "" ? undefined : due, priority };
-	// tasks.md가 없으면 새로 만든다 (그사이 누가 만들었으면 그 파일에 붙인다)
-	let result: WriteResult =
-		(await readCurrent(path)) === undefined
-			? await createFile(path, appendTask("", task), context.ledgerPath)
-			: { kind: "exists" };
-	if (result.kind === "exists") result = await editFile(path, (text) => appendTask(text, task), context.ledgerPath);
-	sendWriteResult(response, result, 201);
+	sendWriteResult(response, await appendTo(path, "", (text) => appendTask(text, task), context.ledgerPath), 201);
+}
+
+/** 글에 붙인다. 파일이 없으면 empty에 붙여 새로 만든다 (그사이 누가 만들었으면 그 파일에 붙인다). */
+async function appendTo(
+	path: string,
+	empty: string,
+	append: (text: string) => string,
+	ledgerPath: string,
+): Promise<WriteResult> {
+	if ((await readCurrent(path)) === undefined) {
+		const created = await createFile(path, append(empty), ledgerPath);
+		if (created.kind !== "exists") return created;
+	}
+	return editFile(path, append, ledgerPath);
+}
+
+async function addEvent(
+	request: IncomingMessage,
+	response: ServerResponse,
+	project: string,
+	context: ProjectApiContext,
+): Promise<void> {
+	const body = await readJson(request);
+	const line = eventLine({
+		title: stringField(body, "title") ?? "",
+		date: stringField(body, "date") ?? "",
+		end: stringField(body, "end"),
+		time: stringField(body, "time"),
+		weekly: body.weekly === true,
+	});
+	if (line === undefined) return sendJson(response, 400, { error: "bad event" });
+	const path = join(projectDir(context.vaultRoot, project), CALENDAR_FILE);
+	const append = (text: string) => appendEvent(text, line);
+	sendWriteResult(response, await appendTo(path, "# 일정\n\n", append, context.ledgerPath), 201);
 }
 
 async function changeStatus(

@@ -6,12 +6,13 @@ import type { DayRecord, ProjectTask, ProjectView } from "../../vault/project-vi
 import { AgentsSection } from "./agents-section.ts";
 import { fetchProject } from "./api.ts";
 import { todayLocal } from "./dates.ts";
+import { EventList } from "./events.ts";
 import { GitHubSection } from "./github-section.ts";
 import { renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 import { ProgressSection } from "./progress-section.ts";
-import { NotesTab } from "./project-notes.ts";
+import { NewNoteForm, NotesTab } from "./project-notes.ts";
 import { TasksTab } from "./project-tasks.ts";
-import { type ProjectTab, routeHash, tabLabel } from "./route.ts";
+import { goBack, type ProjectTab, replaceRoute, routeHash, tabLabel } from "./route.ts";
 import { byDue, STATUS_ICON } from "./task-display.ts";
 
 /** 프로젝트 화면. refreshKey가 바뀌면(GLaDOS 답이 끝남 등) 볼트를 다시 읽는다. */
@@ -19,6 +20,8 @@ export function ProjectScreen(props: {
 	name: string;
 	tab: ProjectTab;
 	note: string | undefined;
+	/** 오늘 연구노트를 새로 쓰는 중 */
+	newNote: boolean;
 	refreshKey: number;
 }): ReactNode {
 	const [view, setView] = useState<ProjectView | undefined | "missing">(undefined);
@@ -63,9 +66,20 @@ export function ProjectScreen(props: {
 				),
 			),
 		),
-		props.tab === "overview" ? h(Overview, { name: props.name, view }) : null,
+		props.tab === "overview" ? h(Overview, { name: props.name, view, onChanged: reload }) : null,
 		props.tab === "tasks" ? h(TasksTab, { name: props.name, view, onChanged: reload }) : null,
-		props.tab === "notes"
+		props.newNote
+			? h(NewNoteForm, {
+					name: props.name,
+					date: todayLocal(),
+					onDone: (file: string | undefined) => {
+						reload();
+						if (file === undefined) goBack({ kind: "project", name: props.name, tab: "overview" });
+						else replaceRoute({ kind: "project", name: props.name, tab: "notes", note: file });
+					},
+				})
+			: null,
+		props.tab === "notes" && !props.newNote
 			? h(NotesTab, { key: props.note ?? "", name: props.name, note: props.note, view, onChanged: reload })
 			: null,
 		view.warnings.length === 0
@@ -85,17 +99,36 @@ const RECENT_NOTES = 5;
 const RECENT_RECORDS = 5;
 const UPCOMING_DAYS = 30;
 
-// 순서는 연구원님이 정했다 (12-28): 진행 사항, 최근 연구노트, 목표, 진행. 그 뒤는 지금 일어나는 것부터 지난 기록까지
-function Overview(props: { name: string; view: ProjectView }): ReactNode {
+// 순서는 연구원님이 정했다 (12-28): 다가오는 일정, 진행 사항, 최근 연구노트, 목표, 진행. 그 뒤는 지금 일어나는 것부터 지난 기록까지
+function Overview(props: { name: string; view: ProjectView; onChanged: () => void }): ReactNode {
 	const { view } = props;
 	const counted = view.tasks.filter((task) => task.status !== "cancelled");
 	const done = counted.filter((task) => task.status === "done").length;
 	const open = view.tasks.filter((task) => task.status !== "done" && task.status !== "cancelled").sort(byDue);
 	const today = todayLocal();
-	const upcoming = occurrencesBetween(view.events, today, addDays(today, UPCOMING_DAYS - 1));
+	const occurrences = occurrencesBetween(view.events, today, addDays(today, UPCOMING_DAYS - 1));
+	// 매주 일정은 다음 한 번만: 한 달 치를 다 적으면 맨 위 칸이 길어진다
+	const upcoming = occurrences.filter(
+		(event, index) => !event.weekly || occurrences.findIndex((other) => other.raw === event.raw) === index,
+	);
 	return h(
 		"div",
 		null,
+		h(
+			"section",
+			{ className: "section" },
+			h("h2", null, "다가오는 일정"),
+			upcoming.length === 0
+				? h("p", { className: "faint" }, `앞으로 ${UPCOMING_DAYS}일 동안 일정이 없습니다.`)
+				: null,
+			h(EventList, {
+				project: props.name,
+				events: upcoming,
+				date: today,
+				showDate: true,
+				onChanged: props.onChanged,
+			}),
+		),
 		h(ProgressSection, { project: props.name, page: view.findings.path, hasPage: view.findings.exists }),
 		h(
 			"section",
@@ -156,23 +189,6 @@ function Overview(props: { name: string; view: ProjectView }): ReactNode {
 				: null,
 		),
 		h(AgentsSection, { project: props.name, projects: [] }),
-		h(
-			"section",
-			{ className: "section" },
-			h("h2", null, "다가오는 일정"),
-			upcoming.length === 0
-				? h("p", { className: "faint" }, `앞으로 ${UPCOMING_DAYS}일 동안 일정이 없습니다.`)
-				: null,
-			...upcoming.map((event, index) =>
-				h(
-					"div",
-					{ key: `${event.date}-${index}`, className: "row" },
-					h("span", { className: "date mono" }, event.date === today ? "오늘" : event.date.slice(5)),
-					h("span", { className: "time mono faint" }, event.time ?? ""),
-					h("span", { className: "title" }, ...renderInline(event.title)),
-				),
-			),
-		),
 		h(GitHubSection, { project: props.name }),
 		h(RecordSection, { records: view.records }),
 	);

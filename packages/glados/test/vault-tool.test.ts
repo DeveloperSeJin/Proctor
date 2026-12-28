@@ -32,7 +32,18 @@ const TODAY: TodayData = {
 			overdue: false,
 		},
 	],
-	events: [{ date: "2026-12-01", time: "14:00", title: "랩미팅", tags: [], end: undefined, project: "EEG" }],
+	events: [
+		{
+			date: "2026-12-01",
+			time: "14:00",
+			title: "랩미팅",
+			tags: [],
+			end: undefined,
+			weekly: false,
+			raw: "",
+			project: "EEG",
+		},
+	],
 	warnings: [],
 };
 
