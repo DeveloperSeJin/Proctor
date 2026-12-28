@@ -3,7 +3,7 @@
 // 꺼진 세션이면 `claude -p --resume`을 켜고 답이 끝나면 닫는다. 표준 입출력의 JSON 줄로 말한다 (Claude Agent SDK와 같은 방식).
 import { randomUUID } from "node:crypto";
 import { AgentTurn, isSlashCommand, marked, oneLine, SKIP, type TurnTarget } from "./agent-turn.ts";
-import { isRecord, parts, REPLY_HERE } from "./sessions.ts";
+import { isRecord, parts, REPLY_HERE, saidText } from "./sessions.ts";
 
 export class ClaudeTurn extends AgentTurn {
 	/** 매번 묻게 한 도구 호출과 그 까닭 */
@@ -81,8 +81,8 @@ export class ClaudeTurn extends AgentTurn {
 		// 하위 에이전트의 말은 빼고, 세션이 직접 한 것만
 		if (message.parent_tool_use_id != null || !isRecord(message.message)) return;
 		for (const part of parts(message.message.content)) {
-			if (message.type === "assistant" && part.type === "text" && typeof part.text === "string")
-				this.addLine("say", part.text);
+			const said = message.type === "assistant" ? saidText(message, part) : undefined;
+			if (said !== undefined) this.addLine("say", said);
 			if (message.type === "assistant" && part.type === "tool_use")
 				this.addLine("tool", `${String(part.name)} · ${oneLine(part.input)}`);
 			if (message.type === "user" && part.type === "tool_result" && part.is_error === true)

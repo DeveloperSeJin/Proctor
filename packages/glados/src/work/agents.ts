@@ -12,7 +12,7 @@ import { type CodexSession, readCodexSessions } from "./codex.ts";
 import { isInside, localFolder, normalizeFolder } from "./folder.ts";
 import { foldersIn, isReachable, type WorkHome } from "./homes.ts";
 import { maskSecrets } from "./secrets.ts";
-import { humanPrompt, isRecord, jsonLines, parts, replyToWeb, sessionFiles, withoutMark } from "./sessions.ts";
+import { humanPrompt, isRecord, jsonLines, parts, saidText, sessionFiles, withoutMark } from "./sessions.ts";
 
 /** asking = 연구원님의 고르기·허락을 기다림, working = 도는 중, idle = 답하고 쉬는 중, closed = 꺼짐. */
 export type AgentState = "asking" | "working" | "idle" | "closed";
@@ -480,10 +480,8 @@ export function readTail(text: string): Talk {
 			continue;
 		}
 		for (const part of content) {
-			if (part.type === "text" && typeof part.text === "string" && part.text.trim() !== "")
-				talk.answer = shorten(part.text);
-			const reply = replyToWeb(part);
-			if (reply !== undefined) talk.answer = shorten(reply);
+			const said = saidText(entry, part);
+			if (said !== undefined) talk.answer = shorten(said);
 			if (part.type === "tool_use" && typeof part.name === "string" && ASKING_TOOLS.has(part.name))
 				asked = { id: part.id, text: shorten(questionText(part.input)) };
 		}

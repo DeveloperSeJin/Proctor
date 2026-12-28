@@ -166,9 +166,8 @@ export function digestClaude(text: string, file: string, date: string): SessionD
 			continue;
 		}
 		for (const part of parts(message.content)) {
-			if (part.type === "text" && typeof part.text === "string") collector.answers.push(part.text);
-			const reply = replyToWeb(part);
-			if (reply !== undefined) collector.answers.push(reply);
+			const said = saidText(entry, part);
+			if (said !== undefined) collector.answers.push(said);
 			if (part.type !== "tool_use" || !isRecord(part.input)) continue;
 			if (part.name === "Bash" && typeof part.input.command === "string")
 				collector.commands.push(part.input.command);
@@ -194,8 +193,18 @@ const REPLY_START = "(GLaDOS 웹 화면이";
 /** 켜져 있는 Claude 세션에 보낸 말의 끝. "다른 세션이 보낸 말"로 보여서, 적지 않으면 SendMessage로 답하려다 실패한다. */
 export const REPLY_HERE = `${REPLY_START} 이 대화를 읽습니다. SendMessage로 보내지 말고 이 대화에 글로 답해 주세요. 하던 일이 있으면 먼저 짧게 답한 뒤 이어서 해 주세요.)`;
 
+/**
+ * Claude Code의 assistant 줄에서 content 조각 하나가 연구원님께 한 말이면 그 글.
+ * 일하는 중간에 한 말은 text가 아니라 thinking 조각에 남고, 줄에 thinkingDisplay: "updates"가 붙는다 (12-28에 2.1.330~2.1.358의 기록으로 확인).
+ */
+export function saidText(entry: Record<string, unknown>, part: Record<string, unknown>): string | undefined {
+	const isUpdate = part.type === "thinking" && entry.thinkingDisplay === "updates";
+	const said = part.type === "text" ? part.text : isUpdate ? part.thinking : replyToWeb(part);
+	return typeof said === "string" && said.trim() !== "" ? said.trim() : undefined;
+}
+
 /** Claude가 GLaDOS에게 SendMessage로 답하려던 글. 받을 세션이 없어 보내지지는 않지만 그것이 답이다. */
-export function replyToWeb(part: Record<string, unknown>): string | undefined {
+function replyToWeb(part: Record<string, unknown>): string | undefined {
 	if (part.type !== "tool_use" || part.name !== "SendMessage" || !isRecord(part.input)) return undefined;
 	const { to, message } = part.input;
 	return typeof message === "string" && /glados/i.test(String(to)) ? message : undefined;

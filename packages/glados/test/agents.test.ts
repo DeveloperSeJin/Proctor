@@ -208,6 +208,22 @@ describe("humanPrompt", () => {
 		assert.equal(digestClaude(text, "a.jsonl", "2026-12-27")?.lastAnswer, "35분 남았습니다");
 	});
 
+	it("reads what Claude said while working, but not its hidden thinking", () => {
+		const think = (thinking: string, more: object = {}) => ({
+			...assistant({ type: "thinking", thinking }),
+			...more,
+		});
+		const updates = { thinkingDisplay: "updates" };
+		const text = lines(
+			user("어디까지 했어?"),
+			think("10분쯤 남았습니다.\n\n", updates),
+			think("", updates),
+			think("속생각"),
+		);
+		assert.equal(readTail(text).answer, "10분쯤 남았습니다.");
+		assert.equal(digestClaude(text, "a.jsonl", "2026-12-27")?.lastAnswer, "10분쯤 남았습니다.");
+	});
+
 	it("leaves out the mark on messages sent from the web", () => {
 		assert.equal(readTail(lines(user("[GLaDOS에서 보냄]\nls"))).requests[0], "ls");
 	});

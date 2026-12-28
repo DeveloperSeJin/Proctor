@@ -6,7 +6,7 @@ import { type CodexEvent, readCodexSessions } from "./codex.ts";
 import { isInside } from "./folder.ts";
 import type { WorkHome } from "./homes.ts";
 import { hideIdentity, maskSecrets } from "./secrets.ts";
-import { humanPrompt, isRecord, jsonLines, parts, sessionFiles } from "./sessions.ts";
+import { humanPrompt, isRecord, jsonLines, parts, saidText, sessionFiles } from "./sessions.ts";
 
 /** 요청 하나와 그 답. 글은 비밀과 사용자 이름을 가린 뒤의 것. */
 export interface Turn {
@@ -101,7 +101,7 @@ export function parseTurns(text: string, session: string): RawTurn[] {
 		const turn = turns.at(-1);
 		if (entry.type !== "assistant" || turn === undefined) continue;
 		for (const part of parts(isRecord(entry.message) ? entry.message.content : undefined))
-			if (part.type === "text" && typeof part.text === "string" && part.text.trim() !== "") turn.answer = part.text;
+			turn.answer = saidText(entry, part) ?? turn.answer;
 	}
 	return turns;
 }
