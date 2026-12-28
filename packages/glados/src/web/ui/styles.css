@@ -389,9 +389,18 @@ textarea:focus {
 }
 
 .settings input:not([type="checkbox"]),
-.settings textarea,
 .settings select {
 	width: 100%;
+}
+
+.settings .add {
+	display: flex;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.settings .add button {
+	flex: none;
 }
 
 .settings p {

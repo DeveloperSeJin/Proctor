@@ -14,16 +14,22 @@ const ENGINE: Record<EngineStatus["state"], string> = {
 
 type Change = { target: { value: string } };
 
+type ListField = "otherHomes" | "agentServers" | "sharedServers" | "webHosts";
+const NOTHING_TYPED: Record<ListField, string> = { otherHomes: "", agentServers: "", sharedServers: "", webHosts: "" };
+
 /** 설정 화면. */
 export function SettingsScreen(props: { engine: EngineStatus }): ReactNode {
 	const [view, setView] = useState<SettingsView | undefined>(undefined);
 	const [draft, setDraft] = useState<Settings | undefined>(undefined);
+	// 추가 칸에 적고 있는 글. [추가]를 누르지 않고 저장해도 함께 저장한다
+	const [typed, setTyped] = useState(NOTHING_TYPED);
 	const [message, setMessage] = useState<{ level: "info" | "error"; text: string } | undefined>(undefined);
 	const [busy, setBusy] = useState(false);
 	const load = async () => {
 		const next = await fetchSettings();
 		setView(next);
 		setDraft(next.settings);
+		setTyped(NOTHING_TYPED);
 	};
 	useEffect(() => {
 		load().catch((reason: unknown) => setMessage({ level: "error", text: `설정을 읽지 못했습니다: ${reason}` }));
@@ -35,10 +41,43 @@ export function SettingsScreen(props: { engine: EngineStatus }): ReactNode {
 		setDraft({ ...draft, ...part });
 		setMessage(undefined);
 	};
+	const withTyped = (field: ListField): string[] => {
+		const item = typed[field].trim();
+		return item === "" || draft[field].includes(item) ? draft[field] : [...draft[field], item];
+	};
+	const next: Settings = {
+		...draft,
+		otherHomes: withTyped("otherHomes"),
+		agentServers: withTyped("agentServers"),
+		sharedServers: withTyped("sharedServers"),
+		webHosts: withTyped("webHosts"),
+	};
+	const list = (field: ListField, texts: { label: string; example: string; hint: string }) =>
+		h(ItemList, {
+			...texts,
+			items: draft[field].map((name) => ({
+				name,
+				state: !view.settings[field].includes(name)
+					? "저장 전"
+					: field === "otherHomes"
+						? shown(view.homes.some((home) => home.path === name && home.reachable))
+						: "",
+			})),
+			typed: typed[field],
+			onType: (text) => {
+				setTyped({ ...typed, [field]: text });
+				setMessage(undefined);
+			},
+			onAdd: () => {
+				change({ [field]: withTyped(field) });
+				setTyped({ ...typed, [field]: "" });
+			},
+			onRemove: (name) => change({ [field]: draft[field].filter((item) => item !== name) }),
+		});
 	const save = async () => {
 		setBusy(true);
 		try {
-			await saveSettings(draft);
+			await saveSettings(next);
 			await load();
 			setMessage({ level: "info", text: "저장했습니다. 바로 적용됩니다." });
 		} catch (reason) {
@@ -46,7 +85,7 @@ export function SettingsScreen(props: { engine: EngineStatus }): ReactNode {
 		}
 		setBusy(false);
 	};
-	const changed = JSON.stringify(draft) !== JSON.stringify(view.settings);
+	const changed = JSON.stringify(next) !== JSON.stringify(view.settings);
 	const { settings } = view;
 	const models = [...new Set([...view.models, settings.model])].filter((model) => model !== "");
 	return h(
@@ -89,14 +128,13 @@ export function SettingsScreen(props: { engine: EngineStatus }): ReactNode {
 		h(
 			Field,
 			{ title: "작업 기록을 읽는 홈 폴더", state: "" },
-			...view.homes.map((home) =>
-				h("p", { key: home.path, className: "faint small" }, `${home.path} · ${shown(home.reachable)}`),
-			),
-			h(ListInput, {
+			...view.homes
+				.slice(0, 1)
+				.map((home) => h("p", { key: home.path, className: "faint small" }, `${home.path} · 이 컴퓨터, 늘 읽음`)),
+			list("otherHomes", {
 				label: "더 읽을 홈 폴더",
-				hint: "더 읽을 홈 폴더를 한 줄에 하나씩. WSL은 \\\\wsl.localhost\\<배포판>\\home\\<이름>",
-				value: draft.otherHomes,
-				onChange: (otherHomes) => change({ otherHomes }),
+				example: "\\\\wsl.localhost\\<배포판>\\home\\<이름>",
+				hint: "WSL처럼 다른 홈 폴더에서 한 작업도 읽습니다.",
 			}),
 		),
 		h(
@@ -116,32 +154,29 @@ export function SettingsScreen(props: { engine: EngineStatus }): ReactNode {
 		h(
 			Field,
 			{ title: "기록을 읽어 올 서버", state: "" },
-			h(ListInput, {
+			list("agentServers", {
 				label: "기록을 읽어 올 서버",
-				hint: "ssh 별칭을 한 줄에 하나씩. 10분마다 접속해 실험 기록과 AI 세션을 읽기만 합니다. 매일 모으기가 켜져 있어야 합니다.",
-				value: draft.agentServers,
-				onChange: (agentServers) => change({ agentServers }),
+				example: "ssh 별칭",
+				hint: "10분마다 접속해 실험 기록과 AI 세션을 읽기만 합니다. 매일 모으기가 켜져 있어야 합니다.",
 			}),
 		),
 		h(
 			Field,
 			{ title: "공유 서버 규칙", state: "" },
-			h(ListInput, {
+			list("sharedServers", {
 				label: "규칙을 거는 공유 서버",
-				hint: "ssh 별칭을 한 줄에 하나씩. 여기 없는 서버로 가는 명령은 규칙으로 막지 않습니다.",
-				value: draft.sharedServers,
-				onChange: (sharedServers) => change({ sharedServers }),
+				example: "ssh 별칭",
+				hint: "여기 없는 서버로 가는 명령은 규칙으로 막지 않습니다.",
 			}),
 		),
 		h(
 			Field,
 			{ title: "화면을 열 수 있는 주소", state: "" },
 			h("p", { className: "faint small" }, `${view.localHosts.join(", ")} · 늘 열림`),
-			h(ListInput, {
+			list("webHosts", {
 				label: "더 열 수 있는 주소",
-				hint: "Tailscale serve 이름처럼 더할 주소를 한 줄에 하나씩.",
-				value: draft.webHosts,
-				onChange: (webHosts) => change({ webHosts }),
+				example: "이름:포트",
+				hint: "Tailscale serve 이름처럼 이 컴퓨터 밖에서 열 주소입니다.",
 			}),
 		),
 		h(
@@ -186,23 +221,56 @@ function Field(props: { title: string; state: string; children?: ReactNode }): R
 	);
 }
 
-/** 한 줄에 하나씩 적는 칸. 빈 줄은 저장할 때 서버가 뺀다. */
-function ListInput(props: {
+/** 적힌 것들의 목록과 [빼기], 그 아래 새로 적어 [추가]하는 칸. */
+function ItemList(props: {
 	label: string;
+	example: string;
 	hint: string;
-	value: string[];
-	onChange: (value: string[]) => void;
+	items: { name: string; state: string }[];
+	typed: string;
+	onType: (text: string) => void;
+	onAdd: () => void;
+	onRemove: (name: string) => void;
 }): ReactNode {
 	return h(
 		"div",
 		null,
-		h("textarea", {
-			className: "mono",
-			"aria-label": props.label,
-			rows: Math.max(1, props.value.length),
-			value: props.value.join("\n"),
-			onChange: (event: Change) => props.onChange(event.target.value === "" ? [] : event.target.value.split("\n")),
-		}),
+		...props.items.map(({ name, state }) =>
+			h(
+				"div",
+				{ key: name, className: "row" },
+				h("span", { className: "title path" }, name),
+				h("span", { className: "grow" }),
+				h("span", { className: "faint small" }, state),
+				h(
+					"button",
+					{ type: "button", className: "link", "aria-label": `${name} 빼기`, onClick: () => props.onRemove(name) },
+					"빼기",
+				),
+			),
+		),
+		h(
+			"div",
+			{ className: "add" },
+			h("input", {
+				className: "mono",
+				"aria-label": props.label,
+				value: props.typed,
+				placeholder: props.example,
+				onChange: (event: Change) => props.onType(event.target.value),
+				// Enter는 설정 전체 저장이 아니라 추가 (한글 조합 중의 Enter는 뺀다)
+				onKeyDown: (event: { key: string; nativeEvent: { isComposing: boolean }; preventDefault: () => void }) => {
+					if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+					event.preventDefault();
+					props.onAdd();
+				},
+			}),
+			h(
+				"button",
+				{ type: "button", className: "secondary", disabled: props.typed.trim() === "", onClick: props.onAdd },
+				"추가",
+			),
+		),
 		h("p", { className: "faint small" }, props.hint),
 	);
 }
