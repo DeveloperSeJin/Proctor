@@ -1,4 +1,5 @@
 // 연구원님이 웹에서 적은 말을 Claude Code 세션에 보내고, 답·도구·허락 요청을 받는다 (12-28 결정, docs/plan.md 4장 21번).
+// 서버에서 켠 세션이면 승인을 받은 뒤 ssh로 접속해 거기서 켠다.
 // 말마다 `claude -p --resume`을 하나 켜고 답이 끝나면 닫는다. 표준 입출력의 JSON 줄로 말한다 (Claude Agent SDK와 같은 방식).
 // GLaDOS의 모델은 이것을 부를 수 없다: 보내는 것은 연구원님이 화면에서 누를 때뿐이다.
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
@@ -8,7 +9,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { classifyCommand } from "../irreversible.ts";
-import { blockedOnSharedServer } from "../servers/rules.ts";
+import { SSH_OPTIONS } from "../servers/agent-runs.ts";
+import { type BlockedRule, blockedOnSharedServer, judgeOnServer } from "../servers/rules.ts";
 import type { AgentStatus } from "./agents.ts";
 import { maskSecrets } from "./secrets.ts";
 import { isRecord, parts } from "./sessions.ts";
@@ -41,10 +43,15 @@ export interface TurnView {
 	lines: TurnLine[];
 	asks: TurnAsk[];
 	error: string | undefined;
+	/** 끝난 답이 세션 목록에 없을 때 (서버에서 다시 가져오지 못함) */
+	onlyHere: boolean;
 }
 
 /** 보내지 못한 까닭. */
-export type SendProblem = "not claude" | "on a server" | "already running";
+export type SendProblem = "not claude" | "already running";
+
+/** 그 세션을 다시 읽는다. 서버면 새로 가져온다. 가져오지 못하면 던진다. */
+export type Reread = () => Promise<TurnTarget | undefined>;
 
 export type Launch = (target: TurnTarget, args: string[]) => ChildProcessWithoutNullStreams;
 
@@ -71,15 +78,15 @@ export class ClaudeTurns {
 	}
 
 	/** 말을 보낸다. 보내지 못하면 까닭. */
-	send(target: TurnTarget, text: string): SendProblem | undefined {
+	send(target: TurnTarget, text: string, reread: Reread = async () => target): SendProblem | undefined {
 		if (target.tool !== "Claude Code") return "not claude";
-		if (target.server !== undefined) return "on a server";
 		if (this.runningOn(target.id) !== undefined) return "already running";
 		// 같은 세션의 앞 말은 기록에 있다
 		this.turns = this.turns.filter(({ view }) => view.agentId !== target.id && view.sessionId !== target.id);
-		this.turns = [...this.turns, new ClaudeTurn(target, text, this.launch, this.sharedServers)].filter(
-			(turn, index, all) => turn.view.state === "running" || index >= all.length - MAX_TURNS,
-		);
+		this.turns = [
+			...this.turns,
+			new ClaudeTurn({ target, text, reread, launch: this.launch, sharedServers: this.sharedServers }),
+		].filter((turn, index, all) => turn.view.state === "running" || index >= all.length - MAX_TURNS);
 		return undefined;
 	}
 
@@ -118,30 +125,73 @@ const STOP_MS = 5000;
 
 class ClaudeTurn {
 	readonly view: TurnView;
-	private readonly child: ChildProcessWithoutNullStreams;
+	private child: ChildProcessWithoutNullStreams | undefined;
+	private closed: Promise<unknown> = Promise.resolve();
+	private target: TurnTarget;
+	private readonly text: string;
+	private readonly reread: Reread;
+	private readonly launch: Launch;
 	private readonly sharedServers: () => string[];
 	private readonly waiting = new Map<string, { requestId: string; resolve: (choice: string | undefined) => void }>();
 	/** 되돌릴 수 없어 GLaDOS가 묻게 한 도구 호출과 그 까닭. "모두 허락"해도 다시 묻는다 */
 	private readonly irreversible = new Map<string, string>();
 	private allowAll = false;
 	private stopping = false;
+	/** 답을 다 받았다 (꺼지는 것은 오류가 아니다) */
+	private ended = false;
 	private stderr = "";
 
-	constructor(target: TurnTarget, text: string, launch: Launch, sharedServers: () => string[]) {
-		this.sharedServers = sharedServers;
-		// 두 프로그램이 한 세션 기록에 함께 쓰면 대화가 엉킨다. 열려 있으면 이어받은 새 세션에서
-		const forked = target.state !== "closed";
+	constructor(options: {
+		target: TurnTarget;
+		text: string;
+		reread: Reread;
+		launch: Launch;
+		sharedServers: () => string[];
+	}) {
+		const { target, text } = options;
+		this.target = target;
+		this.text = text;
+		this.reread = options.reread;
+		this.launch = options.launch;
+		this.sharedServers = options.sharedServers;
 		this.view = {
 			agentId: target.id,
-			sessionId: forked ? undefined : target.id,
-			forked,
+			sessionId: undefined,
+			forked: false,
 			request: shown(text),
 			state: "running",
 			lines: [],
 			asks: [],
 			error: undefined,
+			onlyHere: false,
 		};
-		this.child = launch(target, [
+		if (target.server === undefined) this.start();
+		else void this.startOnServer(target.server.alias);
+	}
+
+	/** 공유 서버에서 켜는 것은 매번 승인 (docs/servers.md 3장). 승인하기 전에는 접속하지 않는다. */
+	private async startOnServer(alias: string): Promise<void> {
+		const title = `공유 서버 ${alias}에 접속해 Claude를 켭니다.\n\n폴더: ${this.target.cwd}\n보낼 말: ${this.text}\n\n보낼까요?`;
+		if ((await this.ask("", title, ["보내지 않음", "보내기"])) !== "보내기") return this.finish("stopped");
+		try {
+			// 카드를 보는 동안 열리거나 닫혔을 수 있다
+			const now = await this.reread();
+			if (now === undefined) return this.finish("failed", "서버에서 이 세션을 찾지 못했습니다");
+			this.target = now;
+		} catch (error) {
+			return this.finish("failed", error instanceof Error ? error.message : String(error));
+		}
+		if (this.stopping) return this.finish("stopped");
+		this.start();
+	}
+
+	private start(): void {
+		const { target } = this;
+		// 두 프로그램이 한 세션 기록에 함께 쓰면 대화가 엉킨다. 열려 있으면 이어받은 새 세션에서
+		const forked = target.state !== "closed";
+		this.view.forked = forked;
+		this.view.sessionId = forked ? undefined : target.id;
+		const child = this.launch(target, [
 			"-p",
 			"--input-format",
 			"stream-json",
@@ -152,20 +202,25 @@ class ClaudeTurn {
 			"stdio",
 			"--resume",
 			target.id,
+			// 서버의 Claude 설정이 묻지 않게 되어 있어도 승인 규칙이 걸리게
+			...(target.server === undefined ? [] : ["--permission-mode", "default"]),
 			...(forked ? ["--fork-session", "--name", forkName(target.title)] : []),
 		]);
-		this.child.on("error", (error: NodeJS.ErrnoException) =>
+		this.child = child;
+		child.on("error", (error: NodeJS.ErrnoException) =>
 			this.finish("failed", error.code === "ENOENT" ? "claude 명령이나 작업 폴더를 찾지 못했습니다" : error.message),
 		);
-		this.child.on("close", () =>
-			this.finish(this.stopping ? "stopped" : "failed", shown(this.stderr) || "Claude가 답하지 않고 꺼졌습니다"),
-		);
+		this.closed = new Promise((resolve) => child.on("close", resolve));
+		child.on("close", () => {
+			if (!this.ended)
+				this.finish(this.stopping ? "stopped" : "failed", shown(this.stderr) || "Claude가 답하지 않고 꺼졌습니다");
+		});
 		// 꺼진 뒤에 쓰면 나는 오류. 까닭은 close에서 적는다
-		this.child.stdin.on("error", () => {});
-		this.child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+		child.stdin.on("error", () => {});
+		child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
 			this.stderr = (this.stderr + chunk).slice(-MAX_CHARS);
 		});
-		createInterface({ input: this.child.stdout }).on("line", (line) => this.read(line));
+		createInterface({ input: child.stdout }).on("line", (line) => this.read(line));
 		this.write({
 			type: "control_request",
 			request_id: randomUUID(),
@@ -173,7 +228,7 @@ class ClaudeTurn {
 		});
 		this.write({
 			type: "user",
-			message: { role: "user", content: marked(text) },
+			message: { role: "user", content: marked(this.text) },
 			parent_tool_use_id: null,
 			session_id: "",
 		});
@@ -192,11 +247,11 @@ class ClaudeTurn {
 		this.stopping = true;
 		this.write({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt" } });
 		for (const id of [...this.waiting.keys()]) this.settle(id, undefined);
-		setTimeout(() => this.child.kill(), STOP_MS).unref();
+		setTimeout(() => this.child?.kill(), STOP_MS).unref();
 	}
 
 	private write(message: object): void {
-		if (this.child.stdin.writable) this.child.stdin.write(`${JSON.stringify(message)}\n`);
+		if (this.child?.stdin.writable) this.child.stdin.write(`${JSON.stringify(message)}\n`);
 	}
 
 	private finish(state: "done" | "stopped" | "failed", error?: string): void {
@@ -204,7 +259,21 @@ class ClaudeTurn {
 		this.view.state = state;
 		this.view.error = state === "failed" ? error : undefined;
 		for (const id of [...this.waiting.keys()]) this.settle(id, undefined);
-		this.child.stdin.end();
+		this.child?.stdin.end();
+	}
+
+	/** 서버의 답은 가져와야 목록에 보인다. 가져온 뒤에 끝난 것으로 한다. */
+	private async end(state: "done" | "stopped" | "failed", why: string): Promise<void> {
+		this.child?.stdin.end();
+		this.ended = true;
+		if (this.target.server !== undefined) {
+			// 꺼진 뒤에 가져와야 마지막 줄까지 있고, 열려 있는 세션으로 보이지 않는다
+			await Promise.race([this.closed, new Promise((resolve) => setTimeout(resolve, STOP_MS).unref())]);
+			await this.reread().catch(() => {
+				this.view.onlyHere = true;
+			});
+		}
+		this.finish(state, why);
 	}
 
 	private read(line: string): void {
@@ -224,7 +293,7 @@ class ClaudeTurn {
 		if (message.type === "result") {
 			const failed = message.is_error === true || message.subtype !== "success";
 			const why = typeof message.result === "string" ? message.result : String(message.subtype);
-			this.finish(this.stopping ? "stopped" : failed ? "failed" : "done", shown(why));
+			void this.end(this.stopping ? "stopped" : failed ? "failed" : "done", shown(why));
 		}
 		// 하위 에이전트의 말은 빼고, 세션이 직접 한 것만
 		if (message.parent_tool_use_id != null || !isRecord(message.message)) return;
@@ -258,21 +327,39 @@ class ClaudeTurn {
 
 	/** GLaDOS의 규칙 (permissions.ts와 같음): 공유 서버에서 늘 막는 것은 막고, 되돌릴 수 없는 것은 Claude 설정이 허락해도 묻는다. */
 	private gate(input: unknown): object {
-		const command = isRecord(input) && isRecord(input.tool_input) ? input.tool_input.command : undefined;
-		if (!isRecord(input) || typeof command !== "string") return {};
+		if (!isRecord(input) || !isRecord(input.tool_input)) return {};
+		const { command } = input.tool_input;
 		const decide = (permissionDecision: "deny" | "ask", permissionDecisionReason: string) => ({
 			hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason },
 		});
-		const servers = this.sharedServers();
-		const blocked = blockedOnSharedServer(command, servers);
-		if (blocked !== undefined) {
-			this.addLine("error", `공유 서버 규칙으로 막았습니다: ${blocked.reason}. ${command}`);
+		const block = (blocked: BlockedRule) => {
+			this.addLine("error", `공유 서버 규칙으로 막았습니다: ${blocked.reason}. ${oneLine(input.tool_input)}`);
 			return decide(
 				"deny",
 				`NOT EXECUTED. A shared-server rule blocked it; approval cannot change this. ${blocked.advice}`,
 			);
+		};
+		const servers = this.sharedServers();
+		const found = typeof command === "string" ? classifyCommand(command, servers) : undefined;
+		const { server, cwd } = this.target;
+		if (server !== undefined) {
+			const judged = judgeOnServer({
+				tool: String(input.tool_name),
+				input: input.tool_input,
+				cwd: typeof input.cwd === "string" ? input.cwd : cwd,
+				homeDir: server.homeDir,
+			});
+			if (judged === undefined) return {};
+			if ("block" in judged) return block(judged.block);
+			this.irreversible.set(
+				String(input.tool_use_id),
+				found === undefined ? judged.ask : `${judged.ask}. ${found.reason}`,
+			);
+			return decide("ask", "shared server: needs approval every time");
 		}
-		const found = classifyCommand(command, servers);
+		if (typeof command !== "string") return {};
+		const blocked = blockedOnSharedServer(command, servers);
+		if (blocked !== undefined) return block(blocked);
 		if (found === undefined) return {};
 		this.irreversible.set(String(input.tool_use_id), found.reason);
 		return decide("ask", `irreversible (${found.kind})`);
@@ -296,7 +383,12 @@ class ClaudeTurn {
 		// Claude가 스스로 위험하다고 본 것도 "모두 허락"에 넣지 않는다
 		const isRisky = reason !== undefined || request.decision_reason_type === "safetyCheck";
 		if (this.allowAll && !isRisky) return allow;
-		const head = reason === undefined ? "Claude가 허락을 묻습니다" : `되돌릴 수 없는 일입니다. ${reason}`;
+		const head =
+			reason === undefined
+				? "Claude가 허락을 묻습니다"
+				: this.target.server === undefined
+					? `되돌릴 수 없는 일입니다. ${reason}`
+					: `${this.target.server.alias}: ${reason}`;
 		const choice = await this.ask(
 			requestId,
 			`${head}.\n\n${String(request.tool_name)}\n${detailOf(input)}\n\n실행할까요?`,
@@ -376,13 +468,25 @@ function shown(text: string): string {
 	return masked.length > MAX_CHARS ? `${masked.slice(0, MAX_CHARS)}…` : masked;
 }
 
+/** 서버에서 돌릴 명령. ssh로 명령을 돌리면 ~/.local/bin이 PATH에 없는 서버가 있다. */
+export function serverCommand(cwd: string, args: string[]): string {
+	const script = 'PATH="$HOME/.local/bin:$PATH"; cd -- "$1" && shift && exec claude "$@"';
+	return ["bash", "-c", script, "claude", cwd, ...args].map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ");
+}
+
 /** 그 세션의 작업 폴더에서 claude를 켠다. WSL 세션이면 그 배포판 안에서. */
-function launchClaude({ place, cwd }: TurnTarget, args: string[]): ChildProcessWithoutNullStreams {
+function launchClaude({ place, server, cwd }: TurnTarget, args: string[]): ChildProcessWithoutNullStreams {
 	// GLaDOS의 토큰과, Claude Code 안에서 켰을 때의 표시는 넘기지 않는다
 	const env = { ...process.env };
 	for (const name of Object.keys(env))
 		if (/^(?:GLADOS_.*TOKEN|CLAUDECODE|CLAUDE_CODE_.*)$/i.test(name)) delete env[name];
 	const options = { env, windowsHide: true };
+	if (server !== undefined)
+		return spawn(
+			"ssh",
+			[...SSH_OPTIONS, "-o", "ServerAliveInterval=30", "--", server.alias, serverCommand(cwd, args)],
+			options,
+		);
 	if (place !== undefined) {
 		// `wsl --cd`는 없는 폴더면 조용히 /에서 켠다. 안에서 cd하면 켜지 않는다. 로그인 셸이어야 ~/.local/bin이 보인다
 		const script = 'cd -- "$1" && shift && exec claude "$@"';

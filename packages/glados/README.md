@@ -57,7 +57,7 @@ cd packages/glados && npm test
 | `src/github/client.ts`, `activity.ts` | GitHub 읽기만 (GET). `_project.md`의 `github: owner/이름`(목록도 됨) 저장소의 모든 브랜치 커밋과 PR을 10분마다 `~/.glados/github/`에 두고, 이 컴퓨터에 없는 커밋과 PR이 열리고 닫힌 일을 하루 작업 기록에 넣음. 환경 변수 `GLADOS_GITHUB_TOKEN`이 있을 때만 켜짐. 웹 프로젝트 화면의 "GitHub" 칸, 설정 화면에 보낸 횟수 |
 | `src/work/findings.ts`, `turns.ts`, `blocks.ts` | 에이전트들의 답에서 결과가 든 부분만 `10_Projects/<프로젝트>/에이전트 결과.md` 한 장에 모음. 모델은 조각 번호만 고르고 글은 코드가 원문 그대로 옮겨 숫자를 지어낼 수 없음. 연구원님이 표시 줄 안을 고치면 그대로 둠. 웹 프로젝트 화면의 [새로 요약], 모델이 이 컴퓨터에서 돌고 도는 실험이 없으면 10분마다 |
 | `src/work/progress.ts` | 개요의 "진행 사항": 최근 연구노트(3문장까지)와 고른 결과 조각(4문장까지)을 모델이 따로 요약. 일정·할 일은 모델 없이 화면이 바로 씀. 문장마다 근거 조각 하나, 그 조각에 없는 숫자가 든 문장은 버림. `~/.glados/agent-progress/<프로젝트>.json`에 |
-| `src/work/claude-turns.ts` | 웹에서 적은 말을 Claude Code 세션에 보냄 (`claude -p --resume`, WSL이면 그 안에서). 허락 요청을 카드로 받고, 명령마다 `rules.ts`·`irreversible.ts`를 적용. 열려 있는 세션이면 이어받은 새 세션에서. 모델은 부를 수 없음 |
+| `src/work/claude-turns.ts` | 웹에서 적은 말을 Claude Code 세션에 보냄 (`claude -p --resume`, WSL이면 그 안에서, 서버 세션이면 승인받고 ssh로). 허락 요청을 카드로 받고, 명령마다 `rules.ts`·`irreversible.ts`를 적용. 열려 있는 세션이면 이어받은 새 세션에서. 모델은 부를 수 없음 |
 | `src/web/agent-routes.ts` | 에이전트 칸 API: 목록, 말 보내기, 허락 답하기, 멈추기 |
 | `src/work/agents.ts` | 켜 둔 AI 에이전트(Claude Code 세션)의 상태(연구원님 차례·도는 중·답함·꺼짐), 최근 시킨 일, 마지막 답. 읽기만 함. 모델 도구 `list_agents`, 웹 오늘·프로젝트 화면의 "에이전트" 칸 |
 | `src/work/runs.ts` | 감시 에이전트가 남긴 실험 실행 기록 읽기 (`<홈>/.glados-agent/events`) |

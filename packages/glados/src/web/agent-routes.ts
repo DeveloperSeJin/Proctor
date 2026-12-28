@@ -5,6 +5,7 @@
 //   POST /api/agents/answer  {id, choice}  id = 허락 카드
 //   POST /api/agents/stop    {id}
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { fetchAgentSessions } from "../servers/agent-sessions.ts";
 import { listAgents } from "../work/agents.ts";
 import type { ClaudeTurns } from "../work/claude-turns.ts";
 import { readJson, sendJson, stringField } from "./http.ts";
@@ -35,7 +36,17 @@ export async function handleAgents(
 			// 폴더와 상태는 화면이 보낸 것이 아니라 지금 읽은 것을 쓴다
 			const agent = (await list()).agents.find((candidate) => candidate.id === id);
 			if (agent === undefined) return sendJson(response, 404, { error: "no such agent" });
-			const problem = turns.send(agent, text);
+			const { server } = agent;
+			const reread = async () => {
+				if (server !== undefined) {
+					const source = context?.servers.find(({ alias }) => alias === server.alias);
+					const failure =
+						source === undefined ? `${server.alias}: 설정에 없는 서버입니다` : await fetchAgentSessions(source);
+					if (failure !== undefined) throw new Error(failure);
+				}
+				return (await list()).agents.find((candidate) => candidate.id === id);
+			};
+			const problem = turns.send(agent, text, reread);
 			return sendJson(response, problem === undefined ? 202 : 409, { ok: problem === undefined, error: problem });
 		}
 		case "POST /answer": {

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { classifyCommand } from "../src/irreversible.ts";
-import { blockedOnSharedServer } from "../src/servers/rules.ts";
+import { blockedOnSharedServer, judgeOnServer } from "../src/servers/rules.ts";
 
 const HOSTS = ["gpu1", "gpu.lab"];
 const blocked = (command: string) => blockedOnSharedServer(command, HOSTS) !== undefined;
@@ -62,5 +62,55 @@ describe("blockedOnSharedServer", () => {
 			"echo gpu1",
 		])
 			assert.equal(blocked(command), false, command);
+	});
+});
+
+describe("judgeOnServer", () => {
+	const judge = (tool: string, input: Record<string, unknown>) => {
+		const judged = judgeOnServer({ tool, input, cwd: "/home/me/eeg", homeDir: "/home/me" });
+		return judged === undefined ? "pass" : "block" in judged ? "block" : "ask";
+	};
+
+	it("blocks, asks or lets pass the commands of an agent running on the server", () => {
+		const expected: Record<string, string[]> = {
+			block: [
+				"kill 1",
+				"cd x && sudo ls",
+				"ls /home/other",
+				"ls /home/me2/x",
+				"cat ../../other/a",
+				"cd ../..",
+				"ps aux",
+				"nvidia-smi",
+				"x; who",
+			],
+			ask: [
+				"bash run_all.sh",
+				"tmux new -d -s a 'python train.py'",
+				"rm a",
+				"echo a > b",
+				"ls /",
+				"cat /proc/12/cmdline",
+				"cat a | sh",
+				"git diff --output=x",
+				"python -c \"open('a','w')\"",
+				"python clean.py --keep last",
+				"cat a\nrm b",
+			],
+			pass: ["ls", "ls -la /home/me/eeg", "cat ../notes.md", "git status", "tail -n 5 ~/run/log.txt"],
+		};
+		for (const [verdict, commands] of Object.entries(expected))
+			for (const command of commands) assert.equal(judge("Bash", { command }), verdict, command);
+	});
+
+	it("judges other tools by their paths, and asks about tools it does not know", () => {
+		assert.equal(judge("Read", { file_path: "/home/me/a" }), "pass");
+		assert.equal(judge("Read", { file_path: "/home/other/a" }), "block");
+		assert.equal(judge("Read", { file_path: "/data/a" }), "ask");
+		assert.equal(judge("Grep", { pattern: "/home/x", path: "../.." }), "block");
+		assert.equal(judge("Glob", { pattern: "/home/*/a" }), "block");
+		assert.equal(judge("Edit", { file_path: "/home/me/a" }), "ask");
+		assert.equal(judge("Agent", { prompt: "x" }), "pass");
+		assert.equal(judge("mcp__x__run", {}), "ask");
 	});
 });

@@ -27,8 +27,8 @@ export interface AgentStatus {
 	title: string;
 	/** 도는 곳: 이 컴퓨터면 undefined, WSL이면 배포판 이름 */
 	place: string | undefined;
-	/** 공유 서버에서 켠 것이면 그 별칭과, 마지막으로 가져온 때 (ISO) */
-	server: { alias: string; checked: string } | undefined;
+	/** 공유 서버에서 켠 것이면 그 별칭, 마지막으로 가져온 때 (ISO), 거기의 홈 폴더 */
+	server: { alias: string; checked: string; homeDir: string } | undefined;
 	cwd: string;
 	branch: string | undefined;
 	state: AgentState;
@@ -78,7 +78,10 @@ export async function listAgents(options: {
 			return agents.map((agent) => ({
 				...agent,
 				place: home.wslDistro,
-				server: home.server === undefined || checked === undefined ? undefined : { alias: home.server, checked },
+				server:
+					home.server === undefined || checked === undefined
+						? undefined
+						: { alias: home.server, checked, homeDir: home.homeDir },
 				project: projects.find((project) => foldersIn(project, home).some((folder) => isInside(agent.cwd, folder)))
 					?.name,
 			}));

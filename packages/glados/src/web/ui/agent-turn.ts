@@ -19,9 +19,10 @@ export function TurnStatus(props: { turn: TurnView; onChanged: () => void }): Re
 			)
 			.finally(onChanged);
 	// 끝난 답은 "마지막 답"에 있다
-	if (turn.state === "done") return null;
+	if (turn.state === "done" && !turn.onlyHere) return null;
 	const label = {
 		running: turn.asks.length > 0 ? "허락을 기다리는 중" : "일하는 중",
+		done: "끝났습니다. 서버에서 다시 가져오지 못해 여기에만 보입니다",
 		stopped: "멈췄습니다",
 		failed: `끝내지 못했습니다: ${turn.error ?? ""}`,
 	}[turn.state];
@@ -66,15 +67,16 @@ function TurnAskCard(props: { ask: TurnAsk; onAnswer: (choice: string) => void }
 	});
 }
 
-/** Claude Code에서 이 세션을 여는 명령. 열려 있는 세션과 서버의 것에는 없다. */
+/** Claude Code에서 이 세션을 여는 명령. 열려 있는 세션과 Codex에는 없다. */
 export function OpenCommand(props: { agent: AgentStatus }): ReactNode {
 	const { id, tool, state, server, place, cwd } = props.agent;
 	const [copied, setCopied] = useState(false);
-	if (tool !== "Claude Code" || state !== "closed" || server !== undefined) return null;
-	const isWindows = place === undefined && /^[A-Za-z]:/.test(cwd);
+	if (tool !== "Claude Code" || state !== "closed") return null;
+	const isWindows = place === undefined && server === undefined && /^[A-Za-z]:/.test(cwd);
 	const folder = `'${cwd.replaceAll("'", isWindows ? "''" : "'\\''")}'`;
 	const command = `cd ${folder}${isWindows ? ";" : " &&"} claude --resume ${id}`;
-	const where = place === undefined ? "터미널" : `WSL(${place}) 터미널`;
+	const where =
+		server !== undefined ? `서버 ${server.alias} 터미널` : place === undefined ? "터미널" : `WSL(${place}) 터미널`;
 	return h(
 		"div",
 		{ className: "open-command small" },
@@ -102,14 +104,8 @@ export function SendForm(props: { agent: AgentStatus; onSent: () => void }): Rea
 	const [text, setText] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
-	if (agent.tool !== "Claude Code" || agent.server !== undefined)
-		return h(
-			"p",
-			{ className: "faint small" },
-			agent.server === undefined
-				? "Codex에는 아직 말을 보낼 수 없습니다."
-				: "서버에서 켠 세션에는 아직 말을 보낼 수 없습니다.",
-		);
+	if (agent.tool !== "Claude Code")
+		return h("p", { className: "faint small" }, "Codex에는 아직 말을 보낼 수 없습니다.");
 	const submit = () => {
 		if (text.trim() === "" || busy) return;
 		setBusy(true);
@@ -148,6 +144,13 @@ export function SendForm(props: { agent: AgentStatus; onSent: () => void }): Rea
 					"p",
 					{ className: "faint small" },
 					"지금 열려 있는 세션입니다. 열린 창은 그대로 두고, 여기까지의 대화를 이어받은 새 세션에 보냅니다.",
+				),
+		agent.server === undefined
+			? null
+			: h(
+					"p",
+					{ className: "faint small" },
+					"공유 서버의 세션입니다. 보내기 전과, 읽기가 아닌 명령마다 승인을 묻습니다. 긴 실험은 tmux로 돌리라고 적어 주세요.",
 				),
 		error === undefined ? null : h("p", { className: "notice error" }, error),
 		h(

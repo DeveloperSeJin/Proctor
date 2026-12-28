@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { describe, it } from "node:test";
-import { ClaudeTurns, type TurnTarget, type TurnView } from "../src/work/claude-turns.ts";
+import { ClaudeTurns, serverCommand, type TurnTarget, type TurnView } from "../src/work/claude-turns.ts";
 
 // 받은 말의 줄마다 Bash 호출 하나: 규칙 확인(hook) → 막히지 않으면 허락 요청. 결과를 모아 답한다
 const FAKE = `
@@ -125,9 +125,64 @@ describe("ClaudeTurns", () => {
 		assert.match((await until(broken, ended)).error ?? "", /찾지 못했습니다/);
 	});
 
-	it("refuses Codex and server sessions", () => {
+	it("refuses Codex sessions", () => {
 		const { turns } = start();
 		assert.equal(turns.send({ ...target, tool: "Codex" }, "ls"), "not claude");
-		assert.equal(turns.send({ ...target, server: { alias: "gpu1", checked: "" } }, "ls"), "on a server");
+	});
+
+	const onServer: TurnTarget = {
+		...target,
+		server: { alias: "gpu1", checked: "", homeDir: "/home/me" },
+		cwd: "/home/me/eeg",
+	};
+
+	it("connects to a server only after approval, and applies the shared-server rules there", async () => {
+		const { turns, args } = start();
+		let reads = 0;
+		// 카드를 보는 동안 세션이 열렸다
+		const reread = async () => {
+			reads++;
+			return { ...onServer, state: "idle" as const };
+		};
+		turns.send(onServer, "ls\nkill 3\nbash run_all.sh", reread);
+		const [open] = (await until(turns, asking("접속해"))).asks;
+		assert.deepEqual([args.length, reads, open.options], [0, 0, ["보내지 않음", "보내기"]]);
+		turns.answer(open.id, "보내기");
+		const [list] = (await until(turns, asking("ls"))).asks;
+		turns.answer(list.id, "이번 답 동안 모두 허락");
+		const [run] = (await until(turns, asking("run_all.sh"))).asks;
+		assert.deepEqual(run.options, ["실행하지 않음", "실행"]);
+		turns.answer(run.id, "실행");
+		const view = await until(turns, ended);
+		assert.deepEqual([view.state, view.forked, view.onlyHere, reads], ["done", true, false, 2]);
+		assert.equal(view.lines.at(-1)?.text, "allow blocked allow");
+		assert.equal(args[0][args[0].indexOf("--permission-mode") + 1], "default");
+	});
+
+	it("does not connect when refused or unreachable, and keeps an answer it could not fetch", async () => {
+		const { turns, args } = start();
+		turns.send(onServer, "ls");
+		turns.answer((await until(turns, asking("접속해"))).asks[0].id, "보내지 않음");
+		assert.equal((await until(turns, ended)).state, "stopped");
+		turns.send(onServer, "ls", () => Promise.reject(new Error("연결되지 않습니다")));
+		turns.answer((await until(turns, asking("접속해"))).asks[0].id, "보내기");
+		assert.equal((await until(turns, ended)).error, "연결되지 않습니다");
+		assert.equal(args.length, 0);
+
+		let reads = 0;
+		turns.send(onServer, "", async () => {
+			if (++reads > 1) throw new Error("끊김");
+			return onServer;
+		});
+		turns.answer((await until(turns, asking("접속해"))).asks[0].id, "보내기");
+		const [empty] = (await until(turns, (view) => view.asks[0]?.title.includes("Bash") === true)).asks;
+		turns.answer(empty.id, "실행하지 않음");
+		const view = await until(turns, ended);
+		assert.deepEqual([view.state, view.onlyHere], ["done", true]);
+	});
+
+	it("quotes the folder and arguments for the server's shell", () => {
+		const command = serverCommand("/home/me/it's", ["--name", "a $(b) 가"]);
+		assert.ok(command.endsWith(`'claude' '/home/me/it'\\''s' '--name' 'a $(b) 가'`), command);
 	});
 });
