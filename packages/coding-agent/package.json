@@ -4,11 +4,11 @@
 	"description": "Coding agent CLI with read, bash, edit, write tools and session management",
 	"type": "module",
 	"piConfig": {
-		"configDir": ".glados",
-		"name": "glados"
+		"configDir": ".proctor",
+		"name": "proctor"
 	},
 	"bin": {
-		"glados": "dist/bundle/cli.js"
+		"proctor": "dist/bundle/cli.js"
 	},
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",

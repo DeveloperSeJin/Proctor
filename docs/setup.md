@@ -13,10 +13,10 @@
 | 아이패드 | iPadOS | — | VS Code Remote Tunnel로 실험 서버 작업 (Research PM 대화에서) | — |
 
 - 공유 GPU 서버 gpu1, gpu2 (`servers.md`)
-- **항상 켜 둘 컴퓨터:** 볼트 동기화·실험 기록 가져오기·하루 기록 같은 백그라운드 일은 GLaDOS가 켜져 있는 동안 돈다. 늘 돌게 하려면 항상 켜진 컴퓨터(예: Spark, 연구실 리눅스)에 GLaDOS를 두고 다른 기기는 웹(Tailscale)이나 TUI(SSH)로 붙음. 꺼진 동안 놓친 것은 다시 켜면 따라잡음
+- **항상 켜 둘 컴퓨터:** 볼트 동기화·실험 기록 가져오기·하루 기록 같은 백그라운드 일은 Proctor가 켜져 있는 동안 돈다. 늘 돌게 하려면 항상 켜진 컴퓨터(예: Spark, 연구실 리눅스)에 Proctor를 두고 다른 기기는 웹(Tailscale)이나 TUI(SSH)로 붙음. 꺼진 동안 놓친 것은 다시 켜면 따라잡음
 
 ## 2. 모델
-- **11-28: 모델은 연구원님이 고른다.** GLaDOS는 특정 모델·제공사를 전제하지 않는다. Pi의 `packages/ai`가 제공사(Ollama·OpenAI 호환·Anthropic·Gemini 등)와 모델 고르기를 이미 지원
+- **11-28: 모델은 연구원님이 고른다.** Proctor는 특정 모델·제공사를 전제하지 않는다. Pi의 `packages/ai`가 제공사(Ollama·OpenAI 호환·Anthropic·Gemini 등)와 모델 고르기를 이미 지원
 - 역할을 나눠 고를 수 있게 (Research PM 방식): **주 모델**(실험 단계·판단), **빠른 모델**(하루 기록 요약 등), **임베딩 모델**(볼트 검색). 임베딩을 Pi `ai`가 지원하는지 확인 필요
 - 작은 로컬 모델에서도 돌게 설계는 그대로 (짧은 계획, 작은 프롬프트, 출력 길이 상한)
 - 지금 쓸 수 있는 것: **집 qwen3.5:4b (q4_K_M, 3.3GB), 맥락 32k.** 11-12 실측: 100% GPU, 4.1GB, 24k 토큰 읽기 5.7초, 쓰기 62 tok/s, GPU 6,046/8,188 MiB (16k는 3.7GB, 68 tok/s)
@@ -29,7 +29,7 @@
 - Pi는 Ollama를 OpenAI 호환 주소(`http://localhost:11434/v1`)로 부른다 → 요청마다 `num_ctx`를 못 넘김
   - Ollama 쪽 환경 변수 `OLLAMA_CONTEXT_LENGTH=32768` (설정 뒤 Ollama 다시 시작. `setx`는 이미 열린 창에 안 들어감)
   - 더 아끼려면 `OLLAMA_KV_CACHE_TYPE=q8_0` + `OLLAMA_FLASH_ATTENTION=1`도 후보
-- Pi 쪽 `~/.pi/agent/models.json` (포크 뒤에는 `~/.glados/agent/models.json`)
+- Pi 쪽 `~/.pi/agent/models.json` (포크 뒤에는 `~/.proctor/agent/models.json`)
   ```json
   { "providers": { "ollama": {
       "baseUrl": "http://localhost:11434/v1", "api": "openai-completions", "apiKey": "ollama",
@@ -43,10 +43,10 @@
 ### GitHub 읽기 켜기 (12-27)
 - 비공개 저장소라 토큰이 있어야 함. GitHub의 Settings → Developer settings → Personal access tokens → **Fine-grained tokens**에서 만듦
   - Repository access: 프로젝트 저장소만 고름. 권한: **Contents 읽기, Pull requests 읽기**만 (쓰기 없음)
-- 토큰은 환경 변수 `GLADOS_GITHUB_TOKEN`에만 넣고(Windows: "계정의 환경 변수 편집"), GLaDOS를 다시 켬. 파일이나 대화에 적지 않음
+- 토큰은 환경 변수 `PROCTOR_GITHUB_TOKEN`에만 넣고(Windows: "계정의 환경 변수 편집"), Proctor를 다시 켬. 파일이나 대화에 적지 않음
 
 ### WSL에 Ollama 설치 (11-28, 개발 PC)
-- GLaDOS를 WSL에서 돌리면 Ollama도 WSL 안에 두는 편이 쉽다. 주소가 `localhost`라 `models.json`을 위와 똑같이 쓴다
+- Proctor를 WSL에서 돌리면 Ollama도 WSL 안에 두는 편이 쉽다. 주소가 `localhost`라 `models.json`을 위와 똑같이 쓴다
   - Windows 쪽 Ollama를 쓰려면: WSL이 NAT 모드일 때 `localhost`로 안 닿음 → Windows에서 `OLLAMA_HOST=0.0.0.0` + WSL에서 호스트 IP로 `baseUrl`을 바꿔야 함
 - 설치 (sudo 필요, systemd 서비스 `ollama`로 뜸)
   ```bash
@@ -66,7 +66,7 @@
   ollama ps                             # 모델을 쓴 뒤 PROCESSOR 100% GPU, CONTEXT 32768 인지
   ```
 - 모델 파일은 서비스 사용자 폴더(`/usr/share/ollama/.ollama/models`)에 저장되어 일반 사용자로는 안 보인다
-- GLaDOS 확인: `./pi-test.sh -e packages/glados --provider ollama --model qwen3.5:4b -p "say hi"`
+- Proctor 확인: `./pi-test.sh -e packages/proctor --provider ollama --model qwen3.5:4b -p "say hi"`
   - 첫 호출은 모델을 GPU에 올리느라 오래 걸림 (11-28: 97초), 그 뒤는 2초 안팎
 
 ## 4. OS
@@ -78,11 +78,11 @@
   - 문서·바탕 화면이 OneDrive로 옮겨져 있을 수 있음, 구글 드라이브는 G:
   - pytest 임시 폴더 경로가 김 (`C:\Users\Public\Documents\ESTsoft\CreatorTemp`)
   - Windows Terminal에서 한글 조합이 깨지기 쉬움 (화면을 다시 그리면 조합이 깨짐)
-- 볼트 경로는 OS마다 설정 (Research PM 기본 `~/research-vault`). 노트북과는 Syncthing으로 동기화했었음. GLaDOS는 웹의 설정 화면이나 환경 변수 `GLADOS_VAULT`로 정함
+- 볼트 경로는 OS마다 설정 (Research PM 기본 `~/research-vault`). 노트북과는 Syncthing으로 동기화했었음. Proctor는 웹의 설정 화면이나 환경 변수 `PROCTOR_VAULT`로 정함
 - 12-25: 개발 저장소는 연구원님 PC의 Windows `D:\workspace\code\GLaDOS` (연구원님 결정). 11-28~12-25에는 WSL(Ubuntu-24.04) `~/workspace/code/GLaDOS`에서 개발했음
   - Node.js 22.24.0을 winget으로 설치 (`OpenJS.NodeJS.22`). `npm ci --ignore-scripts` → `npm run build` → `npm run check`
   - `npm run build`는 그날의 모델 목록을 새로 받는다 (`packages/ai/src/providers/data/`, git에 없음). 12-25 목록에는 옛 모델이 빠져 Pi 시험의 타입 검사가 깨져서, 11-28 목록을 WSL 저장소에서 가져옴. 목록을 새로 받지 않으려면 `packages/ai`에서 `npm run build:offline`
-- 공유 서버 별칭은 저장소에 박지 않고 웹의 설정 화면이나 환경 변수 `GLADOS_SHARED_SERVERS`(쉼표로 구분, 예: `gpu1,gpu2`)로
+- 공유 서버 별칭은 저장소에 박지 않고 웹의 설정 화면이나 환경 변수 `PROCTOR_SHARED_SERVERS`(쉼표로 구분, 예: `gpu1,gpu2`)로
 - 리눅스 서버 배포 때 겪은 것 (Spark): NVIDIA AI Workbench apt 저장소 서명 키 만료로 `apt-get update` 실패 → 그 소스 파일을 `.disabled`로
 
 ## 5. 밖으로 나가는 것 (나중 확장)
@@ -93,10 +93,10 @@
 
 ## 6. Pi 코드 읽기
 작성 2026-11-13 · 기준: earendil-works/pi `main` 커밋 4699b5b (2026-11-13), 패키지 버전 1.5.2
-목적: 연구원님이 Pi 코드를 직접 읽고 고칠 수 있게. 무엇을 어떤 순서로 읽고, 무엇은 건너뛸지, GLaDOS는 어디에 붙일지
+목적: 연구원님이 Pi 코드를 직접 읽고 고칠 수 있게. 무엇을 어떤 순서로 읽고, 무엇은 건너뛸지, Proctor는 어디에 붙일지
 
 ### 6-0. 먼저 알아 둘 것
-- **Pi의 "최소"는 모델이 보는 쪽이 작다는 뜻**이다 (지시문 + 도구 4개). 코드는 작지 않다: 저장소 전체 TypeScript 약 35만 줄, 그중 pi 프로그램(`packages/coding-agent`)이 약 7만 9천 줄. 하지만 GLaDOS에 필요한 핵심은 **코드 약 3천 줄 + 문서 몇 개**다
+- **Pi의 "최소"는 모델이 보는 쪽이 작다는 뜻**이다 (지시문 + 도구 4개). 코드는 작지 않다: 저장소 전체 TypeScript 약 35만 줄, 그중 pi 프로그램(`packages/coding-agent`)이 약 7만 9천 줄. 하지만 Proctor에 필요한 핵심은 **코드 약 3천 줄 + 문서 몇 개**다
 - **TypeScript**는 JavaScript에 타입 표시를 더한 것. Python과 견주면
   - `const x: number = 1` ≈ `x: int = 1`
   - `interface Foo { a: string }` ≈ `class Foo(TypedDict): a: str`
@@ -123,7 +123,7 @@ code .
 - VS Code 단축키: **F12** 정의로 가기, **Shift+F12** 쓰는 곳 찾기, **Ctrl+P** 파일 이름으로 열기, **Ctrl+Shift+F** 저장소 전체 검색, **Alt+←** 돌아가기
 - 소스로 실행해 보기(선택): `npm run hydrate:model-data` 뒤 `.\pi-test.ps1` (빌드 없이 Node가 .ts를 바로 실행). 이 클라우드에서는 외부 코드 실행이 막혀 확인하지 못함
 ### 6-2. 저장소 지도
-| 폴더 | 무엇 | 줄 수 | GLaDOS에서 |
+| 폴더 | 무엇 | 줄 수 | Proctor에서 |
 |---|---|---|---|
 | `packages/agent` | 에이전트 루프 (생각 → 도구 → 결과 → 다시) | 2,555 | **읽기** |
 | `packages/coding-agent` | pi 프로그램 전체: 도구, 시스템 프롬프트, 확장, 세션, TUI 모드, RPC 모드 | 78,804 | **골라 읽기** |
@@ -131,7 +131,7 @@ code .
 | `packages/tui` | 터미널 화면 라이브러리 | 20,062 | 화면 고칠 때 |
 | `packages/evals` | Pi 자체 행동 평가 (Docker) | 2,619 | 평가 만들 때 참고 |
 | `packages/mcp` | MCP 연결 | 4,757 | 건너뛰기 |
-| `packages/env` | SSH로 원격 서버에 작은 데몬을 띄워 실행 | 2,587 | 공유 서버 때 참고만 (감시는 glados-agent로, `servers.md`) |
+| `packages/env` | SSH로 원격 서버에 작은 데몬을 띄워 실행 | 2,587 | 공유 서버 때 참고만 (감시는 proctor-agent로, `servers.md`) |
 | `packages/chord`, `durable`, `codemode`, `schema`, `telemetry` | 여러 프로세스 앱 런타임, 끊겨도 이어지는 대화, 격리된 JS 실행, 스키마 검사, 원격 측정 | 10만+ | 건너뛰기 (11-28: `chord`는 웹·서버 부품 후보, `plan.md` 5장) |
 | `apps/p2`, `p2-mac`, `p3` | 실험용 웹 앱 ("곧 없어진다"고 README에 경고), 맥 앱 | | 건너뛰기 |
 ### 6-3. 읽는 순서
@@ -156,14 +156,14 @@ code .
 5. `packages/coding-agent/src/core/system-prompt.ts` (228줄)
    - 시스템 프롬프트를 조각으로 만든다: `preamble`(첫 문단) · `tools` · `rules` · `docs` · `addendum` · `project_context`(AGENTS.md) · `skills` · `cwd`
    - 기본 문구 150~170줄: "You are a coding assistant running inside pi..."
-   - `customPrompt`(= `~/.pi/agent/SYSTEM.md` 또는 프로젝트의 `.pi/SYSTEM.md`)가 있으면 preamble·tools·rules·docs를 통째로 바꾼다 → **GLaDOS 페르소나는 코드를 안 고치고 SYSTEM.md로** 넣을 수 있다
+   - `customPrompt`(= `~/.pi/agent/SYSTEM.md` 또는 프로젝트의 `.pi/SYSTEM.md`)가 있으면 preamble·tools·rules·docs를 통째로 바꾼다 → **Proctor 페르소나는 코드를 안 고치고 SYSTEM.md로** 넣을 수 있다
 6. 도구 `packages/coding-agent/src/core/tools/`
    - `index.ts` (224줄): 도구 이름 목록 95줄 — read, bash, powershell, edit, write, grep, find, ls. 기본은 read·bash·edit·write
    - `bash.ts` (476줄): 명령 실행, 시간 제한, 출력은 마지막 N줄만 모델에게(넘치면 전체를 임시 파일에). 283줄이 모델이 보는 도구 설명
    - `read.ts` (365) · `write.ts` (96) · `edit.ts` (221): 파일 읽기·쓰기·부분 고치기
    - `powershell.ts` (87줄): Windows PowerShell 5에서 `2>&1` 때문에 성공을 실패로 보는 문제를 고치는 부분(19~25줄). v0에서 겪은 Windows 셸 문제의 Pi판
 
-#### 4단계 — GLaDOS를 붙일 자리: 확장
+#### 4단계 — Proctor를 붙일 자리: 확장
 
 7. `packages/coding-agent/docs/extensions.md` (3,367줄 — 다 읽지 말 것)
    - Quick Start 68줄~, 확장을 두는 곳 123줄~ (`~/.pi/agent/extensions/*.ts`)
@@ -205,10 +205,10 @@ code .
 - `packages/ai/src/providers/*` (Anthropic·OpenAI 등 클라우드 업체별 설정)
 - `interactive-mode.ts` 전체, `components/`의 `easter-egg-3d.ts`·`armin.ts`, 예시의 게임(snake, space-invaders, doom-overlay, tic-tac-toe)
 - `package-manager.ts`(Pi 패키지 설치), 로그인·인증 쪽(`auth-storage.ts`, `login-dialog.ts`)
-### 6-5. GLaDOS 요구 → Pi의 자리
-| GLaDOS | Pi에서 붙일 자리 | 코어 코드를 고쳐야? |
+### 6-5. Proctor 요구 → Pi의 자리
+| Proctor | Pi에서 붙일 자리 | 코어 코드를 고쳐야? |
 |---|---|---|
-| 이름·설정 폴더 (glados, `~/.glados`) | `packages/coding-agent/package.json`의 `piConfig`·`bin` | 설정만 |
+| 이름·설정 폴더 (proctor, `~/.proctor`) | `packages/coding-agent/package.json`의 `piConfig`·`bin` | 설정만 |
 | 페르소나·말투 | `SYSTEM.md` / `APPEND_SYSTEM.md`, 또는 확장의 `before_agent_start` | 아니요 |
 | 영어로 생각, 화면만 번역 | 확장 (메시지 이벤트 + 렌더러) | 확인 필요 |
 | 되돌릴 수 없는 것만 묻기 | `tool_call` 훅 (`permission-gate.ts`처럼) | 아니요 |
@@ -221,7 +221,7 @@ code .
 | 로고·화면 | 확장(머리글·바닥글·테마) | 아니요 (깊이 바꾸면 예) |
 | 웹 화면 | SDK 위에 새로 (Research PM 화면 + 실험 탭, `design.md` 8장) | 새 코드 |
 
-→ 대부분 확장으로 된다. 그래서 "포크는 하되 GLaDOS 것은 확장에 두기"(`plan.md` 5장의 c)가 유력 — 아직 결정 아님
+→ 대부분 확장으로 된다. 그래서 "포크는 하되 Proctor 것은 확장에 두기"(`plan.md` 5장의 c)가 유력 — 아직 결정 아님
 ### 6-6. 읽으면서 볼 질문
 - 루프는 언제 멈추나? (도구 호출이 없을 때, 오류, 중단, `finishTurn`이 끝이라고 할 때)
 - 작은 모델이 형식을 깨면 어디서 어떻게 처리되나? (`streamAssistantResponse`, `stopReason`)
@@ -231,11 +231,11 @@ code .
 
 ## 7. Research PM 코드 읽기 (11-28)
 
-기준: Research PM 저장소 커밋 `0112929` (코드는 `fcdbe03`, 2026-09-27). 11-28 대화에 올린 `research-pm.zip`, 연구원님 PC·Spark의 `~/workspace/research-pm`. GLaDOS에는 패키지째 넣지 않고 읽으며 다시 구현한다 (`record.md`)
+기준: Research PM 저장소 커밋 `0112929` (코드는 `fcdbe03`, 2026-09-27). 11-28 대화에 올린 `research-pm.zip`, 연구원님 PC·Spark의 `~/workspace/research-pm`. Proctor에는 패키지째 넣지 않고 읽으며 다시 구현한다 (`record.md`)
 
 ### 7-1. 지도
 
-| 폴더 | 무엇 | GLaDOS에서 |
+| 폴더 | 무엇 | Proctor에서 |
 |---|---|---|
 | `src/server/vault/` | 볼트 구조·템플릿, `tasks.md` 읽기, frontmatter, 양방향 동기화(`sync.ts` 549줄, `writeTracked`) | **읽기** — 2.5 볼트 단계의 바탕 |
 | `src/server/research/` | 개요(`project.ts`), 연구노트·달력·이미지(`notes.ts`), 논문 읽기(`reader.ts`), 학회(`venues.ts`) | 읽기 |
@@ -399,8 +399,8 @@ pi
    - When reporting a statistical test: name, assumptions, what it shows and what it does not show.
    ```
    → `/reload` → 시나리오 2를 다시 해 보고 차이 보기
-2. `.pi\APPEND_SYSTEM.md`에 한 줄 `Answer the Researcher in Korean.` (GLaDOS는 영어로 쓰고 화면에서 번역할 예정이지만, 여기서는 지시 파일이 먹히는지만 봄) → 다시 켜면 **프로젝트를 믿을지** 묻는다 (`.pi` 안의 파일 때문). 고르고 나면 `/trust`로 저장
-3. `.pi\SYSTEM.md`에 `design.md` 12장의 영어 페르소나 초안을 넣어 보기 → GLaDOS 말투가 나오는지
+2. `.pi\APPEND_SYSTEM.md`에 한 줄 `Answer the Researcher in Korean.` (Proctor는 영어로 쓰고 화면에서 번역할 예정이지만, 여기서는 지시 파일이 먹히는지만 봄) → 다시 켜면 **프로젝트를 믿을지** 묻는다 (`.pi` 안의 파일 때문). 고르고 나면 `/trust`로 저장
+3. `.pi\SYSTEM.md`에 `design.md` 12장의 영어 페르소나 초안을 넣어 보기 → 원칙대로 답하는지
    - 주의: SYSTEM.md는 Pi 기본 문구(도구 목록·규칙·문서 안내)를 통째로 바꾼다. 도구 쓰기가 나빠지면 SYSTEM.md 대신 APPEND_SYSTEM.md에 넣어 비교
 4. 끝나면 `.pi\SYSTEM.md`는 지우거나 이름을 바꿔 다음 시나리오에 영향이 없게
 
@@ -447,7 +447,7 @@ pi
 1. **도구 더하기** `pi -e EX\hello.ts` → `hello 도구로 인사해줘` → 모델이 새 도구를 고르는지
 2. **실행 전에 묻기** `pi -e EX\permission-gate.ts`
    - `mkdir trash-test` 해 두고 → `rm -rf trash-test 해줘` → 확인 창이 뜨는지 → **No**로 막히는지
-   - → GLaDOS의 "되돌릴 수 없는 것만 묻기"가 이 모양
+   - → Proctor의 "되돌릴 수 없는 것만 묻기"가 이 모양
 3. **쓰기 막기** `pi -e EX\protected-paths.ts` → `.env 파일에 TEST=1 써줘` → 막히는지
 4. **상태를 세션에** `pi -e EX\todo.ts` → `실험 할 일을 todo 도구로 만들어줘` → `/todos` → `/tree`로 앞으로 가면 할 일 목록도 그때 상태로 돌아가는지 → 실험 단계 진행 상태를 이렇게 담을 수 있음
 5. **계획 모드** `pi -e EX\plan-mode` → `/plan` → 읽기만 하며 계획(`Plan:` 번호 목록)을 세우고, 끄면 실행 → v0 "가설·설계는 읽기만"과 같은 생각
@@ -500,4 +500,4 @@ pi
 
 ### 끝나고
 - `notes.md`를 정리해 `experiment.md` 6장 평가 사례를 다듬는다 (4b가 자주 틀린 것을 사례로)
-- 써 본 설정 파일(`models.json`, `settings.json`, AGENTS.md, 스킬, 템플릿)은 GLaDOS 포크로 그대로 옮길 수 있다 (포크 뒤 폴더는 `~\.glados\agent`)
+- 써 본 설정 파일(`models.json`, `settings.json`, AGENTS.md, 스킬, 템플릿)은 Proctor 포크로 그대로 옮길 수 있다 (포크 뒤 폴더는 `~\.proctor\agent`)

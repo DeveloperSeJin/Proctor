@@ -1,0 +1,3 @@
+#!/bin/sh
+# Proctor: "proctor" opens the web screen, "proctor chat" opens the terminal chat.
+exec node "$(dirname -- "$(readlink -f -- "$0")")/packages/proctor/start.mjs" "$@"

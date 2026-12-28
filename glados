@@ -1,3 +1,0 @@
-#!/bin/sh
-# GLaDOS: "glados" opens the web screen, "glados chat" opens the terminal chat.
-exec node "$(dirname -- "$(readlink -f -- "$0")")/packages/glados/start.mjs" "$@"

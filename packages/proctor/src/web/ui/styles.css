@@ -1,0 +1,1992 @@
+/* Proctor 웹 화면 v4 첫 판. 색은 docs/design.md 5장, 어두운 화면만. 코발트로 꽉 채우는 것은 연구원님이 정할 때(허락 카드)만이고, 불빛·선·글자의 포인트로는 어디나 쓴다 (12-28 연구원님 결정). */
+:root {
+	--void: #030303;
+	--surface: #0b0b0b;
+	--line: #262626;
+	--paper: #1d2129;
+	--paper-line: #343a46;
+	--faint: #8e9196;
+	--muted: #a9adb3;
+	--white: #f2f4f7;
+	--cobalt: #4d7cff;
+	--glow: 0 0 0 1px var(--cobalt), 0 0 18px rgb(77 124 255 / 55%);
+	/* 모든 글이 한 서체 (12-28 연구원님 결정). Times New Roman에는 한글이 없어 한글은 바탕 계열 */
+	--font: "Times New Roman", Times, "Noto Serif KR", Batang, AppleMyungjo, serif;
+	--dock-height: 150px;
+	color-scheme: dark;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--void);
+	color: var(--white);
+	font: 17px/1.6 var(--font);
+}
+
+code,
+pre {
+	font-family: var(--font);
+}
+
+.shell {
+	display: flex;
+	min-height: 100vh;
+}
+
+/* 왼쪽 메뉴 (휴대폰에서는 위로 쌓임). 본문을 내려도 창 높이에 고정되어 설정이 늘 맨 아래에 있다 */
+.sidebar {
+	position: sticky;
+	top: 0;
+	height: 100vh;
+	width: 220px;
+	flex-shrink: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 20px 12px 12px;
+	border-right: 1px solid var(--line);
+	transition:
+		margin-left 0.2s ease,
+		visibility 0.2s;
+}
+
+/* 접은 메뉴는 왼쪽 밖으로 밀고, 키보드로도 들어가지 않게 감춘다 (sidebar-toggle.ts) */
+.menu-closed .sidebar {
+	margin-left: -220px;
+	visibility: hidden;
+}
+
+.sidebar-toggle {
+	position: fixed;
+	top: 14px;
+	left: 172px;
+	z-index: 6;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	border: none;
+	border-radius: 8px;
+	background: none;
+	color: var(--faint);
+	cursor: pointer;
+	transition: left 0.2s ease;
+}
+
+.menu-closed .sidebar-toggle {
+	left: 12px;
+}
+
+.sidebar-toggle:hover {
+	background: var(--surface);
+	color: var(--cobalt);
+}
+
+.sidebar-toggle svg {
+	width: 22px;
+	height: 22px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+}
+
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 8px 20px;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+}
+
+.dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--cobalt);
+}
+
+.menu {
+	display: block;
+	padding: 8px;
+	border-radius: 6px;
+	color: var(--muted);
+	text-decoration: none;
+}
+
+.menu.active {
+	color: var(--white);
+	background: var(--surface);
+	box-shadow: inset 2px 0 var(--cobalt);
+	font-weight: 700;
+}
+
+.menu.project {
+	padding-left: 16px;
+}
+
+.menu-label {
+	margin: 16px 8px 4px;
+	color: var(--faint);
+	font: 13px var(--font);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+}
+
+/* 프로젝트가 많아 넘칠 때만 이 안에서 스크롤하고, 그때만 얇은 막대가 보인다 */
+.projects {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	gap: 2px;
+	min-height: 0;
+	overflow-y: auto;
+	scrollbar-color: var(--line) transparent;
+	scrollbar-width: thin;
+}
+
+.projects .menu {
+	flex: none;
+}
+
+.spacer {
+	flex: 1;
+}
+
+/* 가운데 한 열 */
+.column {
+	flex: 1;
+	max-width: 760px;
+	margin: 0 auto;
+	padding: 32px 24px calc(var(--dock-height) + 48px);
+}
+
+h1 {
+	margin: 0 0 4px;
+	font-size: 22px;
+	font-weight: 700;
+}
+
+h2 {
+	margin: 0 0 8px;
+	color: var(--faint);
+	font: 13px var(--font);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+}
+
+.summary {
+	margin: 0 0 28px;
+	color: var(--muted);
+}
+
+.section {
+	margin-bottom: 28px;
+}
+
+.card {
+	padding: 16px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 10px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--line);
+}
+
+.row .title {
+	font-weight: 500;
+}
+
+/* 좁은 화면에서 줄이 넘치면 짧은 표시(급함·태그·날짜·프로젝트)는 쪼개지 않고 다음 줄로 */
+.row > :not(.title) {
+	white-space: nowrap;
+}
+
+.grow {
+	flex: 1;
+}
+
+.status {
+	width: 1.2em;
+	color: var(--muted);
+	text-align: center;
+}
+
+.status.doing {
+	color: var(--white);
+}
+
+.pill {
+	padding: 0 8px;
+	border: 1px solid var(--white);
+	border-radius: 999px;
+	font-size: 14px;
+}
+
+.tag,
+.faint {
+	color: var(--faint);
+}
+
+.small,
+.tag {
+	font-size: 14px;
+}
+
+.mono,
+.due,
+.date {
+	font-family: var(--font);
+	font-size: 14px;
+}
+
+.due {
+	color: var(--muted);
+}
+
+.due.overdue {
+	color: var(--white);
+	font-weight: 700;
+}
+
+.date {
+	min-width: 3.5em;
+}
+
+.time {
+	min-width: 3.5em;
+}
+
+.notice {
+	margin: 6px 0;
+	color: var(--muted);
+	font-size: 15px;
+}
+
+.notice.error,
+.notice.warning {
+	color: var(--white);
+}
+
+button {
+	min-height: 44px;
+	padding: 0 16px;
+	border-radius: 6px;
+	font: inherit;
+	cursor: pointer;
+}
+
+button.link {
+	min-height: 0;
+	padding: 4px 0;
+	border: none;
+	background: none;
+	color: var(--muted);
+	text-decoration: underline;
+}
+
+button.secondary {
+	border: 1px solid var(--faint);
+	background: transparent;
+	color: var(--white);
+}
+
+button.decide {
+	border: none;
+	background: var(--cobalt);
+	color: var(--white);
+	font-weight: 700;
+}
+
+/* 프로젝트 화면 (project.ts, project-tasks.ts, project-notes.ts) */
+.tabs {
+	/* 본문을 내려도 탭은 위에 남는다 */
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	background: var(--void);
+	display: flex;
+	gap: 4px;
+	/* 위에 붙었을 때 창 끝과 틈을 둔다. 내리지 않았을 때 자리는 그대로 */
+	margin: -20px 0 24px;
+	padding-top: 20px;
+	border-bottom: 1px solid var(--line);
+}
+
+.tab {
+	padding: 8px 12px;
+	color: var(--muted);
+	text-decoration: none;
+	border-bottom: 2px solid transparent;
+}
+
+.tab.active {
+	color: var(--white);
+	font-weight: 700;
+	border-bottom-color: var(--cobalt);
+}
+
+a.link,
+a.link-row {
+	color: inherit;
+	text-decoration: none;
+}
+
+a.link {
+	color: var(--muted);
+	text-decoration: underline;
+}
+
+.link-row:hover .title,
+.row-button:hover .title {
+	text-decoration: underline;
+}
+
+.clip {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 40ch;
+}
+
+.bar {
+	height: 6px;
+	margin: 6px 0 12px;
+	border-radius: 3px;
+	background: var(--line);
+}
+
+.bar-fill {
+	height: 100%;
+	border-radius: 3px;
+	background: var(--cobalt);
+}
+
+.row-button {
+	width: 100%;
+	min-height: 0;
+	padding: 8px 0;
+	border: none;
+	border-bottom: 1px solid var(--line);
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+
+.task-detail {
+	padding: 8px 0 12px 2em;
+	border-bottom: 1px solid var(--line);
+	color: var(--muted);
+}
+
+.task-detail p {
+	margin: 2px 0;
+}
+
+.buttons {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.group-toggle {
+	color: var(--faint);
+	font: 13px var(--font);
+	text-decoration: none;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+}
+
+.add-task {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 24px;
+}
+
+/* 새 프로젝트 (new-project.ts) */
+.menu.add:not(.active) {
+	color: var(--faint);
+}
+
+.new-project {
+	display: grid;
+	justify-items: start;
+	gap: 16px;
+}
+
+.new-project label {
+	display: grid;
+	gap: 6px;
+	width: 100%;
+	color: var(--muted);
+}
+
+input,
+textarea {
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--white);
+	font: inherit;
+}
+
+.settings select {
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--white);
+	font: inherit;
+}
+
+.settings .section > .row {
+	padding: 0;
+	border-bottom: none;
+}
+
+.settings input:not([type="checkbox"]),
+.settings select {
+	width: 100%;
+}
+
+.settings .add {
+	display: flex;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.settings .add button {
+	flex: none;
+}
+
+.settings p {
+	margin: 4px 0;
+	overflow-wrap: anywhere;
+}
+
+.check {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.check input {
+	padding: 0;
+}
+
+button.primary {
+	border: none;
+	background: var(--white);
+	color: var(--void);
+	font-weight: 700;
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.month-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.month-title {
+	min-width: 8em;
+	text-align: center;
+	font-weight: 700;
+}
+
+.calendar {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 4px;
+	margin-bottom: 24px;
+}
+
+.weekday {
+	color: var(--faint);
+	font-size: 14px;
+	text-align: center;
+}
+
+.day {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-height: 56px;
+	padding: 6px 0;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: var(--surface);
+	color: var(--white);
+}
+
+.day.empty {
+	background: none;
+}
+
+.day.selected {
+	border-color: var(--white);
+}
+
+/* 일정 있는 날: 숫자에 테두리. 오늘: 채운 숫자 (docs/design.md 7장) */
+.day-number {
+	display: inline-block;
+	min-width: 1.8em;
+	padding: 0 4px;
+	border: 1px solid transparent;
+	border-radius: 999px;
+	text-align: center;
+}
+
+.day.event .day-number {
+	border-color: var(--faint);
+}
+
+.day.today .day-number {
+	background: var(--white);
+	color: var(--void);
+	font-weight: 700;
+}
+
+.dots {
+	color: var(--muted);
+	letter-spacing: 2px;
+	line-height: 1;
+}
+
+.day-box {
+	padding: 16px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+}
+
+.note-form {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.note-form textarea {
+	color: var(--white);
+	font-family: var(--font);
+	resize: vertical;
+}
+
+.work-result {
+	margin-top: 12px;
+}
+
+.link-folder select {
+	padding: 8px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--surface);
+	color: var(--white);
+	font: inherit;
+}
+
+/* 아래 입력창 + 위로 열리는 대화 패널 */
+.dock {
+	position: fixed;
+	left: 220px;
+	right: 0;
+	bottom: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 16px 24px;
+	background: linear-gradient(to top, var(--void) calc(100% - 16px), transparent);
+	transition: left 0.2s ease;
+}
+
+.menu-closed .dock {
+	left: 0;
+}
+
+/* 창이 좁으면 접은 뒤 남은 단추가 글을 가리지 않게 왼쪽을 비운다 */
+@media (min-width: 721px) and (max-width: 900px) {
+	.shell.menu-closed {
+		padding-left: 40px;
+	}
+
+	.menu-closed .dock {
+		left: 40px;
+	}
+}
+
+.md-heading {
+	scroll-margin-top: 24px;
+}
+
+.md-heading.found {
+	padding-left: 10px;
+	border-left: 2px solid var(--cobalt);
+}
+
+.chat,
+.input {
+	width: 100%;
+	max-width: 760px;
+}
+
+.new-note {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	background: var(--white);
+	box-shadow: 0 0 0 4px rgb(255 255 255 / 8%);
+	transition:
+		transform 160ms ease,
+		box-shadow 160ms ease;
+}
+
+.new-note svg {
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: var(--void);
+	stroke-width: 2;
+	stroke-linecap: round;
+	transition: transform 160ms ease;
+}
+
+.new-note:hover,
+.new-note:focus-visible {
+	box-shadow: 0 0 0 3px var(--cobalt), 0 0 24px rgb(77 124 255 / 70%);
+	outline: none;
+}
+
+.new-note:hover svg {
+	transform: rotate(90deg);
+}
+
+.new-note:active {
+	transform: scale(0.94);
+}
+
+.chat {
+	display: flex;
+	flex-direction: column;
+	max-height: 55vh;
+	margin-bottom: 8px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+}
+
+.chat-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 8px 16px;
+	border-bottom: 1px solid var(--line);
+	color: var(--faint);
+	font-size: 15px;
+}
+
+.chat-body {
+	overflow-y: auto;
+	padding: 12px 16px;
+}
+
+.msg {
+	margin-bottom: 12px;
+}
+
+.who {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.text {
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.tool {
+	margin: 4px 0 8px;
+	padding-left: 10px;
+	border-left: 2px solid var(--line);
+	color: var(--faint);
+}
+
+.tool.error {
+	border-left-color: var(--white);
+	color: var(--muted);
+}
+
+/* Proctor 답의 마크다운 (markdown.ts) */
+.md {
+	word-break: break-word;
+}
+
+.md strong {
+	font-weight: 700;
+}
+
+.md code,
+.md-code {
+	font-family: var(--font);
+	font-size: 15px;
+}
+
+.md-code {
+	margin: 6px 0;
+	padding: 8px 10px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	overflow-x: auto;
+	white-space: pre;
+}
+
+.md-heading {
+	margin-top: 6px;
+	font-weight: 700;
+}
+
+.md-item::before {
+	content: "·";
+	margin: 0 0.5em 0 -0.8em;
+	color: var(--faint);
+}
+
+.md-row {
+	display: flex;
+	gap: 16px;
+	padding: 2px 0;
+	border-bottom: 1px solid var(--line);
+}
+
+.md-gap {
+	height: 0.6em;
+}
+
+.md-image,
+/* 수식 (math.ts). 긴 수식은 화면을 밀지 않고 안에서 옆으로 */
+math {
+	font-size: 1.05em;
+}
+
+.md math.tml-display {
+	margin: 6px 0;
+	/* 아래 첨자가 칸 밖으로 조금 나와도 세로 막대가 생기지 않게 */
+	padding: 6px 0;
+	overflow: auto hidden;
+}
+
+/* LaTeX 표 (latex.ts). 넓은 표는 안에서 옆으로 */
+.tex-table {
+	margin: 8px 0;
+	overflow-x: auto;
+}
+
+.tex-table table {
+	border-bottom: 1px solid var(--faint);
+	border-collapse: collapse;
+}
+
+.tex-table caption {
+	padding-top: 6px;
+	color: var(--muted);
+	font-size: 15px;
+	text-align: left;
+	caption-side: bottom;
+}
+
+.tex-table td {
+	padding: 3px 12px;
+}
+
+.tex-table .ruled td {
+	border-top: 1px solid var(--faint);
+}
+
+/* 인용과 접는 칸 (Obsidian 콜아웃) */
+.md blockquote,
+.callout {
+	margin: 6px 0;
+	padding-left: 10px;
+	border-left: 2px solid var(--line);
+	color: var(--muted);
+}
+
+.callout summary {
+	cursor: pointer;
+}
+
+.path {
+	overflow-wrap: anywhere;
+}
+
+/* 검색 (search-screen.ts) */
+.search-form {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 12px 0 24px;
+}
+
+.search-form input {
+	flex: 1 1 100%;
+}
+
+.search-form select {
+	max-width: 100%;
+	padding: 8px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--surface);
+	color: var(--white);
+	font: inherit;
+}
+
+.hit {
+	display: block;
+	padding: 12px 0;
+	border-bottom: 1px solid var(--line);
+	color: inherit;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.hit:hover .title {
+	text-decoration: underline;
+}
+
+.hit .title {
+	font-weight: 500;
+}
+
+/* 허락 카드: 연구원님이 정할 때라 코발트 테두리 */
+.ask {
+	margin: 12px 0;
+	padding: 16px;
+	border: 1px solid var(--cobalt);
+	border-radius: 8px;
+}
+
+.ask .buttons {
+	display: flex;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.input-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 16px;
+	margin-bottom: 8px;
+}
+
+.input-head button.link {
+	flex: none;
+	padding: 0;
+}
+
+.input textarea {
+	width: 100%;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--white);
+	font: inherit;
+	resize: none;
+}
+
+@media (max-width: 720px) {
+	.shell {
+		flex-direction: column;
+	}
+
+	/* 한 줄로 자르는 글이 화면을 옆으로 밀지 않게 */
+	.column {
+		box-sizing: border-box;
+		width: 100%;
+	}
+
+	.projects {
+		display: contents;
+	}
+
+	.sidebar {
+		position: static;
+		width: auto;
+		height: auto;
+		flex-direction: row;
+		flex-wrap: wrap;
+		padding: 12px;
+		border-right: none;
+		border-bottom: 1px solid var(--line);
+	}
+
+	.brand {
+		margin: 0 12px 0 0;
+	}
+
+	/* 위로 쌓인 메뉴는 통째로 없애고, 단추만 줄 하나로 남긴다 */
+	.menu-closed .sidebar {
+		display: none;
+	}
+
+	.sidebar-toggle {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		left: auto;
+	}
+
+	.menu-closed .sidebar-toggle {
+		position: static;
+		margin: 8px 8px 0 auto;
+	}
+
+	.menu-label,
+	.spacer {
+		display: none;
+	}
+
+	.dock {
+		left: 0;
+	}
+}
+
+/* 새 코드 알림 (code-update.ts) */
+.update {
+	position: fixed;
+	top: 16px;
+	right: 16px;
+	z-index: 9;
+	max-width: 320px;
+	padding: 12px 16px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+}
+
+/* 화면 오류 (main.ts): 검은 화면 대신 오류 글 */
+.crash {
+	position: fixed;
+	inset: 16px;
+	z-index: 10;
+	margin: 0;
+	padding: 16px;
+	overflow: auto;
+	border: 1px solid var(--white);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--white);
+	font: 13px/1.5 var(--font);
+	white-space: pre-wrap;
+}
+
+/* 에이전트 (agents-section.ts): 연구원님 차례만 코발트 */
+.agent {
+	border-bottom: 1px solid var(--line);
+	padding: 8px 0;
+}
+
+.agent summary {
+	cursor: pointer;
+}
+
+.agent .row {
+	display: inline-flex;
+	width: calc(100% - 1.5em);
+	padding: 0;
+	border-bottom: none;
+}
+
+.agent .title {
+	max-width: 100%;
+	white-space: nowrap;
+}
+
+.agent .preview.doing {
+	color: var(--faint);
+}
+
+.doing-command {
+	max-height: 30vh;
+	margin: 4px 0;
+	overflow: auto;
+	color: var(--muted);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.agent .preview {
+	margin: 4px 0 0 1.5em;
+	overflow: hidden;
+	color: var(--muted);
+	font-size: 15px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.agent details[open] .preview {
+	display: none;
+}
+
+.agent-turn {
+	margin: 8px 0 8px 1.5em;
+	padding-left: 12px;
+	border-left: 2px solid var(--cobalt);
+}
+
+.turn-lines {
+	max-height: 40vh;
+	margin: 8px 0;
+	overflow-y: auto;
+}
+
+/* 허락할 명령이나 파일 글이 길어도 버튼이 보이게 */
+.ask .text {
+	max-height: 40vh;
+	overflow-y: auto;
+}
+
+.open-command {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	align-items: baseline;
+	margin-top: 12px;
+}
+
+.agent-send {
+	margin-top: 12px;
+}
+
+.agent-send textarea {
+	width: 100%;
+	resize: vertical;
+}
+
+.agent-talk {
+	margin: 8px 0 4px 1.5em;
+}
+
+.pill.turn {
+	border-color: var(--cobalt);
+	color: var(--cobalt);
+}
+
+/* 연구노트 글이 놓이는 종이. 전체 배경과 다른 색으로 갈라 읽기 쉽게 (12-28 연구원님 요청) */
+.note-read,
+.note-preview,
+.note-form textarea {
+	padding: 24px 28px;
+	border: 1px solid var(--paper-line);
+	border-radius: 10px;
+	background: var(--paper);
+	font-size: 18px;
+	line-height: 1.8;
+}
+
+.note-read {
+	min-height: 120px;
+}
+
+.note-head {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	padding: 10px 0;
+	background: var(--void);
+}
+
+.note-head h2 {
+	flex: 1 1 240px;
+	margin: 0;
+	color: var(--white);
+	font-size: 20px;
+	letter-spacing: normal;
+	text-transform: none;
+}
+
+/* 아래 입력창 바로 위에 붙는다 */
+.note-foot {
+	position: sticky;
+	bottom: var(--dock-height);
+	/* 입력창까지의 틈으로 글이 비치지 않게 */
+	box-shadow: 0 32px 0 var(--void);
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	padding: 10px 0;
+	background: var(--void);
+}
+
+/* 프로젝트 개요 (project.ts): 칸마다 상자로 가르고, 제목을 본문보다 크게 (12-28 연구원님 요청) */
+.overview .section {
+	margin-bottom: 20px;
+	padding: 20px 24px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--surface);
+}
+
+@media (max-width: 720px) {
+	.overview .section {
+		padding: 16px;
+	}
+}
+
+.overview h2 {
+	margin-bottom: 12px;
+	color: var(--white);
+	font-size: 20px;
+	font-weight: 700;
+	letter-spacing: normal;
+	text-transform: none;
+}
+
+/* 상자의 아래 테두리와 겹쳐 두 줄로 보이지 않게 */
+.overview .section > .row:last-child,
+.overview .section > .agent:last-child {
+	padding-bottom: 0;
+	border-bottom: none;
+}
+
+.overview .section > :last-child {
+	margin-bottom: 0;
+}
+
+.goals {
+	line-height: 1.8;
+}
+
+.goals .md-heading {
+	margin-top: 18px;
+	font-size: 18px;
+}
+
+.goals .md-heading:first-child {
+	margin-top: 0;
+}
+
+.goals .md-item {
+	margin: 6px 0;
+}
+
+.goals .md-item::before {
+	color: var(--muted);
+}
+
+.folders {
+	margin-top: 16px;
+}
+
+.folders summary {
+	cursor: pointer;
+}
+
+.progress {
+	margin-top: 20px;
+}
+
+.progress h3 {
+	margin: 0 0 4px;
+	color: var(--muted);
+	font-size: 15px;
+	font-weight: 700;
+}
+
+.progress details {
+	border-bottom: 1px solid var(--line);
+}
+
+.progress summary {
+	display: flex;
+	gap: 10px;
+	align-items: baseline;
+	padding: 10px 0;
+	cursor: pointer;
+	list-style: none;
+}
+
+.progress summary::-webkit-details-marker {
+	display: none;
+}
+
+.progress summary::before {
+	content: "▸";
+	flex: none;
+	color: var(--faint);
+}
+
+.progress details[open] summary::before {
+	content: "▾";
+}
+
+.progress .quote,
+.progress .quote-from {
+	margin: 0 0 10px 1.4em;
+}
+
+.progress .quote {
+	padding-left: 12px;
+	border-left: 2px solid var(--line);
+	color: var(--muted);
+}
+
+.event-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 12px;
+	margin-top: 12px;
+}
+
+.event-form .event-title,
+.event-form .buttons {
+	flex-basis: 100%;
+	margin-top: 0;
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.day-box h2:not(:first-child) {
+	margin-top: 28px;
+}
+
+.venue-head {
+	border-bottom: none;
+}
+
+.row .venue-note {
+	white-space: normal;
+}
+
+.venue-name {
+	font-size: 20px;
+}
+
+.venue-projects {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+	margin-top: 10px;
+}
+
+.past {
+	margin-top: 8px;
+	color: var(--faint);
+}
+
+.pick {
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--white);
+	font: inherit;
+}
+
+.presets {
+	display: flex;
+	flex-basis: 100%;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.preset-field {
+	margin: 14px 0;
+}
+
+.preset {
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+	min-height: 40px;
+	padding: 6px 14px;
+	border: 1px solid var(--line);
+	border-radius: 20px;
+	background: none;
+	color: var(--white);
+	font: inherit;
+	cursor: pointer;
+}
+
+.preset:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.venue-check {
+	margin: 8px 0;
+}
+
+.venue-check p {
+	margin: 4px 0;
+}
+
+.facts {
+	margin: 0 0 12px;
+	padding: 0;
+	list-style: none;
+}
+
+.facts li {
+	display: flex;
+	gap: 12px;
+	align-items: baseline;
+}
+
+.facts li > :first-child {
+	flex: none;
+	width: 48px;
+}
+
+/* 파란 불빛: 누를 수 있는 것에 마우스를 대거나 Tab으로 가면 (12-28 연구원님 요청). 휴대폰은 누른 뒤 불빛이 남아 뺀다 */
+button,
+.pick,
+.menu,
+.tab,
+a.link,
+.link-row .title,
+.row-button .title {
+	transition:
+		box-shadow 160ms ease,
+		border-color 160ms ease,
+		color 160ms ease;
+}
+
+:is(button.secondary, button.primary, button.decide, .preset, .day, .pick):not(:disabled):focus-visible {
+	border-color: var(--cobalt);
+	outline: none;
+	box-shadow: var(--glow);
+}
+
+:is(button.link, .row-button, a, summary):focus-visible {
+	outline: 2px solid var(--cobalt);
+	outline-offset: 2px;
+}
+
+:is(input, textarea, .input textarea, .note-form textarea):focus {
+	border-color: var(--cobalt);
+	outline: none;
+	box-shadow: 0 0 12px rgb(77 124 255 / 35%);
+}
+
+@media (hover: hover) {
+	:is(button.secondary, button.primary, button.decide, .preset, .day, .pick):not(:disabled):hover {
+		border-color: var(--cobalt);
+		box-shadow: var(--glow);
+	}
+
+	button.link:not(:disabled):hover,
+	a.link:hover,
+	.menu:not(.active):hover,
+	.tab:not(.active):hover,
+	.link-row:hover .title,
+	.row-button:hover .title,
+	.hit:hover .title {
+		color: var(--cobalt);
+	}
+}
+
+/* 세션 고르기 (agent-picker.ts): 옆으로 차례로 열린다 */
+.agents-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 12px;
+}
+
+.agents-head h2 {
+	margin: 0;
+}
+
+.picker {
+	position: relative;
+}
+
+button.plus {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	min-height: 0;
+	padding: 0;
+	border: 1px solid var(--faint);
+	border-radius: 50%;
+	background: none;
+	color: var(--white);
+}
+
+button.plus:hover,
+button.plus[aria-expanded="true"] {
+	border-color: var(--cobalt);
+	box-shadow: var(--glow);
+}
+
+button.plus svg {
+	width: 16px;
+	height: 16px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+}
+
+.picker-menu {
+	position: absolute;
+	top: 34px;
+	left: 0;
+	z-index: 6;
+	display: flex;
+	align-items: stretch;
+	width: max-content;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	box-shadow: 0 12px 32px rgb(0 0 0 / 70%);
+}
+
+.picker-column {
+	width: 118px;
+	max-height: 50vh;
+	padding: 0 6px 8px;
+	overflow-y: auto;
+}
+
+.picker-column + .picker-column {
+	border-left: 1px solid var(--line);
+}
+
+.picker-column.wide {
+	width: 200px;
+}
+
+.picker-column .menu-label {
+	margin: 10px 8px 4px;
+}
+
+.picker-column p {
+	margin: 4px 8px;
+}
+
+.picker-path input {
+	width: 100%;
+	margin: 2px 0 4px;
+	padding: 6px 8px;
+	font-size: 15px;
+}
+
+button.picker-item {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	min-height: 0;
+	padding: 7px 8px;
+	border: none;
+	border-radius: 6px;
+	background: none;
+	color: var(--white);
+	text-align: left;
+}
+
+button.picker-item:hover,
+button.picker-item.chosen {
+	background: var(--line);
+}
+
+button.picker-item.chosen {
+	box-shadow: inset 2px 0 var(--cobalt);
+}
+
+.picker-text {
+	display: grid;
+	min-width: 0;
+}
+
+.picker-text .clip {
+	max-width: 100%;
+	white-space: nowrap;
+}
+
+.picker-text .id {
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.picked {
+	margin-bottom: 12px;
+}
+
+.picked p {
+	margin: 4px 0;
+}
+
+.picked-head {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+@media (max-width: 720px) {
+	.picker {
+		position: static;
+	}
+
+	.agents-head {
+		position: relative;
+	}
+
+	.picker-menu {
+		right: 0;
+		flex-direction: column;
+		width: auto;
+		max-height: 60vh;
+		overflow-y: auto;
+	}
+
+	.picker-column,
+	.picker-column.wide {
+		width: auto;
+		max-height: none;
+		overflow: visible;
+	}
+
+	.picker-column + .picker-column {
+		border-top: 1px solid var(--line);
+		border-left: none;
+	}
+}
+
+/* 화면 넘어가기 (screen-move.ts). 본문만 짧게 밀리며 바뀌고, 이름을 붙인 메뉴와 입력창은 제자리에 있다 */
+.sidebar {
+	view-transition-name: sidebar;
+}
+
+.sidebar-toggle {
+	view-transition-name: sidebar-toggle;
+}
+
+.dock {
+	view-transition-name: dock;
+}
+
+/* 움직이는 동안에도 바로 누를 수 있다 */
+::view-transition {
+	background: var(--void);
+	pointer-events: none;
+}
+
+::view-transition-group(*) {
+	animation: none;
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+	animation-duration: 0.18s;
+}
+
+::view-transition-old(root) {
+	animation: screen-out 0.14s ease-in both;
+}
+
+::view-transition-new(root) {
+	animation: screen-in 0.32s 0.06s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+:root[data-move="forward"] {
+	--move-in: 36px;
+	--move-out: -14px;
+}
+
+:root[data-move="back"] {
+	--move-in: -36px;
+	--move-out: 14px;
+}
+
+@keyframes screen-out {
+	to {
+		opacity: 0;
+		transform: translateX(var(--move-out, 0));
+	}
+}
+
+@keyframes screen-in {
+	from {
+		opacity: 0;
+		transform: translateX(var(--move-in, 0));
+	}
+}
+
+/* 화면 안에서 열리고 닫히는 칸 (unfold.ts). 움직이는 동안만 붙는다 */
+.unfolding {
+	overflow: clip;
+	overflow-clip-margin: 4px;
+}
+
+.with-leaving:not(.dock) {
+	position: relative;
+}
+
+/* 접히는 글 (▸ 단추). 아직 못 하는 브라우저에서는 바로 열린다 */
+@media (prefers-reduced-motion: no-preference) {
+	details {
+		interpolate-size: allow-keywords;
+	}
+
+	details::details-content {
+		height: 0;
+		overflow: clip;
+		opacity: 0;
+		transition:
+			height 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+			opacity 0.18s ease,
+			content-visibility 0.24s allow-discrete;
+	}
+
+	details[open]::details-content {
+		height: auto;
+		opacity: 1;
+	}
+}
+
+/* 화면 보호기 (screensaver.ts). 화면 오류만 이 위에 보인다. 눈금은 오실로스코프의 것 */
+.screensaver {
+	position: fixed;
+	inset: 0;
+	z-index: 9;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	background: var(--void);
+	cursor: none;
+	animation: saver-in 0.8s ease-out;
+}
+
+.screensaver::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background:
+		radial-gradient(circle at 50% 42%, rgb(77 124 255 / 9%), transparent 45vmin),
+		repeating-linear-gradient(0deg, rgb(142 145 150 / 9%) 0 1px, transparent 1px 6vmin) 50% 50%,
+		repeating-linear-gradient(90deg, rgb(142 145 150 / 9%) 0 1px, transparent 1px 6vmin) 50% 50%;
+	mask-image: radial-gradient(circle at 50% 42%, black, transparent 48vmin);
+}
+
+.screensaver.leaving {
+	/* 눈을 다 감은 뒤(0.9초) 흐려진다. 그동안에도 아래 화면은 누를 수 있다 */
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.4s 0.9s ease-in;
+}
+
+.screensaver canvas {
+	position: relative;
+	width: 54vmin;
+	height: 54vmin;
+}
+
+.screensaver .wordmark {
+	position: relative;
+	margin-top: 2vmin;
+	/* 마지막 글자 뒤의 자간만큼 밀려 보이지 않게 */
+	padding-left: 0.42em;
+	font-size: clamp(26px, 5.4vmin, 64px);
+	line-height: 1.3;
+	letter-spacing: 0.42em;
+	animation: saver-text 1.4s 1.7s ease-out both;
+}
+
+@keyframes saver-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes saver-text {
+	from {
+		opacity: 0;
+		letter-spacing: 0.8em;
+		filter: blur(6px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sidebar,
+	.sidebar-toggle,
+	.dock {
+		transition: none;
+	}
+
+	.screensaver,
+	.screensaver .wordmark {
+		animation: none;
+		transition: none;
+	}
+}
+
+/* 스크롤 막대만 감춘다. 없애면 걷힐 때 아래 화면이 옆으로 밀린다 */
+html:has(.screensaver) {
+	scrollbar-color: transparent transparent;
+}
+
+/* 오늘 화면 (today-screen.ts): 날짜, 숫자 네 개, 잔디 */
+.today h1 {
+	margin-bottom: 20px;
+	font-size: 32px;
+	line-height: 1.2;
+}
+
+.figures {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	margin: 0 0 20px;
+	padding: 18px 0;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--surface);
+}
+
+.figure {
+	display: flex;
+	flex-direction: column-reverse;
+	padding: 0 24px;
+}
+
+.figure + .figure {
+	border-left: 1px solid var(--line);
+}
+
+.figure dt {
+	color: var(--faint);
+	font-size: 14px;
+}
+
+.figure dd {
+	margin: 0;
+	font-size: 30px;
+	font-weight: 700;
+	line-height: 1.2;
+	font-variant-numeric: lining-nums tabular-nums;
+}
+
+.figure.none dd {
+	color: var(--faint);
+	font-weight: 400;
+}
+
+.activity-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+/* 잔디 (activity-section.ts): 한 주가 세로 한 줄. 칸 너비는 상자에 맞춰 줄어든다 */
+.grass {
+	display: flex;
+	gap: 2px;
+	padding-top: 20px;
+}
+
+.grass-space {
+	height: 130px;
+}
+
+.grass-days {
+	display: grid;
+	flex: none;
+	grid-template-rows: repeat(7, 1fr);
+	gap: 2px;
+	width: 26px;
+	color: var(--faint);
+	font-size: 11px;
+	line-height: 1;
+}
+
+.grass-days span {
+	display: flex;
+	align-items: center;
+	height: 0;
+	min-height: 100%;
+}
+
+.grass-week {
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.grass-month {
+	position: absolute;
+	top: -20px;
+	left: 0;
+	color: var(--faint);
+	font-size: 12px;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.grass-day {
+	width: 100%;
+	min-height: 0;
+	aspect-ratio: 1;
+	padding: 0;
+	border: none;
+	border-radius: 2px;
+	background: #1b1c1f;
+}
+
+.grass-day.level-1 {
+	background: #1f2f5e;
+}
+
+.grass-day.level-2 {
+	background: #2f4a99;
+}
+
+.grass-day.level-3 {
+	background: #4d7cff;
+}
+
+.grass-day.level-4 {
+	background: #a9c0ff;
+}
+
+.grass-day.today {
+	outline: 1px solid var(--muted);
+}
+
+.grass-day[aria-pressed="true"],
+button.grass-day:focus-visible {
+	outline: 2px solid var(--white);
+}
+
+@media (hover: hover) {
+	button.grass-day:hover {
+		outline: 1px solid var(--white);
+	}
+}
+
+.grass-legend {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 3px;
+	margin-top: 10px;
+	font-size: 12px;
+}
+
+.grass-legend .grass-day {
+	width: 10px;
+}
+
+.grass-legend .grass-day:first-of-type {
+	margin-left: 4px;
+}
+
+.grass-legend .grass-day:last-of-type {
+	margin-right: 4px;
+}
+
+.day-detail {
+	margin-top: 14px;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+
+.day-detail h3 {
+	margin: 0 0 8px;
+	font-size: 17px;
+}
+
+.day-detail p {
+	margin: 0;
+}
+
+.day-project {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 14px;
+	padding: 4px 0;
+}
+
+.day-project > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 10px;
+	width: 100%;
+}
+
+.day-project .title {
+	color: var(--white);
+	text-decoration: none;
+}
+
+/* 휴대폰: 숫자는 두 줄로, 잔디는 최근 반년만 (칸이 너무 작아지지 않게) */
+@media (max-width: 720px) {
+	/* 에이전트의 자리·폴더처럼 긴 줄은 화면을 넘지 않고 접힌다 */
+	.row > .small {
+		white-space: normal;
+	}
+
+	.figures {
+		grid-template-columns: 1fr 1fr;
+		gap: 14px 0;
+	}
+
+	.figure {
+		padding: 0 16px;
+	}
+
+	.figure:nth-child(3) {
+		border-left: none;
+	}
+
+	.grass-week:nth-last-child(n + 27) {
+		display: none;
+	}
+}

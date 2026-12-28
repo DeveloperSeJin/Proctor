@@ -1,0 +1,19 @@
+{
+	"name": "@proctor/extension",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"description": "Proctor: research record manager extension for the Pi coding agent",
+	"scripts": {
+		"clean": "echo 'nothing to clean'",
+		"build": "echo 'nothing to build'",
+		"check": "echo 'checked by the root npm run check'",
+		"test": "node --test test/*.test.ts",
+		"web": "node --import ../coding-agent/src/experimental/source-resolver.ts src/web/server.ts"
+	},
+	"pi": {
+		"extensions": [
+			"./src/index.ts"
+		]
+	}
+}
