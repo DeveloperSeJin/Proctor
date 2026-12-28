@@ -69,6 +69,13 @@ export function AgentsSection(props: {
 						: (props.projects.find((project) => project.name === agent.project)?.title ?? "프로젝트 없음"),
 			}),
 		),
+		...(list?.servers ?? []).map(({ alias, checked }) =>
+			h(
+				"p",
+				{ key: alias, className: "faint small" },
+				`${alias} 서버: ${checked === undefined ? "아직 확인하지 못함" : `${ago(checked)} 확인`}`,
+			),
+		),
 		...(list?.unreachable ?? []).map((root) =>
 			h("p", { key: root, className: "faint small" }, `읽지 못해 빠졌을 수 있습니다: ${root}`),
 		),
@@ -84,7 +91,7 @@ function AgentLine(props: { agent: AgentStatus; project: string | undefined }): 
 		agent.cwd.split(/[\\/]/).findLast((part) => part !== ""),
 		agent.branch,
 		ago(agent.at),
-		// 서버는 10분마다 본다. 그사이 바뀌었을 수 있다
+		// 서버는 보고 있을 때 1분마다 본다. 그사이 바뀌었을 수 있다
 		agent.server === undefined ? undefined : `${ago(agent.server.checked)} 확인`,
 	];
 	return h(

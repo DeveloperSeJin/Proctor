@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fetchAgentSessions, serverHomes } from "../src/servers/agent-sessions.ts";
+import { ServerWatch } from "../src/web/work-routes.ts";
 import { listAgents } from "../src/work/agents.ts";
 import { collectWork } from "../src/work/collect.ts";
 import { readTurns } from "../src/work/turns.ts";
@@ -101,5 +102,30 @@ describe("agent sessions on a shared server", () => {
 		assert.deepEqual([open.state, open.server?.alias], ["working", "gpu1"]);
 		live = running("78");
 		assert.equal((await list())[0].state, "closed");
+	});
+});
+
+describe("ServerWatch", () => {
+	it("looks at a server once a minute at most, and waits after a failure", async () => {
+		const watch = new ServerWatch();
+		const servers = [{ alias: "gpu1", eventsDir: join(tmpdir(), "glados-watch-none", "events") }];
+		let calls = 0;
+		let fails = false;
+		const look = (minute: number) =>
+			watch.refresh(servers, minute * 60_000, async () => {
+				calls++;
+				if (fails) throw new Error("Connection timed out");
+				return "";
+			});
+		await Promise.all([look(20), look(20), look(20.5)]);
+		assert.equal(calls, 1);
+		await look(20.9);
+		assert.equal(calls, 1);
+		fails = true;
+		await look(21);
+		await look(25);
+		assert.equal(calls, 2);
+		await look(31);
+		assert.equal(calls, 3);
 	});
 });

@@ -31,6 +31,7 @@ import { type AccessConfig, checkAccess, localHosts, newToken, tokenCookie } fro
 import { buildSettings, postSettings } from "./settings.ts";
 import {
 	postCollect,
+	ServerWatch,
 	scheduleAgentFetch,
 	scheduleDailyCollect,
 	scheduleGitHubFetch,
@@ -64,6 +65,7 @@ export async function startServer(options: ServerOptions): Promise<{ close: () =
 		engineError: undefined,
 		findings: undefined,
 		stops: [],
+		watch: new ServerWatch(),
 		screens: new Set(),
 	};
 	const server = createServer((request, response) => {
@@ -164,6 +166,7 @@ interface ServerState {
 	findings: FindingsJobs | undefined;
 	/** 매일 모으기 등을 멈추는 함수들 */
 	stops: (() => void)[];
+	watch: ServerWatch;
 	/** 지금 붙어 있는 화면들 */
 	screens: Set<Screen>;
 }
@@ -266,7 +269,8 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 			return postAnswer(request, response, state);
 		case "GET /api/agents": {
 			const context = workContext(state);
-			if (context === undefined) return sendJson(response, 200, { agents: [], unreachable: [] });
+			if (context === undefined) return sendJson(response, 200, { agents: [], unreachable: [], servers: [] });
+			if (state.options.work?.daily === true) void state.watch.refresh(context.servers, Date.now());
 			return sendJson(response, 200, await listAgents({ ...context, now: new Date() }));
 		}
 		case "POST /api/work/collect": {

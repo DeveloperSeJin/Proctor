@@ -44,6 +44,8 @@ export interface AgentStatus {
 export interface AgentList {
 	agents: AgentStatus[];
 	unreachable: string[];
+	/** 세션을 가져오는 서버들과 마지막으로 본 때 (ISO). 아직 보지 못했으면 checked가 없다 */
+	servers: { alias: string; checked?: string }[];
 }
 
 // 꺼진 세션은 이만큼만 보인다 (그 전 것은 작업 기록에 있다)
@@ -64,8 +66,9 @@ export async function listAgents(options: {
 }): Promise<AgentList> {
 	const projects = await listProjects(options.vaultRoot);
 	const unreachable: string[] = [];
+	const fetched = await serverHomes(options.servers);
 	const found = await Promise.all(
-		[...options.homes, ...(await serverHomes(options.servers))].map(async (home) => {
+		[...options.homes, ...fetched].map(async (home) => {
 			if (!(await isReachable(home))) {
 				unreachable.push(home.root);
 				return [];
@@ -84,7 +87,13 @@ export async function listAgents(options: {
 	const agents = found
 		.flat()
 		.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || Date.parse(b.at) - Date.parse(a.at));
-	return { agents, unreachable };
+	const servers = await Promise.all(
+		options.servers.map(async ({ alias }) => {
+			const home = fetched.find((candidate) => candidate.server === alias);
+			return { alias, checked: home === undefined ? undefined : (await serverState(home))?.checked };
+		}),
+	);
+	return { agents, unreachable, servers };
 }
 
 const STATE_FOR_MODEL: Record<AgentState, string> = {

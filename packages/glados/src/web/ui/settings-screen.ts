@@ -157,7 +157,7 @@ export function SettingsScreen(props: { engine: EngineStatus }): ReactNode {
 			list("agentServers", {
 				label: "기록을 읽어 올 서버",
 				example: "ssh 별칭",
-				hint: "10분마다 접속해 실험 기록과 AI 세션을 읽기만 합니다. 매일 모으기가 켜져 있어야 합니다.",
+				hint: "10분마다(에이전트 칸을 보는 동안은 1분마다) 접속해 실험 기록과 AI 세션을 읽기만 합니다. 매일 모으기가 켜져 있어야 합니다.",
 			}),
 		),
 		h(

@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { fetchGitHub } from "../github/activity.ts";
 import type { GitHubClient } from "../github/client.ts";
 import type { AgentServer, RunSsh } from "../servers/agent-runs.ts";
-import { fetchFromServers } from "../servers/agent-sessions.ts";
+import { fetchAgentSessions, fetchFromServers } from "../servers/agent-sessions.ts";
 import { addDays } from "../vault/calendar.ts";
 import { localDate } from "../vault/today.ts";
 import { type CollectResult, collectWork } from "../work/collect.ts";
@@ -61,6 +61,29 @@ export function scheduleAgentFetch(
 ): () => void {
 	if (context.servers.length === 0) return () => {};
 	return repeatFetch(() => fetchFromServers(context.servers, runSsh), onError);
+}
+
+// 에이전트 칸을 보고 있는 동안 서버를 다시 보는 간격. 접속하지 못한 서버는 10분 뒤에
+const WATCH_MINUTES = 1;
+
+/** 연구원님이 에이전트 칸을 보고 있을 때만 서버의 AI 세션을 자주 가져온다. 칸을 읽을 때마다 부른다. */
+export class ServerWatch {
+	private readonly nextAt = new Map<string, number>();
+
+	/** 볼 때가 된 서버에서 가져온다. 화면은 기다리지 않고, 다음에 읽을 때 새것을 본다. */
+	async refresh(servers: AgentServer[], now: number, runSsh?: RunSsh): Promise<void> {
+		await Promise.all(
+			servers
+				.filter((server) => now >= (this.nextAt.get(server.alias) ?? 0))
+				.map(async (server) => {
+					// 가져오는 동안에는 겹쳐 부르지 않는다
+					this.nextAt.set(server.alias, Number.POSITIVE_INFINITY);
+					const problem = await fetchAgentSessions(server, runSsh);
+					const minutes = problem === undefined ? WATCH_MINUTES : FETCH_MINUTES;
+					this.nextAt.set(server.alias, now + minutes * 60_000);
+				}),
+		);
+	}
 }
 
 /** 10분마다 GitHub를 새로 읽는다. 꺼져 있으면 아무것도 하지 않는다. */
