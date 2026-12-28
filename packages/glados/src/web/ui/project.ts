@@ -100,7 +100,7 @@ const RECENT_NOTES = 5;
 const RECENT_RECORDS = 5;
 const UPCOMING_DAYS = 30;
 
-// 순서는 연구원님이 정했다 (12-28): 다가오는 일정, 진행 사항, 최근 연구노트, 목표, 진행. 그 뒤는 지금 일어나는 것부터 지난 기록까지
+// 순서는 연구원님이 정했다 (12-28): 다가오는 일정, 진행, 진행 사항, 목표, 최근 연구노트. 그 뒤는 지금 일어나는 것부터 지난 기록까지
 function Overview(props: { name: string; view: ProjectView; onChanged: () => void }): ReactNode {
 	const { view } = props;
 	const counted = view.tasks.filter((task) => task.status !== "cancelled");
@@ -130,26 +130,26 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 				onChanged: props.onChanged,
 			}),
 		),
-		h(ProgressSection, { project: props.name, view, page: view.findings.path, hasPage: view.findings.exists }),
 		h(
 			"section",
 			{ className: "section" },
-			h("h2", null, "최근 연구노트"),
-			view.notes.length === 0 ? h("p", { className: "faint" }, "연구노트가 없습니다.") : null,
-			...view.notes.slice(0, RECENT_NOTES).map((note) =>
-				h(
-					"a",
-					{
-						key: note.file,
-						className: "row link-row",
-						href: routeHash({ kind: "project", name: props.name, tab: "notes", note: note.file }),
-					},
-					h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
-					h("span", { className: "title" }, ...renderInline(note.title)),
-					h("span", { className: "faint small clip" }, ...renderFirstLine(note.firstLine)),
-				),
+			h("h2", null, "진행"),
+			h("p", null, `할 일 ${counted.length}개 중 ${done}개 끝남`),
+			h(
+				"div",
+				{ className: "bar" },
+				h("div", { className: "bar-fill", style: { width: `${percent(done, counted.length)}%` } }),
 			),
+			...open.slice(0, NOW_TASKS).map((task) => h(TaskLine, { key: task.line, task })),
+			open.length > NOW_TASKS
+				? h(
+						"a",
+						{ className: "link", href: routeHash({ kind: "project", name: props.name, tab: "tasks" }) },
+						`할 일 모두 보기 (${open.length})`,
+					)
+				: null,
 		),
+		h(ProgressSection, { project: props.name, view, page: view.findings.path, hasPage: view.findings.exists }),
 		h(
 			"section",
 			{ className: "section" },
@@ -173,21 +173,21 @@ function Overview(props: { name: string; view: ProjectView; onChanged: () => voi
 		h(
 			"section",
 			{ className: "section" },
-			h("h2", null, "진행"),
-			h("p", null, `할 일 ${counted.length}개 중 ${done}개 끝남`),
-			h(
-				"div",
-				{ className: "bar" },
-				h("div", { className: "bar-fill", style: { width: `${percent(done, counted.length)}%` } }),
+			h("h2", null, "최근 연구노트"),
+			view.notes.length === 0 ? h("p", { className: "faint" }, "연구노트가 없습니다.") : null,
+			...view.notes.slice(0, RECENT_NOTES).map((note) =>
+				h(
+					"a",
+					{
+						key: note.file,
+						className: "row link-row",
+						href: routeHash({ kind: "project", name: props.name, tab: "notes", note: note.file }),
+					},
+					h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
+					h("span", { className: "title" }, ...renderInline(note.title)),
+					h("span", { className: "faint small clip" }, ...renderFirstLine(note.firstLine)),
+				),
 			),
-			...open.slice(0, NOW_TASKS).map((task) => h(TaskLine, { key: task.line, task })),
-			open.length > NOW_TASKS
-				? h(
-						"a",
-						{ className: "link", href: routeHash({ kind: "project", name: props.name, tab: "tasks" }) },
-						`할 일 모두 보기 (${open.length})`,
-					)
-				: null,
 		),
 		h(TargetSection, { project: props.name, targets: view.project.targets, onChanged: props.onChanged }),
 		h(AgentsSection, { project: props.name, projects: [] }),
