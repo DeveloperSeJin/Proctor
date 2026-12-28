@@ -55,7 +55,7 @@ export function renderWorkLog(
 			"",
 		);
 		lines.push(
-			`- 폴더: \`${clean(session.cwd)}\`${session.branch === undefined ? "" : ` · 브랜치: \`${session.branch}\``}`,
+			`- 폴더: \`${onServer(session)}${clean(session.cwd)}\`${session.branch === undefined ? "" : ` · 브랜치: \`${session.branch}\``}`,
 		);
 		if (session.prompts.length > 0) {
 			lines.push(`- 요청 (${session.prompts.length}):`);
@@ -82,14 +82,7 @@ export function renderWorkLog(
 	if (runs.length > 0) {
 		lines.push("", "## 실험 실행", "");
 		for (const run of runs) {
-			const code =
-				run.commit === undefined
-					? ""
-					: ` · 커밋 \`${run.commit.slice(0, 7)}\`${run.dirty ? " + 커밋 안 한 변경" : ""}`;
-			lines.push(
-				`- ${clock(run.start)} \`${brief(maskSecrets(run.command), COMMAND_CHARS).replaceAll("`", "'")}\` · ${runResult(run)}`,
-				`  - 폴더: \`${run.server === undefined ? "" : `${run.server}:`}${clean(run.cwd)}\`${code}`,
-			);
+			lines.push(runHeader(run, homeDirs));
 			if (run.log !== undefined) lines.push(`  - 로그: \`${clean(run.log)}\``);
 			const whole = run.end?.wholeLog ?? run.end?.partialLog ?? [];
 			const extent = run.end?.wholeLog === undefined ? "끝" : "전체";
@@ -127,9 +120,24 @@ export function renderWorkLog(
 
 const PULL_EVENT: Record<PullEvent["what"], string> = { opened: "엶", merged: "합침", closed: "합치지 않고 닫음" };
 
+/** 기록에 적는 실행의 첫 두 줄 (명령과 결과, 폴더). 이 줄로 그 실행이 기록에 있는지 안다. */
+export function runHeader(run: RunDigest, homeDirs: string[]): string {
+	const code =
+		run.commit === undefined ? "" : ` · 커밋 \`${run.commit.slice(0, 7)}\`${run.dirty ? " + 커밋 안 한 변경" : ""}`;
+	const command = oneLine(hideIdentity(maskSecrets(run.command), homeDirs), COMMAND_CHARS).replaceAll("`", "'");
+	return [
+		`- ${clock(run.start)} \`${command}\` · ${runResult(run)}`,
+		`  - 폴더: \`${onServer(run)}${hideIdentity(run.cwd, homeDirs)}\`${code}`,
+	].join("\n");
+}
+
 /** 기록에 적는 세션 원본 줄. 이 줄로 그 세션이 기록에 있는지 안다. */
-export function originalLine(session: Pick<SessionDigest, "file">, homeDirs: string[]): string {
-	return `${ORIGINAL}\`${hideIdentity(session.file, homeDirs)}\``;
+export function originalLine(session: Pick<SessionDigest, "file" | "server">, homeDirs: string[]): string {
+	return `${ORIGINAL}\`${onServer(session)}${hideIdentity(session.file, homeDirs)}\``;
+}
+
+function onServer({ server }: { server?: string }): string {
+	return server === undefined ? "" : `${server}:`;
 }
 
 /** 새 기록에서 빠지는 세션이 있는가 (원본이 지워졌을 때). moved의 원본 줄은 다른 프로젝트로 옮긴 세션이라 빠져도 된다. */

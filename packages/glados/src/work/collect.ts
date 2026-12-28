@@ -3,15 +3,16 @@
 import { join } from "node:path";
 import { activityOn, type PullEvent, readActivity, repoName } from "../github/activity.ts";
 import { type AgentServer, readServerRuns } from "../servers/agent-runs.ts";
+import { serverHomes } from "../servers/agent-sessions.ts";
 import { EXPERIMENTS_DIR, PROJECTS_DIR } from "../vault/paths.ts";
 import { listProjects, type Project } from "../vault/project.ts";
 import { contentHash, createFile, readCurrent, recordedHash, replaceIfUnchanged } from "../vault/tracked-write.ts";
-import { isInside, localFolder, normalizeFolder, serverFolder } from "./folder.ts";
+import { isInside, normalizeFolder, serverFolder } from "./folder.ts";
 import { type CommitDigest, commitsOn } from "./git.ts";
-import { isReachable, type WorkHome } from "./homes.ts";
+import { foldersIn, isReachable, shownFolder, type WorkHome } from "./homes.ts";
 import { isOn, type RunDigest, readRunsOn } from "./runs.ts";
 import { readSessionsOn, type SessionDigest } from "./sessions.ts";
-import { losesSessions, originalLine, renderWorkLog, workLogFile } from "./work-log.ts";
+import { losesSessions, originalLine, renderWorkLog, runHeader, workLogFile } from "./work-log.ts";
 
 /** 모으기 설정. */
 export interface CollectOptions {
@@ -21,7 +22,7 @@ export interface CollectOptions {
 	ledgerPath: string;
 	/** 세션 기록을 읽을 홈들 (work/homes.ts) */
 	homes: WorkHome[];
-	/** 실행 기록을 가져와 둔 공유 서버들. 여기서는 접속하지 않는다 (servers/agent-runs.ts) */
+	/** 실행 기록과 세션을 가져와 둔 공유 서버들. 여기서는 접속하지 않는다 (servers/agent-runs.ts, agent-sessions.ts) */
 	servers: AgentServer[];
 	/** GitHub에서 읽어 둔 것이 있는 폴더. 여기서는 접속하지 않는다 (github/activity.ts) */
 	githubDir: string;
@@ -59,7 +60,8 @@ export async function collectWork(options: CollectOptions): Promise<CollectResul
 	const projects = await listProjects(options.vaultRoot);
 	const homes: { home: WorkHome; sessions: SessionDigest[]; runs: RunDigest[] }[] = [];
 	const unreachable: string[] = [];
-	for (const home of options.homes) {
+	const everyHome = [...options.homes, ...(await serverHomes(options.servers))];
+	for (const home of everyHome) {
 		if (!(await isReachable(home))) {
 			unreachable.push(home.root);
 			continue;
@@ -74,19 +76,35 @@ export async function collectWork(options: CollectOptions): Promise<CollectResul
 		projects.map((project) => [
 			project,
 			homes.flatMap(({ home, sessions }) => {
-				const folders = localFolders(project, home.homeDir);
+				const folders = foldersIn(project, home);
 				return sessions.filter((session) => folders.some((folder) => isInside(session.cwd, folder)));
 			}),
 		]),
 	);
 	const claimed = new Set([...sessionsOf.values()].flat());
+	const runsOf = new Map(
+		projects.map((project) => [
+			project,
+			[
+				...serverRuns.filter((run) => project.code.some((folder) => ranIn(run, folder))),
+				...homes.flatMap(({ home, runs }) => {
+					const folders = foldersIn(project, home);
+					return runs.filter((run) => folders.some((folder) => isInside(run.cwd, folder)));
+				}),
+			],
+		]),
+	);
+	const claimedRuns = new Set([...runsOf.values()].flat());
+	const looseRuns = [...serverRuns, ...homes.flatMap(({ runs }) => runs)].filter((run) => !claimedRuns.has(run));
+	const homeDirs = everyHome.map((home) => home.homeDir);
 	const results: ProjectCollect[] = [];
 	for (const [project, mine] of sessionsOf) {
-		const myRuns = serverRuns.filter((run) => project.code.some((folder) => ranIn(run, folder)));
+		const myRuns = runsOf.get(project) ?? [];
 		const commits = new Map<string, CommitDigest>();
-		for (const { home, runs } of homes) {
-			const folders = localFolders(project, home.homeDir);
-			myRuns.push(...runs.filter((run) => folders.some((folder) => isInside(run.cwd, folder))));
+		for (const { home } of homes) {
+			// 서버의 커밋은 GitHub에서 읽는다 (서버에서 git을 돌리지 않는다)
+			if (home.server !== undefined) continue;
+			const folders = foldersIn(project, home);
 			const found = await Promise.all(folders.map((folder) => commitsOn(folder, options.date, home.wslDistro)));
 			for (const commit of found.flat()) commits.set(commit.hash, commit);
 		}
@@ -103,18 +121,21 @@ export async function collectWork(options: CollectOptions): Promise<CollectResul
 			}
 		}
 		mine.sort((a, b) => a.start.localeCompare(b.start));
-		myRuns.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 		const ordered = [...commits.values()]
 			.filter((commit) => commit.fromUpstream !== true)
 			.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
 		const elsewhere = [...claimed].filter((session) => !mine.includes(session));
-		results.push(await writeProjectLog(project, mine, myRuns, ordered, pulls, elsewhere, options));
+		results.push(
+			await writeProjectLog(project, mine, myRuns, looseRuns, ordered, pulls, elsewhere, homeDirs, options),
+		);
 	}
 	// 볼트에서 연 세션은 GLaDOS와 나눈 대화라, 프로젝트에 묶으라고 묻지 않는다
 	const vault = normalizeFolder(options.vaultRoot);
-	const others = homes
-		.flatMap(({ sessions }) => sessions)
-		.filter((session) => !claimed.has(session) && !isInside(session.cwd, vault));
+	const others = homes.flatMap(({ home, sessions }) =>
+		sessions
+			.filter((session) => !claimed.has(session) && !isInside(session.cwd, vault))
+			.map((session) => shownFolder(session.cwd, home)),
+	);
 	return {
 		date: options.date,
 		projects: results,
@@ -126,13 +147,24 @@ export async function collectWork(options: CollectOptions): Promise<CollectResul
 async function writeProjectLog(
 	project: Project,
 	sessions: SessionDigest[],
-	runs: RunDigest[],
+	linkedRuns: RunDigest[],
+	/** 어느 프로젝트에도 묶이지 않은 그날의 실행 */
+	looseRuns: RunDigest[],
 	commits: CommitDigest[],
 	pulls: PullEvent[],
 	/** 다른 프로젝트에 묶인 그날의 세션 */
 	elsewhere: SessionDigest[],
+	allHomeDirs: string[],
 	options: CollectOptions,
 ): Promise<ProjectCollect> {
+	const file = `${PROJECTS_DIR}/${project.name}/${EXPERIMENTS_DIR}/${workLogFile(options.date)}`;
+	const path = join(options.vaultRoot, file);
+	const current = await readCurrent(path);
+	const runHomes = [...linkedRuns, ...looseRuns].map((run) => run.home).filter((home) => home !== undefined);
+	const homeDirs = [...new Set([...allHomeDirs, ...runHomes])];
+	// 이미 적은 실행은 그 폴더를 code:에서 빼도 지우지 않는다 (다른 프로젝트로 옮겼으면 거기에 있다)
+	const recorded = looseRuns.filter((run) => current?.includes(runHeader(run, homeDirs)));
+	const runs = [...linkedRuns, ...recorded].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 	const base = {
 		project: project.name,
 		title: project.title,
@@ -143,12 +175,7 @@ async function writeProjectLog(
 	};
 	if (sessions.length + runs.length + commits.length + pulls.length === 0)
 		return { ...base, outcome: "nothing", file: undefined };
-	const file = `${PROJECTS_DIR}/${project.name}/${EXPERIMENTS_DIR}/${workLogFile(options.date)}`;
-	const path = join(options.vaultRoot, file);
-	const runHomes = runs.map((run) => run.home).filter((home) => home !== undefined);
-	const homeDirs = [...new Set([...options.homes.map((home) => home.homeDir), ...runHomes])];
 	const content = renderWorkLog(project.name, options.date, sessions, runs, commits, homeDirs, pulls);
-	const current = await readCurrent(path);
 	if (current === undefined) {
 		const created = await createFile(path, content, options.ledgerPath);
 		return { ...base, outcome: created.kind === "ok" ? "written" : "kept", file };
@@ -169,13 +196,8 @@ export function ranIn(run: RunDigest, folder: string): boolean {
 	return path !== undefined && isInside(run.cwd, path);
 }
 
-/** _project.md의 code: 중 이 컴퓨터 폴더만, ~는 홈 폴더로. "gpu1:~/x" 같은 서버 폴더는 뺀다. */
-export function localFolders(project: Project, homeDir: string): string[] {
-	return project.code.map((folder) => localFolder(folder, homeDir)).filter((folder) => folder !== undefined);
-}
-
-function countByFolder(sessions: SessionDigest[]): CollectResult["unmatched"] {
+function countByFolder(folders: string[]): CollectResult["unmatched"] {
 	const counts = new Map<string, number>();
-	for (const session of sessions) counts.set(session.cwd, (counts.get(session.cwd) ?? 0) + 1);
+	for (const folder of folders) counts.set(folder, (counts.get(folder) ?? 0) + 1);
 	return [...counts].map(([cwd, count]) => ({ cwd, sessions: count }));
 }

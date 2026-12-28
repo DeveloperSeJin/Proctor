@@ -243,7 +243,8 @@ async function addCode(
 	project: string,
 	context: ProjectApiContext,
 ): Promise<void> {
-	const folder = codeFolder(stringField(await readJson(request), "folder") ?? "", context.homeDirs);
+	const given = stringField(await readJson(request), "folder") ?? "";
+	const folder = codeFolder(given, context.homeDirs) ?? serverPath(given);
 	if (folder === undefined) return sendJson(response, 400, { error: "bad folder" });
 	const path = join(projectDir(context.vaultRoot, project), PROJECT_FILE);
 	sendWriteResult(response, await editFile(path, (text) => addCodeFolder(text, folder), context.ledgerPath), 200);

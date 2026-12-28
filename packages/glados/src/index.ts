@@ -5,11 +5,13 @@ import { registerPermissionGate } from "./permissions.ts";
 import { registerPersona } from "./persona.ts";
 import { registerLookupLimit } from "./search/limit.ts";
 import { registerSearchTool } from "./search/tool.ts";
+import { defaultSettingsPath, savedEnv } from "./settings-file.ts";
 import { registerVaultTool } from "./vault/tool.ts";
 import { registerAgentsTool, registerWorkTool } from "./work/tool.ts";
 
 /** Pi가 GLaDOS 확장을 불러올 때 한 번 부른다. */
 export default function glados(pi: ExtensionAPI): void {
+	Object.assign(process.env, savedEnv(defaultSettingsPath()));
 	registerPermissionGate(pi);
 	registerPersona(pi);
 	registerVaultTool(pi);

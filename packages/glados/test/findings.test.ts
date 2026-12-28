@@ -113,6 +113,7 @@ describe("collectFindings", () => {
 					vaultRoot,
 					project: "EEG",
 					homes: [workHome(join(root, "home"))],
+					servers: [],
 					ledgerPath: join(root, "ledger.json"),
 					now,
 					ask: (prompt) => {

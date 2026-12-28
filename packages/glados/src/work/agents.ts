@@ -1,13 +1,16 @@
 // 연구원님이 켜 둔 AI 에이전트들의 지금 모습: 무엇을 시켰는지, 도는 중인지, 연구원님 답을 기다리는지, 마지막에 뭐라고 했는지.
 // 읽기만 한다 (12-27 결정 "보고 정리만"): 에이전트를 켜거나 말을 걸지 않는다. 모델 없이 코드로만 뽑는다.
 // 켜진 목록은 Claude Code가 남기는 ~/.claude/sessions/<pid>.json에서, 한 말은 세션 기록에서 읽는다.
+// Codex는 켜진 목록을 남기지 않아, 세션 기록에서 답하는 중인지만 안다. 서버의 것은 마지막으로 가져온 때의 모습이다.
 // 같은 폴더의 .key 파일은 세션끼리 쓰는 비밀이라 열지 않는다.
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
+import type { AgentServer } from "../servers/agent-runs.ts";
+import { serverHomes, serverState } from "../servers/agent-sessions.ts";
 import { listProjects } from "../vault/project.ts";
-import { localFolders } from "./collect.ts";
+import { type CodexSession, readCodexSessions } from "./codex.ts";
 import { isInside } from "./folder.ts";
-import { isReachable, type WorkHome } from "./homes.ts";
+import { foldersIn, isReachable, type WorkHome } from "./homes.ts";
 import { maskSecrets } from "./secrets.ts";
 import { humanPrompt, isRecord, jsonLines, parts, sessionFiles } from "./sessions.ts";
 
@@ -17,13 +20,15 @@ export type AgentState = "asking" | "working" | "idle" | "closed";
 /** 에이전트(AI 세션) 하나. 글은 모두 비밀을 가린 뒤의 것. */
 export interface AgentStatus {
 	id: string;
-	tool: "Claude Code";
+	tool: "Claude Code" | "Codex";
 	/** 작업 폴더로 묶인 프로젝트의 이름 */
 	project: string | undefined;
 	/** 세션 제목. 없으면(휴대폰·웹에서 조종한 세션) 최근에 시킨 일 중 가장 긴 것 */
 	title: string;
 	/** 도는 곳: 이 컴퓨터면 undefined, WSL이면 배포판 이름 */
 	place: string | undefined;
+	/** 공유 서버에서 켠 것이면 그 별칭과, 마지막으로 가져온 때 (ISO) */
+	server: { alias: string; checked: string } | undefined;
 	cwd: string;
 	branch: string | undefined;
 	state: AgentState;
@@ -51,21 +56,28 @@ const RECENT_REQUESTS = 5;
 const ORDER: AgentState[] = ["asking", "working", "idle", "closed"];
 
 /** 켜진 에이전트 모두와 하루 안에 꺼진 것. 연구원님 차례인 것이 먼저, 그 안에서는 최근 활동 순. */
-export async function listAgents(options: { vaultRoot: string; homes: WorkHome[]; now: Date }): Promise<AgentList> {
+export async function listAgents(options: {
+	vaultRoot: string;
+	homes: WorkHome[];
+	servers: AgentServer[];
+	now: Date;
+}): Promise<AgentList> {
 	const projects = await listProjects(options.vaultRoot);
 	const unreachable: string[] = [];
 	const found = await Promise.all(
-		options.homes.map(async (home) => {
+		[...options.homes, ...(await serverHomes(options.servers))].map(async (home) => {
 			if (!(await isReachable(home))) {
 				unreachable.push(home.root);
 				return [];
 			}
-			const agents = await agentsIn(home, options.now);
+			const agents = [...(await claudeAgents(home, options.now)), ...(await codexAgents(home, options.now))];
+			const checked = (await serverState(home))?.checked;
 			return agents.map((agent) => ({
 				...agent,
-				project: projects.find((project) =>
-					localFolders(project, home.homeDir).some((folder) => isInside(agent.cwd, folder)),
-				)?.name,
+				place: home.wslDistro,
+				server: home.server === undefined || checked === undefined ? undefined : { alias: home.server, checked },
+				project: projects.find((project) => foldersIn(project, home).some((folder) => isInside(agent.cwd, folder)))
+					?.name,
 			}));
 		}),
 	);
@@ -94,7 +106,7 @@ export function describeAgents({ agents, unreachable }: AgentList): string {
 			? "No AI agents are open."
 			: `AI agents (${agents.length}). Their answers are their own claims:`,
 		...agents.flatMap((agent, index) => [
-			`${index + 1}. ${forModel(agent.title, TITLE_CHARS)} | ${STATE_FOR_MODEL[agent.state]} | project: ${agent.project ?? "none"} | ${agent.place ?? "this computer"}: ${agent.cwd}${agent.branch === undefined ? "" : ` (${agent.branch})`} | last active ${agent.at}`,
+			`${index + 1}. ${forModel(agent.title, TITLE_CHARS)} | ${agent.tool} | ${STATE_FOR_MODEL[agent.state]}${agent.server === undefined ? "" : ` when last checked at ${agent.server.checked}`} | project: ${agent.project ?? "none"} | ${agent.server?.alias ?? agent.place ?? "this computer"}: ${agent.cwd}${agent.branch === undefined ? "" : ` (${agent.branch})`} | last active ${agent.at}`,
 			`   asked: ${forModel(agent.requests.join(" / ") || undefined, MODEL_CHARS)}`,
 			`   ${agent.state === "asking" ? "its question" : "last answer"}: ${forModel(agent.answer, MODEL_CHARS)}`,
 		]),
@@ -108,7 +120,52 @@ function forModel(text: string | undefined, limit: number): string {
 	return line.length > limit ? `${line.slice(0, limit)}…` : line;
 }
 
-async function agentsIn(home: WorkHome, now: Date): Promise<Omit<AgentStatus, "project">[]> {
+type FoundAgent = Omit<AgentStatus, "project" | "place" | "server">;
+
+/** 하루 안에 쓴 Codex 세션들. */
+async function codexAgents(home: WorkHome, now: Date): Promise<FoundAgent[]> {
+	const sessions = await readCodexSessions(home, now.getTime() - CLOSED_HOURS * 60 * 60 * 1000);
+	return sessions.map((session) => codexAgent(session, now)).filter((agent) => agent !== undefined);
+}
+
+// 답하는 중에 꺼진 Codex가 끝없이 "도는 중"으로 보이지 않게, 기록이 이만큼 조용하면 꺼진 것으로 본다
+const QUIET_MINUTES = 30;
+
+/** Codex 세션의 지금 모습. 아무것도 시키지 않았으면 undefined. */
+export function codexAgent(session: CodexSession, now: Date): FoundAgent | undefined {
+	const requests: string[] = [];
+	let answer: string | undefined;
+	let question: string | undefined;
+	let answering = false;
+	for (const { kind, text } of session.events) {
+		if (kind === "start" || kind === "stop") answering = kind === "start";
+		else if (kind === "say") answer = text;
+		else if (kind === "question") question = text;
+		else if (kind === "request") {
+			requests.push(text);
+			answer = undefined;
+			question = undefined;
+		}
+	}
+	const recent = requests.slice(-RECENT_REQUESTS).map(shorten);
+	if (recent.length === 0) return undefined;
+	const quiet = now.getTime() - session.changed > QUIET_MINUTES * 60 * 1000;
+	const state = question !== undefined ? "asking" : !answering ? "idle" : quiet ? "closed" : "working";
+	const said = question ?? answer;
+	return {
+		id: session.id,
+		tool: "Codex",
+		title: session.title === undefined ? (longest(recent) ?? "") : maskSecrets(session.title),
+		cwd: session.cwd,
+		branch: session.branch,
+		state,
+		at: session.events.at(-1)?.at ?? new Date(session.changed).toISOString(),
+		requests: recent,
+		answer: said === undefined ? undefined : shorten(said),
+	};
+}
+
+async function claudeAgents(home: WorkHome, now: Date): Promise<FoundAgent[]> {
 	const [live, files] = await Promise.all([liveSessions(home), sessionFiles(home.claudeProjectsDir)]);
 	const agents = await Promise.all(
 		files.map(async (file) => {
@@ -125,7 +182,6 @@ async function agentsIn(home: WorkHome, now: Date): Promise<Omit<AgentStatus, "p
 				id,
 				tool: "Claude Code" as const,
 				title: talk.title ?? longest(talk.requests) ?? "(untitled)",
-				place: home.wslDistro,
 				cwd,
 				branch: talk.branch,
 				state,
@@ -153,6 +209,8 @@ export interface LiveSession {
 
 /** 켜져 있는 세션들 (세션 id → 상태). 꺼진 세션의 파일도 남아 있어 프로세스가 살아 있는지 확인한다. */
 export async function liveSessions(home: WorkHome): Promise<Map<string, LiveSession>> {
+	// 서버의 것은 가져올 때 거기서 확인했다
+	if (home.server !== undefined) return new Map(Object.entries((await serverState(home))?.live ?? {}));
 	const folder = join(home.root, ".claude", "sessions");
 	const live = new Map<string, LiveSession>();
 	let names: string[];

@@ -5,7 +5,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { defaultGitHubDir, fetchGitHub } from "../github/activity.ts";
 import { githubFromEnv } from "../github/client.ts";
-import { agentServersFromEnv, fetchAllAgentEvents } from "../servers/agent-runs.ts";
+import { agentServersFromEnv } from "../servers/agent-runs.ts";
+import { fetchFromServers } from "../servers/agent-sessions.ts";
 import { vaultRootFromEnv } from "../vault/paths.ts";
 import { localDate } from "../vault/today.ts";
 import { defaultLedgerPath } from "../vault/tracked-write.ts";
@@ -32,7 +33,7 @@ export function registerWorkTool(pi: ExtensionAPI): void {
 			const servers = agentServersFromEnv(process.env);
 			const githubDir = defaultGitHubDir();
 			const problems = [
-				...(await fetchAllAgentEvents(servers)),
+				...(await fetchFromServers(servers)),
 				...(await fetchGitHub({ client: githubFromEnv(process.env), dir: githubDir, vaultRoot, now: new Date() })),
 			];
 			const ledgerPath = defaultLedgerPath();
@@ -49,14 +50,19 @@ export function registerAgentsTool(pi: ExtensionAPI): void {
 		name: "list_agents",
 		label: "List agents",
 		description:
-			"List the AI agents (Claude Code sessions) the Researcher has open now or closed in the last day: project, state, what they were asked, and their last answer. Use it for questions about what the agents are doing or found, or to compare their results. It only reads; you cannot message them.",
+			"List the AI agents (Claude Code and Codex sessions, here and on servers) the Researcher has open now or closed in the last day: project, state, what they were asked, and their last answer. Use it for questions about what the agents are doing or found, or to compare their results. It only reads; you cannot message them.",
 		parameters: Type.Object({
 			project: Type.Optional(Type.String({ description: "Project folder name. Omit for all projects." })),
 		}),
 		async execute(_id, params) {
 			const vaultRoot = vaultRootFromEnv(process.env);
 			if (vaultRoot === undefined) throw new Error("The vault location is unknown: GLADOS_VAULT is not set.");
-			const list = await listAgents({ vaultRoot, homes: workHomesFromEnv(process.env), now: new Date() });
+			const list = await listAgents({
+				vaultRoot,
+				homes: workHomesFromEnv(process.env),
+				servers: agentServersFromEnv(process.env),
+				now: new Date(),
+			});
 			const agents = list.agents.filter((agent) => params.project === undefined || agent.project === params.project);
 			return { content: [{ type: "text", text: describeAgents({ ...list, agents }) }], details: {} };
 		},

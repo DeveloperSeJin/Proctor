@@ -2,9 +2,9 @@
 import { type AgentServer, readServerRuns } from "../servers/agent-runs.ts";
 import { exceededLimits } from "../servers/limits.ts";
 import { listProjects } from "../vault/project.ts";
-import { localFolders, ranIn } from "./collect.ts";
+import { ranIn } from "./collect.ts";
 import { isInside } from "./folder.ts";
-import type { WorkHome } from "./homes.ts";
+import { foldersIn, type WorkHome } from "./homes.ts";
 import { type RunDigest, readRuns } from "./runs.ts";
 import { maskSecrets } from "./secrets.ts";
 
@@ -36,9 +36,7 @@ export async function runningRuns(options: {
 	const local = options.homes.map(async (home) =>
 		(await readRuns(home)).filter(isRunning).map((run) => ({
 			run,
-			project: projects.find((project) =>
-				localFolders(project, home.homeDir).some((folder) => isInside(run.cwd, folder)),
-			),
+			project: projects.find((project) => foldersIn(project, home).some((folder) => isInside(run.cwd, folder))),
 		})),
 	);
 	const onServers = await Promise.all(

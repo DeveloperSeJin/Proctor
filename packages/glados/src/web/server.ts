@@ -12,6 +12,7 @@ import { sharedServersFromEnv } from "../irreversible.ts";
 import { searchVault } from "../search/search.ts";
 import { readVaultDocument } from "../search/vault-files.ts";
 import { agentServersFromEnv } from "../servers/agent-runs.ts";
+import { defaultSettingsPath, savedEnv } from "../settings-file.ts";
 import { vaultRootFromEnv } from "../vault/paths.ts";
 import { isSafeProjectName } from "../vault/project-view.ts";
 import { buildToday, localDate } from "../vault/today.ts";
@@ -24,9 +25,10 @@ import { type Engine, type EngineEvent, type EngineOptions, startEngine } from "
 import { FindingsJobs, handleFindings, scheduleFindings } from "./findings-routes.ts";
 import { handleGitHub } from "./github-routes.ts";
 import { readJson, securityHeaders, sendJson, sendText, stringField } from "./http.ts";
+import { openBrowser } from "./open-browser.ts";
 import { handleProjectApi } from "./project-routes.ts";
 import { type AccessConfig, checkAccess, localHosts, newToken, tokenCookie } from "./security.ts";
-import { buildSettings } from "./settings.ts";
+import { buildSettings, postSettings } from "./settings.ts";
 import {
 	postCollect,
 	scheduleAgentFetch,
@@ -45,6 +47,8 @@ export interface ServerOptions {
 	engine: Omit<EngineOptions, "cwd"> | undefined;
 	/** 작업 모으기: 세션 기록이 있는 홈들과 하루 한 번 모을지. 볼트가 있을 때만 쓴다 */
 	work: (Omit<WorkContext, "vaultRoot" | "ledgerPath"> & { daily: boolean }) | undefined;
+	/** 화면에서 바꾼 설정을 둘 파일과, 저장한 뒤 설정을 다시 만드는 함수. 없으면 화면에서 바꾸지 못한다 */
+	settings?: { path: string; reread: () => ServerOptions };
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -59,43 +63,89 @@ export async function startServer(options: ServerOptions): Promise<{ close: () =
 		engine: undefined,
 		engineError: undefined,
 		findings: undefined,
+		stops: [],
 		screens: new Set(),
 	};
-	const context = workContext(state);
-	if (context !== undefined) state.findings = new FindingsJobs(context);
 	const server = createServer((request, response) => {
 		handle(request, response, state).catch((error: unknown) => sendJson(response, 500, { error: String(error) }));
 	});
-	await new Promise<void>((done) => server.listen(options.port, "127.0.0.1", done));
-	if (options.engine !== undefined && options.vaultRoot !== undefined) {
-		startEngine({ ...options.engine, cwd: options.vaultRoot })
-			.then((engine) => {
-				state.engine = engine;
-				for (const screen of state.screens) followEngine(screen, state);
-			})
-			.catch((error: unknown) => {
-				state.engineError = error instanceof Error ? error.message : String(error);
-				for (const screen of state.screens) followEngine(screen, state);
-			});
-	}
-	const onError = (error: unknown) => console.error(`GLaDOS: collecting work failed: ${String(error)}`);
-	const stops =
-		context !== undefined && state.findings !== undefined && options.work?.daily === true
-			? [
-					scheduleDailyCollect(context, onError),
-					scheduleAgentFetch(context, onError),
-					scheduleGitHubFetch(context, onError),
-					scheduleFindings(context, state.findings, () => state.engine, onError),
-				]
-			: [];
+	await new Promise<void>((done, fail) => {
+		// 포트를 이미 쓰고 있으면 여기로 온다
+		server.once("error", fail);
+		server.listen(options.port, "127.0.0.1", done);
+	});
+	startChat(state);
+	startWork(state);
 	return {
 		close: async () => {
-			for (const stop of stops) stop();
+			for (const stop of state.stops) stop();
 			state.engine?.dispose();
 			server.closeAllConnections();
 			await new Promise<void>((done) => server.close(() => done()));
 		},
 	};
+}
+
+/** 대화 엔진을 (다시) 띄운다. */
+function startChat(state: ServerState): void {
+	state.engine?.dispose();
+	state.engine = undefined;
+	state.engineError = undefined;
+	const { options } = state;
+	if (options.engine === undefined || options.vaultRoot === undefined) return;
+	// 켜지는 사이 설정이 또 바뀌었으면 늦게 켜진 것은 버린다
+	const isCurrent = () => state.options === options;
+	startEngine({ ...options.engine, cwd: options.vaultRoot })
+		.then((engine) => {
+			if (!isCurrent()) return engine.dispose();
+			state.engine = engine;
+			for (const screen of state.screens) followEngine(screen, state);
+		})
+		.catch((error: unknown) => {
+			if (!isCurrent()) return;
+			state.engineError = error instanceof Error ? error.message : String(error);
+			for (const screen of state.screens) followEngine(screen, state);
+		});
+}
+
+/** 매일 모으기와 10분마다 가져오기를 (다시) 건다. */
+function startWork(state: ServerState): void {
+	for (const stop of state.stops) stop();
+	state.stops = [];
+	const context = workContext(state);
+	if (context === undefined) {
+		state.findings = undefined;
+		return;
+	}
+	if (state.findings === undefined) state.findings = new FindingsJobs(context);
+	else state.findings.context = context;
+	if (state.options.work?.daily !== true) return;
+	const onError = (error: unknown) => console.error(`GLaDOS: collecting work failed: ${String(error)}`);
+	state.stops = [
+		scheduleDailyCollect(context, onError),
+		scheduleAgentFetch(context, onError),
+		scheduleGitHubFetch(context, onError),
+		scheduleFindings(context, state.findings, () => state.engine, onError),
+	];
+}
+
+/** 새 설정을 끄지 않고 적용한다. 바뀐 부분만 다시 켠다. 포트와 토큰은 그대로다. */
+function applyOptions(state: ServerState, next: ServerOptions): void {
+	const before = state.options;
+	const access = { ...next.access, token: before.access.token };
+	state.options = { ...next, port: before.port, access };
+	const differs = (part: (options: ServerOptions) => unknown) =>
+		JSON.stringify(part(before)) !== JSON.stringify(part(next));
+	const work = ({ vaultRoot, work }: ServerOptions) => [vaultRoot, work?.homes, work?.servers, work?.daily];
+	if (differs(({ vaultRoot, engine }) => [vaultRoot, engine])) {
+		startChat(state);
+		// 화면은 끊기면 스스로 다시 붙어 새 볼트와 엔진을 본다
+		for (const screen of state.screens) screen.end();
+	} else if (state.engine === undefined && state.engineError === undefined) {
+		// 켜지던 엔진은 앞 설정의 것이라 버려진다
+		startChat(state);
+	}
+	if (differs(work)) startWork(state);
 }
 
 interface Assets {
@@ -112,6 +162,8 @@ interface ServerState {
 	engineError: string | undefined;
 	/** 에이전트 결과 정리. 볼트와 작업 모으기 설정이 있을 때만 */
 	findings: FindingsJobs | undefined;
+	/** 매일 모으기 등을 멈추는 함수들 */
+	stops: (() => void)[];
 	/** 지금 붙어 있는 화면들 */
 	screens: Set<Screen>;
 }
@@ -120,6 +172,7 @@ interface ServerState {
 interface Screen {
 	write: (event: EngineEvent | { type: "vault" } | ({ type: "engine" } & EngineStatus)) => void;
 	unsubscribe: (() => void) | undefined;
+	end: () => void;
 }
 
 interface EngineStatus {
@@ -196,6 +249,11 @@ async function route(request: IncomingMessage, response: ServerResponse, state: 
 			return sendToday(response, state);
 		case "GET /api/settings":
 			return sendSettings(response, state);
+		case "POST /api/settings": {
+			const { settings } = state.options;
+			if (settings === undefined) return sendJson(response, 400, { error: "settings are read-only" });
+			return postSettings(request, response, settings.path, () => applyOptions(state, settings.reread()));
+		}
 		case "GET /api/search":
 			return sendSearch(request, response, state);
 		case "GET /api/document":
@@ -258,17 +316,24 @@ async function sendToday(response: ServerResponse, state: ServerState): Promise<
 	sendJson(response, 200, { vault: "ok", today, running, engine: engineStatus(state) });
 }
 
-/** GET /api/settings: 지금 켜져 있는 모습 (읽기만). */
+/** GET /api/settings: 지금 켜져 있는 모습. */
 async function sendSettings(response: ServerResponse, state: ServerState): Promise<void> {
 	const { options } = state;
+	const local = localHosts(options.port);
+	const homes = options.work?.homes ?? [];
 	const settings = await buildSettings({
-		model: options.engine?.model,
-		vaultRoot: options.vaultRoot,
-		homes: options.work?.homes ?? [],
-		daily: options.work?.daily ?? false,
+		settings: {
+			model: options.engine?.model ?? "",
+			vault: options.vaultRoot ?? "",
+			otherHomes: homes.slice(1).map((home) => home.root),
+			daily: options.work?.daily ?? false,
+			sharedServers: sharedServersFromEnv(process.env),
+			agentServers: options.work?.servers.map((server) => server.alias) ?? [],
+			webHosts: options.access.allowedHosts.filter((host) => !local.includes(host)),
+		},
+		homes,
 		githubSent: options.work?.github?.sent,
-		sharedServers: sharedServersFromEnv(process.env),
-		hosts: options.access.allowedHosts,
+		localHosts: local,
 	});
 	sendJson(response, 200, settings);
 }
@@ -295,7 +360,8 @@ function queryOf(request: IncomingMessage): URLSearchParams {
 function engineStatus(state: ServerState): EngineStatus {
 	if (state.engine !== undefined) return { state: "ready" };
 	if (state.engineError !== undefined) return { state: "failed", message: state.engineError };
-	return state.options.engine === undefined ? { state: "off" } : { state: "starting" };
+	const { engine, vaultRoot } = state.options;
+	return engine === undefined || vaultRoot === undefined ? { state: "off" } : { state: "starting" };
 }
 
 // 연결이 끊긴 것을 알아채고 중간 장치가 끊지 않게 보내는 빈 줄 간격
@@ -305,6 +371,7 @@ const HEARTBEAT_MS = 25_000;
 function followEngine(screen: Screen, state: ServerState): void {
 	screen.write({ type: "engine", ...engineStatus(state) });
 	for (const ask of state.engine?.pendingAsks() ?? []) screen.write(ask);
+	screen.unsubscribe?.();
 	screen.unsubscribe = state.engine?.subscribe(screen.write);
 }
 
@@ -319,6 +386,7 @@ function streamEvents(request: IncomingMessage, response: ServerResponse, state:
 	const screen: Screen = {
 		write: (event) => response.write(`data: ${JSON.stringify(event)}\n\n`),
 		unsubscribe: undefined,
+		end: () => response.end(),
 	};
 	state.screens.add(screen);
 	followEngine(screen, state);
@@ -355,11 +423,15 @@ async function postAnswer(request: IncomingMessage, response: ServerResponse, st
 
 const EXTENSION_PATH = resolve(HERE, "../..");
 
-/** 명령줄과 환경 변수로 서버 설정을 만든다. GLADOS_WEB_HOSTS에 Tailscale 이름 등을 쉼표로, GLADOS_OTHER_HOMES에 WSL 홈 등을 더한다. */
-export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv): ServerOptions {
+/**
+ * 명령줄과 환경 변수로 서버 설정을 만든다. GLADOS_WEB_HOSTS에 Tailscale 이름 등을 쉼표로, GLADOS_OTHER_HOMES에 WSL 홈 등을 더한다.
+ * saved = 화면에서 방금 저장했다: --model과 --no-daily보다 저장한 것이 먼저다 (화면이 그 값까지 함께 저장한다).
+ */
+export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv, saved = false): ServerOptions {
 	const { values } = parseArgs({
 		args: argv,
 		options: {
+			open: { type: "boolean", default: false },
 			port: { type: "string", default: env.GLADOS_WEB_PORT ?? "8787" },
 			model: { type: "string" },
 			thinking: { type: "string", default: "off" },
@@ -367,6 +439,8 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv): Serv
 			"no-daily": { type: "boolean", default: false },
 		},
 	});
+	const model = (saved ? undefined : values.model) ?? env.GLADOS_MODEL;
+	const daily = (saved || !values["no-daily"]) && env.GLADOS_DAILY !== "off";
 	const port = Number(values.port);
 	const extraHosts = (env.GLADOS_WEB_HOSTS ?? "")
 		.split(",")
@@ -381,7 +455,7 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv): Serv
 			? undefined
 			: {
 					extensionPath: EXTENSION_PATH,
-					model: values.model,
+					model: model === "" ? undefined : model,
 					thinking: values.thinking as EngineOptions["thinking"],
 				},
 		work: {
@@ -389,14 +463,30 @@ export function parseServerOptions(argv: string[], env: NodeJS.ProcessEnv): Serv
 			servers: agentServersFromEnv(env),
 			github: githubFromEnv(env),
 			githubDir: defaultGitHubDir(),
-			daily: !values["no-daily"],
+			daily,
 		},
 	};
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	const options = parseServerOptions(process.argv.slice(2), process.env);
-	await startServer(options);
-	console.log(`GLaDOS web: http://127.0.0.1:${options.port}/?token=${options.access.token}`);
-	if (options.vaultRoot === undefined) console.log("GLADOS_VAULT is not set: the Today screen will be empty.");
+	const argv = process.argv.slice(2);
+	const path = defaultSettingsPath();
+	const read = (saved: boolean): ServerOptions => {
+		Object.assign(process.env, savedEnv(path));
+		return { ...parseServerOptions(argv, process.env, saved), settings: { path, reread: () => read(true) } };
+	};
+	const options = read(false);
+	try {
+		await startServer(options);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
+		console.error(
+			`GLaDOS is already running on port ${options.port}. Use the browser tab or terminal you opened it in, or stop it there with Ctrl+C.`,
+		);
+		process.exit(1);
+	}
+	const address = `http://127.0.0.1:${options.port}/?token=${options.access.token}`;
+	console.log(`GLaDOS web: ${address}\nPress Ctrl+C to stop.`);
+	if (argv.includes("--open")) openBrowser(address);
+	if (options.vaultRoot === undefined) console.log("No vault yet: choose the folder on the Settings screen.");
 }

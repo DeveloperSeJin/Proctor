@@ -2,7 +2,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { fetchGitHub } from "../github/activity.ts";
 import type { GitHubClient } from "../github/client.ts";
-import { type AgentServer, fetchAllAgentEvents, type RunSsh } from "../servers/agent-runs.ts";
+import type { AgentServer, RunSsh } from "../servers/agent-runs.ts";
+import { fetchFromServers } from "../servers/agent-sessions.ts";
 import { addDays } from "../vault/calendar.ts";
 import { localDate } from "../vault/today.ts";
 import { type CollectResult, collectWork } from "../work/collect.ts";
@@ -23,7 +24,7 @@ export interface WorkContext {
 
 /** 서버와 GitHub에서 새 기록을 가져온다. 문제마다 글 하나. */
 async function fetchOutside(context: WorkContext): Promise<string[]> {
-	const problems = await Promise.all([fetchAllAgentEvents(context.servers), fetchFromGitHub(context)]);
+	const problems = await Promise.all([fetchFromServers(context.servers), fetchFromGitHub(context)]);
 	return problems.flat();
 }
 
@@ -52,14 +53,14 @@ function collect(date: string, context: WorkContext): Promise<CollectResult> {
 // 서버와 GitHub의 기록을 가져오는 간격 (docs/servers.md 4장)
 const FETCH_MINUTES = 10;
 
-/** 10분마다 서버의 실행 기록을 가져온다. 같은 문제는 한 번만 알린다. 멈추는 함수를 돌려준다. */
+/** 10분마다 서버의 실행 기록과 AI 세션을 가져온다. 같은 문제는 한 번만 알린다. 멈추는 함수를 돌려준다. */
 export function scheduleAgentFetch(
 	context: Pick<WorkContext, "servers">,
 	onError: (error: unknown) => void,
 	runSsh?: RunSsh,
 ): () => void {
 	if (context.servers.length === 0) return () => {};
-	return repeatFetch(() => fetchAllAgentEvents(context.servers, runSsh), onError);
+	return repeatFetch(() => fetchFromServers(context.servers, runSsh), onError);
 }
 
 /** 10분마다 GitHub를 새로 읽는다. 꺼져 있으면 아무것도 하지 않는다. */

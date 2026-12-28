@@ -122,6 +122,7 @@ describe("listAgents", () => {
 		const list = await listAgents({
 			vaultRoot: vault,
 			homes: [workHome(root), workHome(join(root, "none"))],
+			servers: [],
 			now: new Date(),
 		});
 		assert.deepEqual(
@@ -137,9 +138,9 @@ describe("listAgents", () => {
 		assert.equal(list.agents[0].id, "open");
 		assert.deepEqual(list.unreachable, [join(root, "none")]);
 		assert.match(describeAgents(list), /^No agent is waiting for the Researcher's answer\./);
-		assert.match(describeAgents(list), /1\. 큰 일 \| working \| project: EEG/);
+		assert.match(describeAgents(list), /1\. 큰 일 \| Claude Code \| working \| project: EEG/);
 		const later = new Date(Date.now() + 25 * 60 * 60 * 1000);
-		const next = await listAgents({ vaultRoot: vault, homes: [workHome(root)], now: later });
+		const next = await listAgents({ vaultRoot: vault, homes: [workHome(root)], servers: [], now: later });
 		assert.deepEqual(
 			next.agents.map((agent) => agent.id),
 			["open"],

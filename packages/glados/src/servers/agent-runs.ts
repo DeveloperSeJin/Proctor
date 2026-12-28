@@ -86,12 +86,6 @@ function readCommand(last: string | undefined): string {
 	return `if [ -d ~/.rpm/events ]; then if [ -f ~/.glados-agent/glados_agent.py ]; then ${glados}; fi; ${rpm}; else ${glados}; fi`;
 }
 
-/** 여러 서버에서 차례로 가져온다. 문제마다 글 하나. */
-export async function fetchAllAgentEvents(servers: AgentServer[], runSsh?: RunSsh): Promise<string[]> {
-	const problems = await Promise.all(servers.map((server) => fetchAgentEvents(server, runSsh)));
-	return problems.filter((problem) => problem !== undefined);
-}
-
 /** 가져와 둔 실행 기록. 어느 서버 것인지 적는다. */
 export async function readServerRuns(server: AgentServer): Promise<RunDigest[]> {
 	let names: string[];
@@ -107,7 +101,7 @@ export async function readServerRuns(server: AgentServer): Promise<RunDigest[]> 
 }
 
 // 비밀번호를 묻지 않고, 모르는 서버 키는 받지 않는다 (처음 한 번은 연구원님이 터미널에서 ssh <별칭>)
-const SSH_OPTIONS = [
+export const SSH_OPTIONS = [
 	"-T",
 	"-o",
 	"BatchMode=yes",
@@ -119,13 +113,13 @@ const SSH_OPTIONS = [
 	"ClearAllForwardings=yes",
 ];
 
-const openSsh: RunSsh = async (args) => {
+export const openSsh: RunSsh = async (args) => {
 	const options = { timeout: 60_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true };
 	return (await promisify(execFile)("ssh", args, options)).stdout;
 };
 
 /** ssh 오류를 고칠 것으로 (docs/servers.md 4장 "연결"). */
-function explain(error: unknown, alias: string): string {
+export function explain(error: unknown, alias: string): string {
 	const text = String((error as { stderr?: unknown }).stderr || error);
 	if (/host key verification failed/i.test(text))
 		return `서버 키를 모릅니다. 터미널에서 ssh ${alias}를 한 번 해 주세요`;

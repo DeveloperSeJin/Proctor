@@ -249,7 +249,7 @@ describe("search and document API", () => {
 	it("shows how it is set up", async () => {
 		const { status, body } = await get("/api/settings", {});
 		assert.equal(status, 200);
-		assert.deepEqual((body as SettingsView).vault, { path: vault, reachable: true });
+		assert.deepEqual([(body as SettingsView).settings.vault, (body as SettingsView).vaultReachable], [vault, true]);
 	});
 
 	it("lists the day records in the project view", async () => {

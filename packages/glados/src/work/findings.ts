@@ -4,13 +4,14 @@
 // 고른 것 중 맞는 것은 39/49, 48/60. 빠뜨리는 것이 더 나빠 더하는 쪽을 쓴다. 답 하나에 1초 안쪽.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import type { AgentServer } from "../servers/agent-runs.ts";
+import { serverHomes } from "../servers/agent-sessions.ts";
 import { FINDINGS_FILE, PROJECTS_DIR } from "../vault/paths.ts";
 import { listProjects } from "../vault/project.ts";
 import { localDate } from "../vault/today.ts";
 import { contentHash, createFile, readCurrent, replaceIfUnchanged } from "../vault/tracked-write.ts";
 import { type Block, splitBlocks } from "./blocks.ts";
-import { localFolders } from "./collect.ts";
-import { isReachable, type WorkHome } from "./homes.ts";
+import { foldersIn, isReachable, type WorkHome } from "./homes.ts";
 import { readTurns, type Turn } from "./turns.ts";
 
 /** 모델을 한 번 부른다: 물음 → 답 글. */
@@ -41,6 +42,8 @@ export async function collectFindings(options: {
 	vaultRoot: string;
 	project: string;
 	homes: WorkHome[];
+	/** 세션을 가져와 둔 공유 서버들 */
+	servers: AgentServer[];
 	ledgerPath: string;
 	ask: AskModel;
 	now: Date;
@@ -54,8 +57,8 @@ export async function collectFindings(options: {
 	const since = new Date(options.now.getTime() - DAYS_BACK * 24 * 60 * 60 * 1000);
 	const turns: Turn[] = [];
 	const unreachable: string[] = [];
-	for (const home of options.homes) {
-		if (await isReachable(home)) turns.push(...(await readTurns(home, localFolders(project, home.homeDir), since)));
+	for (const home of [...options.homes, ...(await serverHomes(options.servers))]) {
+		if (await isReachable(home)) turns.push(...(await readTurns(home, foldersIn(project, home), since)));
 		else unreachable.push(home.root);
 	}
 	const fresh = turns.filter((turn) => findings.get(turn.id)?.answerHash !== hash(turn.answer));
@@ -208,7 +211,8 @@ function renderTurn(finding: Finding, blocks: Block[]): string {
 	const title = request.length > REQUEST_CHARS ? `${request.slice(0, REQUEST_CHARS)}…` : request;
 	const folder = finding.cwd.split(/[\\/]/).findLast((part) => part !== "");
 	const source = [
-		finding.place === undefined ? undefined : "WSL",
+		finding.server ?? (finding.place === undefined ? undefined : "WSL"),
+		finding.tool === "Codex" ? "Codex" : undefined,
 		folder,
 		finding.branch,
 		`세션 ${finding.session.slice(0, 8)}`,

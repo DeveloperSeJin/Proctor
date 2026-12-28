@@ -4,11 +4,12 @@ GLaDOS 확장 패키지. Pi에 GLaDOS 기능을 붙이는 곳이다 (`docs/plan.
 
 ## 돌려 보기
 
+저장소 맨 위 폴더에서 (Windows는 `.\glados`, 맥·리눅스는 `./glados`):
+
 ```bash
-# 저장소 맨 위에서. 처음 한 번: npm install --ignore-scripts && npm run build (모델 데이터)
-export GLADOS_VAULT=~/research-vault            # Obsidian 볼트 폴더 (/exp가 읽음)
-export GLADOS_SHARED_SERVERS=gpu1,gpu2       # 공유 서버 별칭 (ssh로 명령을 보내면 묻는다)
-./pi-test.sh -e packages/glados
+npm ci --ignore-scripts && npm run build   # 처음 한 번 (패키지와 모델 데이터)
+./glados            # 웹 화면을 켜고 브라우저를 연다. 끄기는 Ctrl+C
+./glados chat       # 터미널 대화
 
 # 시험 (node:test, 의존성 없음)
 cd packages/glados && npm test
@@ -22,6 +23,7 @@ cd packages/glados && npm test
 | `src/irreversible.ts` | 셸 명령이 되돌릴 수 없는 일(영구 삭제, 밖으로 보내기, 공유 서버 실행 시작)인지 가리는 순수 함수 |
 | `src/search/limit.ts` | 기록을 찾는 질문에서 `search_vault` 뒤 도구 부름을 8번으로 제한 (끝없이 뒤지는 것 막기) |
 | `src/servers/agent-runs.ts` | 공유 서버의 감시 기록을 SSH로 가져와 `~/.glados/servers/<별칭>/events`에 둠 (읽기만). `GLADOS_AGENT_SERVERS`에 적은 서버만 |
+| `src/servers/agent-sessions.ts` | 서버에서 켠 Claude Code·Codex의 세션 기록을 SSH로 `~/.glados/servers/<별칭>/home`에 가져옴. 읽기만 하고, 최근 31일 중 늘어난 부분만 옮김 |
 | `src/servers/limits.ts` | 공유 서버 한도(동시 GPU·실행 시간·하루 GPU시간)를 넘으면 오늘 화면에 알림. 멈추지 않음 |
 | `src/servers/rules.ts` | 공유 서버 규칙 중 늘 막는 것 (`docs/servers.md` 3장): 관리자 권한·전역 설치·멈추기·다른 사람 폴더와 프로세스. 명령 글만 봄 |
 | `src/permissions.ts` | `tool_call` 훅: 위에 걸리는 bash·powershell 명령만 실행 전에 묻는다. 화면이 없으면 막는다. 막으면 모델에게 "NOT EXECUTED"로 돌려줌 |
@@ -44,7 +46,8 @@ cd packages/glados && npm test
 | `src/search/tool.ts` | 모델 도구 `search_vault`: 찾은 파일의 전체 경로·줄 번호·글 |
 | `src/work/tool.ts` | 모델 도구 `collect_work`: "오늘 한 것 정리해"라고 하면 그날 작업을 모음 |
 | `src/work/collect.ts` | 작업 모으기: 그날의 AI 세션, 실험 실행, git 커밋을 프로젝트별 `experiments/<날짜> 작업 기록.md`로. 연구원님이 고친 기록과, 원본 세션이 지워진 날의 기록은 다시 쓰지 않음. 작업 폴더를 다른 프로젝트로 옮기면 그 세션은 옮긴 쪽 기록에만 남음. 포크의 원본(`upstream` remote) 커밋은 뺌 |
-| `src/work/sessions.ts`, `git.ts` | Claude Code·GLaDOS 세션 파일과 git 커밋에서 그날 한 일 뽑기 (모델 없음) |
+| `src/work/sessions.ts`, `git.ts` | Claude Code·GLaDOS·Codex 세션 파일과 git 커밋에서 그날 한 일 뽑기 (모델 없음) |
+| `src/work/codex.ts` | Codex 세션 기록 읽기 (`~/.codex/sessions`, 압축된 `archived_sessions`). 큰 파일은 늘어난 부분만 다시 읽음 |
 | `src/servers/rpm-agent.ts` | Research PM의 rpm-agent가 이미 도는 서버면 새로 설치하지 않고 그 기록(`~/.rpm/events`)을 읽음. 짐작한 종료 코드와 이름이 잘린 지표는 버리고, 로그 끝을 글자 그대로 옮김 |
 | `src/github/client.ts`, `activity.ts` | GitHub 읽기만 (GET). `_project.md`의 `github: owner/이름`(목록도 됨) 저장소의 모든 브랜치 커밋과 PR을 10분마다 `~/.glados/github/`에 두고, 이 컴퓨터에 없는 커밋과 PR이 열리고 닫힌 일을 하루 작업 기록에 넣음. 환경 변수 `GLADOS_GITHUB_TOKEN`이 있을 때만 켜짐. 웹 프로젝트 화면의 "GitHub" 칸, 설정 화면에 보낸 횟수 |
 | `src/work/findings.ts`, `turns.ts`, `blocks.ts` | 에이전트들의 답에서 결과가 든 부분만 `10_Projects/<프로젝트>/에이전트 결과.md` 한 장에 모음. 모델은 조각 번호만 고르고 글은 코드가 원문 그대로 옮겨 숫자를 지어낼 수 없음. 연구원님이 표시 줄 안을 고치면 그대로 둠. 웹 프로젝트 화면의 [결과 정리], 모델이 이 컴퓨터에서 돌고 도는 실험이 없으면 10분마다 |
@@ -57,7 +60,9 @@ cd packages/glados && npm test
 | `src/work/work-log.ts` | 기록 글: 요청·마지막 답·바꾼 파일·원본·커밋, 돌린 명령은 접어 둠 |
 | `src/work/secrets.ts` | 기록에 옮기기 전에 키·비밀번호와 사용자 이름·서버 주소를 가림 |
 | `src/web/work-routes.ts` | 모으기 API와 매일 23:50 모으기. 켤 때 지난 30일을 따라잡음 (`--no-daily`로 끔) |
-| `src/web/server.ts` | 웹 서버 (127.0.0.1, 화면 + API). `npm run web`으로 켬 |
+| `src/web/server.ts` | 웹 서버 (127.0.0.1, 화면 + API). 저장소 맨 위의 `glados`로 켬. 저장한 설정을 끄지 않고 적용함 |
+| `start.mjs` (+ 맨 위 `glados`, `glados.cmd`) | 짧은 실행 명령. Windows에서는 터미널이 모르는 `GLADOS_` 환경 변수를 계정에서 읽어 채움 |
+| `src/settings-file.ts`, `src/web/settings.ts` | 설정 화면에서 바꾼 것을 `~/.glados/settings.json`에 저장하고 읽기. 틀린 값(없는 볼트 폴더 등)은 저장하지 않음 |
 | `src/web/http.ts` | 응답·본문 도구 (보안 머리글, JSON 본문 크기 제한) |
 | `src/web/project-routes.ts` | 프로젝트 API: 읽기, 할 일 추가·상태, 연구노트 읽기·쓰기·고치기. 그사이 볼트에서 바뀌었으면 409 |
 | `src/web/security.ts` | 접근 규칙: 토큰(주소 → 쿠키) + Host·Origin 검사 (`docs/design.md` 10장) |
@@ -72,21 +77,14 @@ cd packages/glados && npm test
 ## 웹 켜기
 
 ```bash
-cd packages/glados
-GLADOS_VAULT=~/research-vault npm run web -- --model ollama/qwen3.5:4b
-# 터미널에 나온 http://127.0.0.1:8787/?token=... 을 연다 (켤 때마다 새 토큰)
-# --port, --thinking, --no-engine(대화 없이 화면만). 밖에서 볼 이름은 GLADOS_WEB_HOSTS=이름:포트,...
+./glados            # Windows: .\glados
+# 브라우저가 열리지 않으면 터미널에 나온 http://127.0.0.1:8787/?token=... 을 연다 (켤 때마다 새 토큰)
+# 뒤에 붙일 수 있는 것: --port, --model, --thinking, --no-engine(대화 없이 화면만), --no-daily(작업을 모으지 않음)
 ```
 
-Windows PowerShell에서:
+처음 켜면 **설정** 화면에서 볼트 폴더를 정한다. 모델, WSL 등 더 읽을 홈 폴더, 매일 모으기, 서버, 접속 주소도 여기서 바꾸고, 저장하면 다시 켜지 않아도 적용된다. `~/.glados/settings.json`에 저장되고 터미널 대화도 같은 것을 쓴다.
 
-```powershell
-cd packages\glados
-$env:GLADOS_VAULT = "<볼트 폴더>"
-$env:GLADOS_AGENT_SERVERS = "<ssh 별칭>"   # 감시 에이전트를 설치한 서버의 실행 기록도 모을 때만. 적으면 모을 때와 10분마다 그 서버에 접속함
-$env:GLADOS_OTHER_HOMES = "\\wsl.localhost\<배포판>\home\<이름>"   # WSL에서 한 작업도 모을 때만. 여럿이면 ;로 나눔
-npm.cmd run web -- --model ollama/qwen3.5:4b
-```
+환경 변수(`GLADOS_VAULT`, `GLADOS_MODEL`, `GLADOS_OTHER_HOMES`, `GLADOS_DAILY=off`, `GLADOS_AGENT_SERVERS`, `GLADOS_SHARED_SERVERS`, `GLADOS_WEB_HOSTS`)로 정해 둘 수도 있다. 화면에서 한 번 저장하면 저장한 것이 먼저다. GitHub 토큰은 파일에 두지 않으므로 환경 변수 `GLADOS_GITHUB_TOKEN`에만 넣는다.
 
 서버를 켜면 지난 30일 작업을 볼트에 기록한다. 기록하지 않고 켜려면 `--no-daily`
 
@@ -97,4 +95,4 @@ npm.cmd run web -- --model ollama/qwen3.5:4b
 - 허락 창의 "뜬 뒤 0.8초는 누름을 받지 않음"(`docs/design.md` 7장)은 아직 없음
 - 확장으로 안 되는 일(루프 고치기 등)은 Pi 코어를 고치고, 고친 곳을 `docs/plan.md`에 적는다
 - 일정의 반복 끝 표기 `~until YYYY-MM-DD`는 Research PM 원본에서 확인하지 못하고 정함 (`src/vault/calendar.ts` 머리말)
-- 웹: 오늘, 프로젝트(개요 · 할 일 · 연구노트), 검색, 작업 기록 읽기, 설정 보기, 대화. 화면에서 설정 바꾸기·PDF 검색은 아직 없음
+- 웹: 오늘, 프로젝트(개요 · 할 일 · 연구노트), 검색, 작업 기록 읽기, 설정 바꾸기, 대화. PDF 검색은 아직 없음

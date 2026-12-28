@@ -55,7 +55,7 @@ export function AgentsSection(props: {
 			? h(
 					"p",
 					{ className: "faint" },
-					"켜 둔 에이전트가 없습니다. 작업 폴더에서 Claude Code를 켜면 여기에 보입니다.",
+					"켜 둔 에이전트가 없습니다. 작업 폴더에서 Claude Code나 Codex를 켜면 여기에 보입니다.",
 				)
 			: null,
 		...agents.map((agent) =>
@@ -79,10 +79,13 @@ function AgentLine(props: { agent: AgentStatus; project: string | undefined }): 
 	const { agent } = props;
 	const place = [
 		props.project,
-		agent.place === undefined ? "이 컴퓨터" : "WSL",
+		agent.tool,
+		agent.server?.alias ?? (agent.place === undefined ? "이 컴퓨터" : "WSL"),
 		agent.cwd.split(/[\\/]/).findLast((part) => part !== ""),
 		agent.branch,
 		ago(agent.at),
+		// 서버는 10분마다 본다. 그사이 바뀌었을 수 있다
+		agent.server === undefined ? undefined : `${ago(agent.server.checked)} 확인`,
 	];
 	return h(
 		"details",

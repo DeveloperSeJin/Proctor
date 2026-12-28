@@ -2,6 +2,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { liveSessions } from "./agents.ts";
+import { type CodexEvent, readCodexSessions } from "./codex.ts";
 import { isInside } from "./folder.ts";
 import type { WorkHome } from "./homes.ts";
 import { hideIdentity, maskSecrets } from "./secrets.ts";
@@ -20,9 +21,13 @@ export interface Turn {
 	branch: string | undefined;
 	/** WSL이면 배포판 이름 */
 	place: string | undefined;
+	/** 공유 서버에서 켠 것이면 그 별칭 */
+	server?: string;
+	/** 없으면 Claude Code (12-28 전에 정리한 것에는 없다) */
+	tool?: "Codex";
 }
 
-type RawTurn = Omit<Turn, "place">;
+type RawTurn = Omit<Turn, "place" | "server">;
 
 // 바뀌지 않은 세션 파일은 다시 읽지 않는다 (WSL의 수십 MB 파일)
 const known = new Map<string, { version: string; turns: RawTurn[] }>();
@@ -32,6 +37,30 @@ export async function readTurns(home: WorkHome, folders: string[], since: Date):
 	if (folders.length === 0) return [];
 	const [live, files] = await Promise.all([liveSessions(home), sessionFiles(home.claudeProjectsDir)]);
 	const found: Turn[] = [];
+	const take = (turns: RawTurn[]) => {
+		for (const turn of turns) {
+			if (Date.parse(turn.at) < since.getTime() || turn.answer === "") continue;
+			if (!folders.some((folder) => isInside(turn.cwd, folder))) continue;
+			const clean = (text: string) => hideIdentity(maskSecrets(text), [home.homeDir]);
+			const place = { place: home.wslDistro, server: home.server };
+			found.push({ ...turn, request: clean(turn.request), answer: clean(turn.answer), ...place });
+		}
+	};
+	for (const session of await readCodexSessions(home, since.getTime())) {
+		const { id, cwd, branch } = session;
+		take(
+			codexTurns(session.events).map(({ at, request, answer }) => ({
+				id: `${id}/${at}`,
+				session: id,
+				at,
+				request,
+				answer,
+				cwd,
+				branch,
+				tool: "Codex" as const,
+			})),
+		);
+	}
 	for (const file of files) {
 		const { mtimeMs, size } = await stat(file);
 		if (mtimeMs < since.getTime()) continue;
@@ -42,13 +71,7 @@ export async function readTurns(home: WorkHome, folders: string[], since: Date):
 			turns = parseTurns(await readFile(file, "utf8"), session);
 			known.set(file, { version, turns });
 		}
-		const finished = live.get(session)?.status === "busy" ? turns.slice(0, -1) : turns;
-		for (const turn of finished) {
-			if (Date.parse(turn.at) < since.getTime() || turn.answer === "") continue;
-			if (!folders.some((folder) => isInside(turn.cwd, folder))) continue;
-			const clean = (text: string) => hideIdentity(maskSecrets(text), [home.homeDir]);
-			found.push({ ...turn, request: clean(turn.request), answer: clean(turn.answer), place: home.wslDistro });
-		}
+		take(live.get(session)?.status === "busy" ? turns.slice(0, -1) : turns);
 	}
 	return found.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
@@ -81,6 +104,33 @@ export function parseTurns(text: string, session: string): RawTurn[] {
 			if (part.type === "text" && typeof part.text === "string" && part.text.trim() !== "") turn.answer = part.text;
 	}
 	return turns;
+}
+
+/**
+ * Codex 세션의 일들을 턴들로. 아직 답하는 중인 턴은 뺀다.
+ * 목표를 준 세션은 요청 없이 스스로 이어서 답한다. 그 답도 따로 한 턴이다 (요청은 앞의 것).
+ */
+export function codexTurns(events: CodexEvent[]): Pick<Turn, "at" | "request" | "answer">[] {
+	const turns: Pick<Turn, "at" | "request" | "answer">[] = [];
+	// 답하기 시작한 뒤 아직 요청이 나오지 않았는가
+	let resumed = false;
+	let answering = false;
+	for (const { kind, at, text } of events) {
+		if (kind === "start" || kind === "stop") {
+			answering = kind === "start";
+			resumed = answering;
+		} else if (kind === "request") {
+			turns.push({ at, request: text, answer: "" });
+			resumed = false;
+		} else if (kind === "say") {
+			const last = turns.at(-1);
+			if (last === undefined) continue;
+			if (resumed) turns.push({ at, request: last.request, answer: text });
+			else last.answer = text;
+			resumed = false;
+		}
+	}
+	return answering ? turns.slice(0, -1) : turns;
 }
 
 function isNotification(entry: Record<string, unknown>): boolean {

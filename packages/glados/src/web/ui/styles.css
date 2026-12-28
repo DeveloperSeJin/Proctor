@@ -374,6 +374,31 @@ textarea:focus {
 	outline: 1px solid var(--faint);
 }
 
+.settings select {
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--white);
+	font: inherit;
+}
+
+.settings .section > .row {
+	padding: 0;
+	border-bottom: none;
+}
+
+.settings input:not([type="checkbox"]),
+.settings textarea,
+.settings select {
+	width: 100%;
+}
+
+.settings p {
+	margin: 4px 0;
+	overflow-wrap: anywhere;
+}
+
 .check {
 	display: flex;
 	align-items: center;
@@ -707,9 +732,17 @@ button:disabled {
 	margin-top: 12px;
 }
 
-.input label {
-	display: block;
+.input-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 16px;
 	margin-bottom: 4px;
+}
+
+.input-head button.link {
+	flex: none;
+	padding: 0;
 }
 
 .input textarea {

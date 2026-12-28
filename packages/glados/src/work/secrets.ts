@@ -55,9 +55,12 @@ export function hideIdentity(text: string, homeDirs: string[]): string {
 	let hidden = text;
 	for (const homeDir of homeDirs) {
 		const encodedHome = homeDir.replace(/[^A-Za-z0-9]/g, "-");
+		const userName = homeDir.split(/[\\/]/).findLast((part) => part !== "") ?? homeDir;
 		hidden = hidden
 			.replace(new RegExp(`${escapeRegExp(homeDir)}(?![\\w.-])`, "g"), "~")
-			.replace(new RegExp(`(?<=[\\\\/])${escapeRegExp(encodedHome)}(?=-)`, "g"), "*");
+			.replace(new RegExp(`(?<=[\\\\/])${escapeRegExp(encodedHome)}(?=-)`, "g"), "*")
+			// ps -u 이름, squeue --user=이름
+			.replace(new RegExp(`(\\s(?:-u|--user)[ =]?)${escapeRegExp(userName)}(?![\\w.-])`, "g"), "$1[이름]");
 	}
 	return hidden.replace(USERS_FOLDER, "$1[이름]").replace(USER_AT_HOST, HIDDEN_ADDRESS).replace(IPV4, HIDDEN_ADDRESS);
 }

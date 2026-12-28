@@ -169,7 +169,9 @@ describe("fetchAgentEvents", () => {
 		const stop = scheduleAgentFetch(
 			{ servers },
 			(problem) => problems.push(problem),
-			async () => {
+			async (args) => {
+				// 세션 목록을 묻는 연결 (agent-sessions.ts). 세션이 없는 서버다
+				if (args.at(-1)?.includes(".claude/projects")) return "";
 				setTimeout(done, 100);
 				return agent(watching[calls++]);
 			},
@@ -222,6 +224,20 @@ describe("fetchAgentEvents", () => {
 				["Local", 0],
 			],
 		);
-		assert.match(await readFile(join(vault, projects[0].file ?? ""), "utf8"), /폴더: `gpu1:~\/eeg\/src`/);
+		const log = () => readFile(join(vault, projects[0].file ?? ""), "utf8");
+		assert.match(await log(), /폴더: `gpu1:~\/eeg\/src`/);
+		// 폴더를 code:에서 빼도 이미 적은 실행은 남고, 다른 프로젝트로 옮기면 옮겨 간다
+		const link = (name: string, code: string) =>
+			writeFile(join(vault, "10_Projects", name, "_project.md"), `---\ncode: [${code}]\n---\n`);
+		await link("EEG", "gpu1:~/other");
+		assert.deepEqual(
+			(await collectWork(options)).projects.map((project) => [project.runs, project.outcome]),
+			[
+				[1, "same"],
+				[0, "nothing"],
+			],
+		);
+		await link("Local", "gpu1:~/eeg");
+		assert.equal((await collectWork(options)).projects[1].outcome, "written");
 	});
 });

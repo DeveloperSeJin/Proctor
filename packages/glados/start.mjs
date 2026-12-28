@@ -1,0 +1,39 @@
+// GLaDOS를 켠다: 저장소 폴더의 glados(맥·리눅스)와 glados.cmd(Windows)가 부른다.
+//   glados          웹 화면을 켜고 브라우저를 연다 (뒤에 붙인 --port 등은 src/web/server.ts로)
+//   glados chat     터미널 대화 (뒤에 붙인 것은 Pi의 옵션)
+import { execFileSync, spawn } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const codingAgent = join(here, "..", "coding-agent", "src");
+const [first, ...rest] = process.argv.slice(2);
+const isChat = first === "chat";
+const program = isChat
+	? [join(codingAgent, "cli.ts"), "-e", here, ...rest]
+	: [join(here, "src", "web", "server.ts"), "--open", ...process.argv.slice(2)];
+const resolver = pathToFileURL(join(codingAgent, "experimental", "source-resolver.ts")).href;
+
+// Windows에서 환경 변수를 고쳐도 먼저 열어 둔 터미널은 옛 값을 쓴다. 이 터미널에 없는 GLADOS_ 변수는 계정에 저장된 값으로 채운다
+function savedUserVariables() {
+	if (process.platform !== "win32") return {};
+	const script =
+		"[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetEnvironmentVariables('User') | ConvertTo-Json";
+	try {
+		const output = execFileSync("powershell.exe", ["-NoProfile", "-Command", script], {
+			encoding: "utf8",
+			windowsHide: true,
+		});
+		return Object.fromEntries(Object.entries(JSON.parse(output)).filter(([name]) => name.startsWith("GLADOS_")));
+	} catch {
+		return {};
+	}
+}
+
+const child = spawn(process.execPath, ["--import", resolver, ...program], {
+	stdio: "inherit",
+	env: { ...savedUserVariables(), ...process.env },
+});
+// Ctrl+C는 켜진 프로그램도 함께 받는다. 그쪽이 끝난 뒤에 끝낸다
+process.on("SIGINT", () => {});
+child.on("exit", (code) => process.exit(code ?? 0));

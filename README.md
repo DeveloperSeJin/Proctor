@@ -19,7 +19,8 @@ Requirements: Node.js 22.19 or newer, git.
 ```bash
 npm install --ignore-scripts         # install dependencies without lifecycle scripts
 npm run build                        # refresh model data and build all packages
-./pi-test.sh -e packages/glados      # run from source with the GLaDOS extension
+./glados                             # open the web screen (Windows: .\glados)
+./glados chat                        # chat in the terminal
 (cd packages/glados && npm test)
 npm run check
 ```

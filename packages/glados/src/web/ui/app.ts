@@ -93,7 +93,15 @@ export function App(): ReactNode {
 			{ className: "dock" },
 			chatOpen ? h(ChatPanel, { chat, screen, onClose: () => setChatOpen(false), onAnswer: answer }) : null,
 			// 검색 화면에서는 검색 상자가 입력창이다 (docs/design.md 8-1)
-			route.kind === "search" ? null : h(InputBar, { chat, connected, screen, onSend: send }),
+			route.kind === "search"
+				? null
+				: h(InputBar, {
+						chat,
+						connected,
+						screen,
+						onSend: send,
+						onOpen: chatOpen ? undefined : () => setChatOpen(true),
+					}),
 		),
 	);
 }
@@ -202,6 +210,9 @@ function ChatPanel(props: {
 		h(
 			"div",
 			{ className: "chat-body" },
+			props.chat.entries.length + props.chat.asks.length === 0
+				? h("p", { className: "faint small" }, "이 화면을 연 뒤로 나눈 대화가 없습니다.")
+				: null,
 			...props.chat.entries.map((entry, index) => h(EntryView, { key: index, entry })),
 			...props.chat.asks.map((ask) => h(AskCard, { key: ask.id, ask, onAnswer: props.onAnswer })),
 			props.chat.busy ? h("p", { className: "faint small" }, "GLaDOS가 일하는 중") : null,
@@ -276,6 +287,8 @@ function InputBar(props: {
 	connected: boolean;
 	screen: string;
 	onSend: (text: string) => void;
+	/** 대화 패널 펴기. 이미 펴져 있으면 없다 */
+	onOpen: (() => void) | undefined;
 }): ReactNode {
 	const [text, setText] = useState("");
 	const ready = props.chat.engine.state === "ready";
@@ -297,9 +310,16 @@ function InputBar(props: {
 			},
 		},
 		h(
-			"label",
-			{ className: "faint small", htmlFor: "say" },
-			`GLaDOS에게 말하기 · ${props.screen}${status === "" ? "" : ` (${status})`}`,
+			"div",
+			{ className: "input-head small" },
+			h(
+				"label",
+				{ className: "faint", htmlFor: "say" },
+				`GLaDOS에게 말하기 · ${props.screen}${status === "" ? "" : ` (${status})`}`,
+			),
+			props.onOpen === undefined
+				? null
+				: h("button", { type: "button", className: "link", onClick: props.onOpen }, openLabel(props.chat)),
 		),
 		h("textarea", {
 			id: "say",
@@ -321,6 +341,12 @@ function InputBar(props: {
 			},
 		}),
 	);
+}
+
+/** 접은 동안 놓치지 않게 기다리는 허락과 일하는 중을 함께 적는다. */
+function openLabel(chat: ChatState): string {
+	if (chat.asks.length > 0) return "펴기 · 허락 기다리는 중";
+	return chat.busy ? "펴기 · 일하는 중" : "펴기";
 }
 
 function engineLabel(chat: ChatState): string {

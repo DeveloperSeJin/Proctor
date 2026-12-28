@@ -4,6 +4,7 @@
 
 import type { SearchResult } from "../../search/search.ts";
 import type { VaultDocument } from "../../search/vault-files.ts";
+import type { Settings } from "../../settings-file.ts";
 import type { Note } from "../../vault/notes.ts";
 import type { ProjectView } from "../../vault/project-view.ts";
 import type { TaskPriority, TaskStatus } from "../../vault/tasks.ts";
@@ -158,6 +159,27 @@ export async function fetchSettings(): Promise<SettingsView> {
 	const response = await fetch("/api/settings");
 	if (!response.ok) throw new Error(`settings: ${response.status}`);
 	return (await response.json()) as SettingsView;
+}
+
+const SETTING_NAME: Record<string, string> = {
+	model: "모델",
+	vault: "볼트 폴더를 찾지 못했습니다",
+	otherHomes: "홈 폴더",
+	sharedServers: "서버 이름",
+	agentServers: "서버 이름",
+	webHosts: "주소",
+};
+
+/** 설정을 저장한다. 서버가 바로 적용한다. */
+export async function saveSettings(settings: Settings): Promise<void> {
+	const response = await fetch("/api/settings", {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(settings),
+	});
+	if (response.ok) return;
+	const { error, field, value } = (await response.json()) as { error?: string; field?: string; value?: string };
+	throw new Error(field === undefined ? `저장하지 못했습니다: ${error}` : `${SETTING_NAME[field]}: ${value}`);
 }
 
 /** 이미지를 프로젝트의 attachments/에 저장하고 파일 이름을 돌려준다. */

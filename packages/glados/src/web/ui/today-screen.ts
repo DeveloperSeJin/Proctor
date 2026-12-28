@@ -17,7 +17,12 @@ export function TodayView(props: { data: TodayResponse }): ReactNode {
 			"section",
 			{ className: "card" },
 			h("h2", null, "볼트 위치를 모릅니다"),
-			h("p", null, "환경 변수 GLADOS_VAULT에 Obsidian 볼트 폴더를 넣고 GLaDOS 웹을 다시 켜 주세요."),
+			h(
+				"p",
+				null,
+				h("a", { className: "link", href: "#/settings" }, "설정"),
+				"에서 Obsidian 볼트 폴더를 정해 주세요.",
+			),
 		);
 	const { today } = props.data;
 	const { runs: running, limits } = props.data.running;

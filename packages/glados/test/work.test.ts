@@ -110,6 +110,7 @@ describe("hideIdentity", () => {
 		assert.equal(hide("/home/rose/x"), "/home/rose/x");
 		assert.equal(hide("/home/r/.claude/projects/-home-r-code-eeg/a.jsonl"), "~/.claude/projects/*-code-eeg/a.jsonl");
 		assert.equal(hide("ssh me_1@10.20.30.40 ls"), "ssh [주소] ls");
+		assert.equal(hide("ps -u r -o pid; tail -r x"), "ps -u [이름] -o pid; tail -r x");
 		assert.equal(hide("(env) r@LAB:~/code$ ls"), "(env) [주소]:~/code$ ls");
 		assert.equal(hide("ping 10.20.30.40, mail a.b@lab.example.org"), "ping [주소], mail [주소]");
 		assert.equal(hide("ls /mnt/c/Users/me/x"), "ls /mnt/c/Users/[이름]/x");

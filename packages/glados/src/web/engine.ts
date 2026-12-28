@@ -70,6 +70,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
 	return new WebEngine(session);
 }
 
+/** 지금 쓸 수 있는 모델들 ("provider/model"). */
+export async function availableModels(): Promise<string[]> {
+	const models = await (await ModelRuntime.create()).getAvailable();
+	return models.map((model) => `${model.provider}/${model.id}`);
+}
+
 function findModel(modelRuntime: ModelRuntime, name: string): CreateAgentSessionOptions["model"] {
 	const slash = name.indexOf("/");
 	const model = slash < 0 ? undefined : modelRuntime.getModel(name.slice(0, slash), name.slice(slash + 1));

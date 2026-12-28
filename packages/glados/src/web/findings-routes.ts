@@ -22,7 +22,8 @@ const IDLE: FindingsStatus = { running: false, done: 0, total: 0, result: undefi
 
 /** 정리를 돌리고 상태를 기억한다. 모델 하나를 나눠 쓰므로 프로젝트들을 차례로 돌린다. */
 export class FindingsJobs {
-	private readonly context: WorkContext;
+	/** 설정을 바꾸면 server.ts가 새것으로 바꾼다. 도는 정리는 앞의 것으로 마친다 */
+	context: WorkContext;
 	private readonly statuses = new Map<string, FindingsStatus>();
 	private last: Promise<unknown> = Promise.resolve();
 

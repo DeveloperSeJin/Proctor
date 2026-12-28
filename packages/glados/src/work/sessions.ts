@@ -1,14 +1,17 @@
-// AI 세션 기록을 읽어 그날 한 일을 뽑는다: Claude Code(~/.claude/projects/*/*.jsonl)와 GLaDOS·Pi(~/.glados/agent/sessions/*/*.jsonl).
+// AI 세션 기록을 읽어 그날 한 일을 뽑는다: Claude Code(~/.claude/projects/*/*.jsonl), Codex(codex.ts), GLaDOS·Pi(~/.glados/agent/sessions/*/*.jsonl).
 // 모델 없이 코드로만 뽑는다 (docs/plan.md 4장 13번). 줄마다 바깥에서 온 JSON이라 모양을 믿지 않고 하나씩 확인한다.
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { localDate } from "../vault/today.ts";
+import { type CodexSession, readCodexSessions } from "./codex.ts";
 import { pathInHome, type WorkHome } from "./homes.ts";
 import { maskSecrets } from "./secrets.ts";
 
 /** 세션 하나에서 그날 한 일. 글은 모두 비밀을 가린 뒤의 것. */
 export interface SessionDigest {
-	tool: "Claude Code" | "GLaDOS";
+	tool: "Claude Code" | "Codex" | "GLaDOS";
+	/** 공유 서버에서 켠 세션이면 그 별칭 */
+	server?: string;
 	/** 원본 세션 파일 */
 	file: string;
 	cwd: string;
@@ -25,14 +28,20 @@ export interface SessionDigest {
 	lastAnswer: string | undefined;
 }
 
-/** 홈 하나의 Claude Code·GLaDOS 세션 파일 중 date(YYYY-MM-DD, 이 컴퓨터 시간대)에 활동이 있는 것을 시작 순으로. */
+/** 홈 하나의 세션 중 date(YYYY-MM-DD, 이 컴퓨터 시간대)에 활동이 있는 것을 시작 순으로. */
 export async function readSessionsOn(date: string, home: WorkHome): Promise<SessionDigest[]> {
 	const shown = (file: string) => pathInHome(file, home);
 	const digests = [
 		...(await readAll(home.claudeProjectsDir, date, (text, file) => digestClaude(text, shown(file), date))),
 		...(await readAll(home.gladosSessionsDir, date, (text, file) => digestGlados(text, shown(file), date))),
 	];
-	return digests.sort((a, b) => a.start.localeCompare(b.start));
+	for (const session of await readCodexSessions(home, new Date(`${date}T00:00:00`).getTime())) {
+		const digest = digestCodex({ ...session, file: shown(session.file) }, date);
+		if (digest !== undefined) digests.push(digest);
+	}
+	return digests
+		.map((digest) => (home.server === undefined ? digest : { ...digest, server: home.server }))
+		.sort((a, b) => a.start.localeCompare(b.start));
 }
 
 // 파일마다 어느 날짜의 활동이 있는지. 30일을 따라잡을 때 같은 큰 파일을 날마다 다시 읽지 않으려고 (WSL 폴더는 읽기가 느리다)
@@ -181,9 +190,26 @@ export function humanPrompt(entry: Record<string, unknown>): string | undefined 
 	// 맥락이 길어 줄인 요약도 user 줄로 남는다
 	if (entry.type !== "user" || entry.isCompactSummary === true) return undefined;
 	const prompt = plainText(isRecord(entry.message) ? entry.message.content : undefined);
-	// 사람이 쓴 요청은 origin.kind가 human이다. 그 표시가 없는 옛 기록에서는 명령 감싸개(<command-name> 등)·메타 줄을 뺀다
-	const human = isRecord(entry.origin) ? entry.origin.kind === "human" : !prompt?.trimStart().startsWith("<");
+	// 사람이 쓴 요청은 origin.kind가 human이다. 그 표시가 없는 옛 기록에서는 명령 감싸개(<command-name> 등)·멈춤 알림·메타 줄을 뺀다
+	const human = isRecord(entry.origin)
+		? entry.origin.kind === "human"
+		: !/^\s*(?:<|\[Request interrupted by user)/.test(prompt ?? "");
 	return prompt !== undefined && entry.isMeta !== true && human ? typedText(prompt) : undefined;
+}
+
+/** Codex 세션 하나. */
+export function digestCodex(session: CodexSession, date: string): SessionDigest | undefined {
+	const { cwd, branch, title } = session;
+	const collector: Collector = { ...newCollector(), cwd, branch, title };
+	for (const { kind, at, text } of session.events) {
+		if (localDate(new Date(at)) !== date) continue;
+		collector.times.push(at);
+		if (kind === "request") collector.prompts.push(text);
+		else if (kind === "say") collector.answers.push(text);
+		else if (kind === "command") collector.commands.push(text);
+		else if (kind === "file") collector.files.add(text);
+	}
+	return finish("Codex", session.file, collector);
 }
 
 /** GLaDOS·Pi 세션 한 파일 (packages/coding-agent/docs/session-format.md). */
