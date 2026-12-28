@@ -4,6 +4,7 @@
 import { createElement as h, type ReactNode, useState } from "react";
 import type { CollectResult, ProjectCollect } from "../../work/collect.ts";
 import { addCodeFolder, collectWork } from "./api.ts";
+import { renderInline } from "./markdown.ts";
 import { routeHash } from "./route.ts";
 
 const OUTCOME: Record<ProjectCollect["outcome"], string> = {
@@ -69,7 +70,7 @@ function CollectView(props: {
 							: { kind: "document", path: project.file },
 					),
 				},
-				h("span", { className: "title" }, project.title),
+				h("span", { className: "title" }, ...renderInline(project.title)),
 				h(
 					"span",
 					{ className: "faint small" },

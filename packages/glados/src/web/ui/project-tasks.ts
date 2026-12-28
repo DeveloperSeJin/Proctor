@@ -7,6 +7,7 @@ import type { ProjectTask, ProjectView } from "../../vault/project-view.ts";
 import type { TaskStatus } from "../../vault/tasks.ts";
 import { addTask, createNote, type SaveResult, setTaskStatus } from "./api.ts";
 import { todayLocal } from "./dates.ts";
+import { renderInline, renderMarkdown } from "./markdown.ts";
 import { routeHash } from "./route.ts";
 import { byDue, STATUS_ICON } from "./task-display.ts";
 
@@ -165,7 +166,7 @@ function TaskRow(props: { task: ProjectTask } & TaskActions): ReactNode {
 			h(
 				"span",
 				{ className: task.status === "done" || task.status === "cancelled" ? "title faint" : "title" },
-				task.title,
+				...renderInline(task.title),
 			),
 			urgent ? h("span", { className: "pill" }, "급함") : null,
 			...task.tags.map((tag) => h("span", { key: tag, className: "tag" }, `#${tag}`)),
@@ -190,7 +191,13 @@ function TaskRow(props: { task: ProjectTask } & TaskActions): ReactNode {
 									"설명 없음 (tasks.md에서 할 일 아래 줄을 들여 쓰면 설명이 됩니다)",
 								),
 							]
-						: task.description.map((line, index) => h("p", { key: index }, line))),
+						: [
+								h(
+									"div",
+									{ key: "description", className: "md" },
+									...renderMarkdown(task.description.join("\n")),
+								),
+							]),
 					...notes.map((note) =>
 						h(
 							"button",
@@ -201,7 +208,7 @@ function TaskRow(props: { task: ProjectTask } & TaskActions): ReactNode {
 								onClick: () => props.onOpenNote(note.file),
 							},
 							h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
-							h("span", { className: "title" }, note.title),
+							h("span", { className: "title" }, ...renderInline(note.title)),
 						),
 					),
 					h(

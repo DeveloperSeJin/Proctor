@@ -8,7 +8,7 @@ import { fetchProject } from "./api.ts";
 import { todayLocal } from "./dates.ts";
 import { FindingsSection } from "./findings-section.ts";
 import { GitHubSection } from "./github-section.ts";
-import { renderMarkdown } from "./markdown.ts";
+import { renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 import { NotesTab } from "./project-notes.ts";
 import { TasksTab } from "./project-tasks.ts";
 import { type ProjectTab, routeHash, tabLabel } from "./route.ts";
@@ -41,7 +41,7 @@ export function ProjectScreen(props: {
 	return h(
 		"div",
 		null,
-		h("h1", null, view.project.title),
+		h("h1", null, ...renderInline(view.project.title)),
 		h(
 			"p",
 			{ className: "summary" },
@@ -150,7 +150,7 @@ function Overview(props: { name: string; view: ProjectView }): ReactNode {
 					{ key: `${event.date}-${index}`, className: "row" },
 					h("span", { className: "date mono" }, event.date === today ? "오늘" : event.date.slice(5)),
 					h("span", { className: "time mono faint" }, event.time ?? ""),
-					h("span", { className: "title" }, event.title),
+					h("span", { className: "title" }, ...renderInline(event.title)),
 				),
 			),
 		),
@@ -168,8 +168,8 @@ function Overview(props: { name: string; view: ProjectView }): ReactNode {
 						href: routeHash({ kind: "project", name: props.name, tab: "notes", note: note.file }),
 					},
 					h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
-					h("span", { className: "title" }, note.title),
-					h("span", { className: "faint small clip" }, note.firstLine),
+					h("span", { className: "title" }, ...renderInline(note.title)),
+					h("span", { className: "faint small clip" }, ...renderFirstLine(note.firstLine)),
 				),
 			),
 		),
@@ -205,7 +205,7 @@ export function RecordLine(props: { record: DayRecord }): ReactNode {
 		"a",
 		{ className: "row link-row", href: routeHash({ kind: "document", path: props.record.path }) },
 		h("span", { className: "date mono" }, props.record.date.slice(5)),
-		h("span", { className: "title" }, props.record.title),
+		h("span", { className: "title" }, ...renderInline(props.record.title)),
 	);
 }
 
@@ -236,7 +236,7 @@ function TaskLine(props: { task: ProjectTask }): ReactNode {
 		"div",
 		{ className: "row" },
 		h("span", { className: `status ${task.status}` }, STATUS_ICON[task.status]),
-		h("span", { className: "title" }, task.title),
+		h("span", { className: "title" }, ...renderInline(task.title)),
 		h("span", { className: "grow" }),
 		task.due === undefined
 			? null

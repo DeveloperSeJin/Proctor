@@ -3,7 +3,7 @@
 import { createElement as h, type ReactNode, useEffect, useState } from "react";
 import type { AgentList, AgentState, AgentStatus } from "../../work/agents.ts";
 import { fetchAgents } from "./api.ts";
-import { renderMarkdown } from "./markdown.ts";
+import { renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 
 const REFRESH_MS = 10_000;
 
@@ -96,12 +96,16 @@ function AgentLine(props: { agent: AgentStatus; project: string | undefined }): 
 			h(
 				"span",
 				{ className: "row" },
-				h("span", { className: "title clip" }, firstLine(agent.title) ?? agent.title),
+				h("span", { className: "title clip" }, ...renderFirstLine(agent.title)),
 				h("span", { className: agent.state === "asking" ? "pill turn" : "faint small" }, STATE_LABEL[agent.state]),
 				h("span", { className: "grow" }),
-				h("span", { className: "faint small" }, place.filter((part) => part !== undefined).join(" · ")),
+				h(
+					"span",
+					{ className: "faint small" },
+					...renderInline(place.filter((part) => part !== undefined).join(" · ")),
+				),
 			),
-			h("div", { className: "preview" }, firstLine(agent.answer) ?? "아직 답이 없습니다"),
+			h("div", { className: "preview" }, ...renderFirstLine(agent.answer ?? "아직 답이 없습니다")),
 		),
 		h(
 			"div",
@@ -114,14 +118,6 @@ function AgentLine(props: { agent: AgentStatus; project: string | undefined }): 
 			h("div", { className: "md" }, ...renderMarkdown(agent.answer ?? "아직 답이 없습니다")),
 		),
 	);
-}
-
-/** 미리 볼 첫 줄 (마크다운 기호는 빼고). */
-function firstLine(text: string | undefined): string | undefined {
-	return text
-		?.split("\n")
-		.map((line) => line.replace(/^[#>\-*\s]+|\*\*|`/g, "").trim())
-		.find((line) => line !== "");
 }
 
 function ago(at: string): string {

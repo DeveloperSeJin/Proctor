@@ -3,7 +3,7 @@
 import { createElement as h, type ReactNode, useEffect, useState } from "react";
 import type { VaultDocument } from "../../search/vault-files.ts";
 import { fetchDocument, imageUrl } from "./api.ts";
-import { renderMarkdown } from "./markdown.ts";
+import { renderInline, renderMarkdown } from "./markdown.ts";
 
 /** 읽기 화면. refreshKey가 바뀌면 다시 읽는다. */
 export function DocumentScreen(props: { path: string; refreshKey: number }): ReactNode {
@@ -34,7 +34,7 @@ export function DocumentScreen(props: { path: string; refreshKey: number }): Rea
 		"article",
 		null,
 		h("button", { type: "button", className: "link", onClick: () => window.history.back() }, "‹ 돌아가기"),
-		h("h1", null, document.title),
+		h("h1", null, ...renderInline(document.title)),
 		h("p", { className: "faint small mono" }, document.path),
 		h(
 			"div",

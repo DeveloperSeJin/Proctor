@@ -5,7 +5,7 @@ import { createElement as h, type ReactNode, useCallback, useEffect, useRef, use
 import { type EngineStatus, fetchToday, followEvents, sendAnswer, sendChat, type TodayResponse } from "./api.ts";
 import { applyEvent, type ChatEntry, type ChatState, EMPTY_CHAT, type PendingAsk, removeAsk } from "./chat.ts";
 import { DocumentScreen } from "./document-screen.ts";
-import { renderMarkdown } from "./markdown.ts";
+import { renderInline, renderMarkdown } from "./markdown.ts";
 import { NewProjectScreen } from "./new-project.ts";
 import { ProjectScreen } from "./project.ts";
 import { type Route, routeHash, screenForModel, screenLabel, useRoute } from "./route.ts";
@@ -166,7 +166,7 @@ function Sidebar(props: { projects: { name: string; title: string }[]; route: Ro
 						route.kind === "project" && route.name === project.name ? "menu project active" : "menu project",
 					href: routeHash({ kind: "project", name: project.name, tab: "overview" }),
 				},
-				project.title,
+				...renderInline(project.title),
 			),
 		),
 		h(
@@ -204,7 +204,7 @@ function ChatPanel(props: {
 		h(
 			"header",
 			{ className: "chat-head" },
-			h("span", null, `GLaDOS와 대화 · ${props.screen}`),
+			h("span", null, ...renderInline(`GLaDOS와 대화 · ${props.screen}`)),
 			h("button", { type: "button", className: "link", onClick: props.onClose }, "접기"),
 		),
 		h(
@@ -229,7 +229,7 @@ function EntryView(props: { entry: ChatEntry }): ReactNode {
 				"div",
 				{ className: "msg" },
 				h("div", { className: "who faint" }, "연구원님"),
-				h("div", { className: "text" }, entry.text),
+				h("div", { className: "md" }, ...renderMarkdown(entry.text)),
 			);
 		case "glados":
 			return h(
@@ -315,7 +315,7 @@ function InputBar(props: {
 			h(
 				"label",
 				{ className: "faint", htmlFor: "say" },
-				`GLaDOS에게 말하기 · ${props.screen}${status === "" ? "" : ` (${status})`}`,
+				...renderInline(`GLaDOS에게 말하기 · ${props.screen}${status === "" ? "" : ` (${status})`}`),
 			),
 			props.onOpen === undefined
 				? null

@@ -19,7 +19,7 @@ const { __renderToMathMLTree: buildTree } = temml as unknown as {
 };
 
 /** 수식 하나. 읽을 수 없는 수식이면 undefined. display면 한 줄을 차지하는 큰 수식. */
-export function renderMath(tex: string, display: boolean, key: number): ReactNode {
+export function renderMath(tex: string, display: boolean, key: number | string): ReactNode {
 	try {
 		return toElement(buildTree(tex, { displayMode: display, throwOnError: true }), key);
 	} catch {
@@ -27,7 +27,7 @@ export function renderMath(tex: string, display: boolean, key: number): ReactNod
 	}
 }
 
-function toElement(node: MathNode, key: number): ReactNode {
+function toElement(node: MathNode, key: number | string): ReactNode {
 	if (node.text !== undefined) return node.text;
 	const children = (node.children ?? []).map(toElement);
 	if (node.type === undefined && node.attributes === undefined) return h(Fragment, { key }, ...children);

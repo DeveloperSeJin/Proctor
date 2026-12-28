@@ -6,6 +6,7 @@ import type { RunningRun } from "../../work/running.ts";
 import { AgentsSection } from "./agents-section.ts";
 import type { TodayResponse } from "./api.ts";
 import { dateTitle } from "./dates.ts";
+import { renderInline } from "./markdown.ts";
 import { routeHash } from "./route.ts";
 import { STATUS_ICON } from "./task-display.ts";
 import { WorkSection } from "./work-section.ts";
@@ -122,11 +123,11 @@ function TaskRow(props: { task: TodayTask }): ReactNode {
 		"a",
 		{ className: "row link-row", href: routeHash({ kind: "project", name: task.project, tab: "tasks" }) },
 		h("span", { className: `status ${task.status}` }, STATUS_ICON[task.status]),
-		h("span", { className: "title" }, task.title),
+		h("span", { className: "title" }, ...renderInline(task.title)),
 		urgent ? h("span", { className: "pill" }, "급함") : null,
 		...task.tags.map((tag) => h("span", { key: tag, className: "tag" }, `#${tag}`)),
 		h("span", { className: "grow" }),
-		h("span", { className: "faint small" }, task.projectTitle),
+		h("span", { className: "faint small" }, ...renderInline(task.projectTitle)),
 		task.due === undefined ? null : h("span", { className: task.overdue ? "due overdue" : "due" }, dueLabel(task)),
 	);
 }
@@ -149,10 +150,10 @@ function EventSection(props: {
 				{ key: `${event.date}-${index}`, className: "row" },
 				h("span", { className: "date mono" }, event.date === props.today ? "오늘" : event.date.slice(5)),
 				h("span", { className: "time mono faint" }, event.time ?? ""),
-				h("span", { className: "title" }, event.title),
+				h("span", { className: "title" }, ...renderInline(event.title)),
 				event.end === undefined ? null : h("span", { className: "faint small" }, `~ ${event.end.slice(5)}`),
 				h("span", { className: "grow" }),
-				h("span", { className: "faint small" }, titleOf(event.project)),
+				h("span", { className: "faint small" }, ...renderInline(titleOf(event.project))),
 			),
 		),
 	);

@@ -69,6 +69,7 @@ cd packages/glados && npm test
 | `src/web/engine.ts` | 서버 안의 Pi 세션 하나 + GLaDOS 확장. 답·도구·허락 요청을 화면 사건으로 |
 | `src/web/settings.ts` | 설정 화면 데이터 (보기만) |
 | `src/web/ui/` | 화면 (React, JSX 없이 `createElement`). `app.ts` 뼈대·대화, `today-screen.ts` 오늘, `project*.ts` 프로젝트 탭, `search-screen.ts` 검색, `document-screen.ts` 볼트의 글 읽기, `settings-screen.ts` 설정, `auto-save.ts` 연구노트 자동 저장, `route.ts` 주소(`#/p/<프로젝트>/<탭>`, `#/s/<검색어>`, `#/f/<글>`, `#/settings`), `markdown.ts` 답의 마크다운을 요소로만, `math.ts` 수식(`$…$`, `$$…$$`)을 Temml로 읽어 MathML로. 서버가 켤 때 esbuild로 묶음 |
+| `src/web/ui/markdown.ts`, `math.ts`, `latex.ts` | 화면의 모든 글에 적용: 마크다운, 수식(`$…$`, `\(…\)`, `\[…\]`, `equation` 등, `$` 없이 적은 `\lambda=0`), LaTeX 표(`table`·`tabular`). 읽지 못하면 쓰인 그대로 보임 |
 | `src/evals/`, `evals/` | 평가 도구 (`evals/README.md`) |
 | `src/experiment/plan-file.ts` | 실험 `plan.md` 읽기·쓰기 (`docs/experiment.md` 8-1) |
 | `src/experiment/command.ts` | `/exp`: 볼트의 실험 목록과 진행 |

@@ -3,6 +3,7 @@
 import { createElement as h, type ReactNode, useEffect, useState } from "react";
 import type { GitHubView, RepoView } from "../github-routes.ts";
 import { fetchGitHub } from "./api.ts";
+import { renderInline } from "./markdown.ts";
 
 /** GitHub 칸. */
 export function GitHubSection(props: { project: string }): ReactNode {
@@ -73,7 +74,7 @@ function Line(props: { url: string; title: string; detail: string }): ReactNode 
 	return h(
 		"a",
 		{ className: "row link-row", href: props.url, target: "_blank", rel: "noreferrer" },
-		h("span", { className: "title" }, props.title),
+		h("span", { className: "title" }, ...renderInline(props.title)),
 		h("span", { className: "grow" }),
 		h("span", { className: "faint small" }, props.detail),
 	);

@@ -4,6 +4,7 @@
 import { createElement as h, type ReactNode, useEffect, useState } from "react";
 import type { SearchHit, SearchResult } from "../../search/search.ts";
 import { fetchSearch } from "./api.ts";
+import { renderInline } from "./markdown.ts";
 import { routeHash } from "./route.ts";
 
 interface SearchProps {
@@ -113,8 +114,19 @@ function HitView(props: { hit: SearchHit }): ReactNode {
 	return h(
 		"a",
 		{ className: "hit", href: routeHash({ kind: "document", path: hit.path }) },
-		h("div", { className: "title" }, hit.title),
+		h("div", { className: "title" }, ...renderInline(hit.title)),
 		h("div", { className: "faint small mono" }, hit.path),
-		...hit.lines.map((line) => h("div", { key: line.line, className: "small" }, line.text)),
+		...hit.lines.map((line) =>
+			h(
+				"div",
+				{ key: line.line, className: "small" },
+				...(isCutCode(line.text) ? [line.text] : renderInline(line.text)),
+			),
+		),
 	);
+}
+
+/** 긴 줄을 잘라 ` 짝이 깨진 명령이면 $변수가 수식으로 보이지 않게 그대로 둔다. */
+function isCutCode(text: string): boolean {
+	return (text.match(/`/g)?.length ?? 0) % 2 === 1;
 }

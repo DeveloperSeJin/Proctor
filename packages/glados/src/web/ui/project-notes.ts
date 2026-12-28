@@ -8,7 +8,7 @@ import type { ProjectView } from "../../vault/project-view.ts";
 import { createNote, fetchNote, imageUrl, saveNote, uploadImage } from "./api.ts";
 import { AutoSaver, type SaveState } from "./auto-save.ts";
 import { addMonths, dateTitle, monthCells, todayLocal } from "./dates.ts";
-import { imagesIn } from "./markdown.ts";
+import { hasLatex, imagesIn, renderFirstLine, renderInline, renderMarkdown } from "./markdown.ts";
 import { routeHash } from "./route.ts";
 
 /** 연구노트 탭. note가 있으면 그 노트를 연 채로 시작한다. onChanged는 쓴 뒤 볼트를 다시 읽는다. */
@@ -103,7 +103,7 @@ export function NotesTab(props: {
 							className: "row link-row",
 							href: routeHash({ kind: "document", path: record.path }),
 						},
-						h("span", { className: "title" }, record.title),
+						h("span", { className: "title" }, ...renderInline(record.title)),
 					),
 				),
 			...events
@@ -113,7 +113,7 @@ export function NotesTab(props: {
 						"div",
 						{ key: `event-${index}`, className: "row" },
 						h("span", { className: "time mono faint" }, event.time ?? ""),
-						h("span", { className: "title" }, event.title),
+						h("span", { className: "title" }, ...renderInline(event.title)),
 					),
 				),
 			notesOn(selected).length === 0 ? h("p", { className: "faint small" }, "이 날의 연구노트가 없습니다.") : null,
@@ -155,8 +155,8 @@ function NoteLine(props: { note: NoteSummary; onOpen: () => void }): ReactNode {
 	return h(
 		"button",
 		{ type: "button", className: "row row-button", onClick: props.onOpen },
-		h("span", { className: "title" }, props.note.title),
-		h("span", { className: "faint small clip" }, props.note.firstLine),
+		h("span", { className: "title" }, ...renderInline(props.note.title)),
+		h("span", { className: "faint small clip" }, ...renderFirstLine(props.note.firstLine)),
 	);
 }
 
@@ -295,7 +295,7 @@ function NoteEditor(props: { name: string; file: string; view: ProjectView; onCl
 	return h(
 		"div",
 		{ className: "note-form" },
-		h("h2", null, file.replace(/\.md$/, "")),
+		h("h2", null, ...renderInline(file.replace(/\.md$/, ""))),
 		h("textarea", {
 			rows: 12,
 			value: text,
@@ -305,11 +305,19 @@ function NoteEditor(props: { name: string; file: string; view: ProjectView; onCl
 			onPaste: paste,
 		}),
 		error === undefined ? null : h("p", { className: "notice error" }, error),
-		h(
-			"div",
-			{ className: "note-images" },
-			...imagesIn(text).map((image) => h("img", { key: image, src: imageUrl(name, image), alt: image })),
-		),
+		// 쓰는 칸에는 글자만 들어가므로, 수식이나 표가 있으면 아래에 그린 모습을 함께 보인다 (이미지도 그 안에)
+		hasLatex(text)
+			? h(
+					"div",
+					{ className: "note-preview md", "aria-label": "미리보기" },
+					h("p", { className: "faint small" }, "미리보기"),
+					...renderMarkdown(text.replace(/^---\n[\s\S]*?\n---\n/, ""), (image) => imageUrl(name, image)),
+				)
+			: h(
+					"div",
+					{ className: "note-images" },
+					...imagesIn(text).map((image) => h("img", { key: image, src: imageUrl(name, image), alt: image })),
+				),
 		state?.kind === "failed" ? h("p", { className: "notice error" }, `저장하지 못했습니다: ${state.message}`) : null,
 		state?.kind === "changed"
 			? h(
