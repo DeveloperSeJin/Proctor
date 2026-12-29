@@ -311,6 +311,8 @@ export const ENGLISH: Record<string, string> = {
 	"작업 폴더 {0}개": "{0} work {0:folder|folders}",
 	"최근 연구노트": "Recent notes",
 	"연구노트가 없습니다.": "No notes.",
+	"전체 연구노트 ({0})": "All notes ({0})",
+	"날짜 없음": "No date",
 	"작업 기록": "Work log",
 	"실험 기록": "Experiment log",
 	"작업 기록이 없습니다. 오늘 화면에서 모을 수 있습니다.": "No work logs. You can collect them on the Today screen.",

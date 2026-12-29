@@ -134,6 +134,43 @@ export function NotesTab(props: {
 				onChanged: props.onChanged,
 			}),
 		),
+		h(AllNotes, { name: props.name, notes: props.view.notes }),
+	);
+}
+
+/** 모든 연구노트를 달마다 묶어 늦은 것부터. 날짜를 몰라 달력에 없는 노트도 맨 뒤에 보인다. */
+function AllNotes(props: { name: string; notes: NoteSummary[] }): ReactNode {
+	const { notes } = props;
+	const months = new Set(notes.map((note) => note.date?.slice(0, 7)).filter((month) => month !== undefined));
+	const groups = [...months, undefined]
+		.map((month) => ({ month, notes: notes.filter((note) => note.date?.slice(0, 7) === month) }))
+		.filter((group) => group.notes.length > 0);
+	return h(
+		"section",
+		{ className: "section" },
+		h("h2", null, t`전체 연구노트 (${notes.length})`),
+		notes.length === 0 ? h("p", { className: "faint small" }, t`연구노트가 없습니다.`) : null,
+		...groups.map((group) =>
+			h(
+				"div",
+				{ key: group.month ?? "none", className: "note-month" },
+				h("h3", null, group.month === undefined ? t`날짜 없음` : monthTitle(group.month)),
+				...group.notes.map((note) =>
+					// 주소로 열어야 닫았을 때 이 목록의 보던 자리로 돌아온다
+					h(
+						"a",
+						{
+							key: note.file,
+							className: "row link-row",
+							href: routeHash({ kind: "project", name: props.name, tab: "notes", note: note.file }),
+						},
+						h("span", { className: "date mono" }, note.date?.slice(5) ?? ""),
+						h("span", { className: "title" }, ...renderInline(note.title)),
+						h("span", { className: "faint small clip" }, ...renderFirstLine(note.firstLine)),
+					),
+				),
+			),
+		),
 	);
 }
 
